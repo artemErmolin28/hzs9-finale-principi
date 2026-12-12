@@ -34,6 +34,18 @@ class Login(BaseModel):
     email: str = Field(max_length=100)
     password: str = Field(max_length=200)
 
+class EmailIn(BaseModel):
+    email: str = Field(max_length=100)
+
+class Potvrda(BaseModel):
+    email: str = Field(max_length=100)
+    kod: str = Field(pattern=r"^\s*\d{6}\s*$")
+
+class KodPoslat(BaseModel):
+    """Kod je poslat na email; token stiže tek posle /auth/potvrdi."""
+    email: str
+    kod_poslat: bool = True
+
 class Kontakt(Out):
     """Lični podaci — vraćaju se samo meni i drugoj strani otključanog mentorstva."""
     ime: str

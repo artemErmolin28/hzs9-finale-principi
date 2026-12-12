@@ -8,7 +8,7 @@ from sqlalchemy import or_, text
 from sqlalchemy.exc import DataError
 from sqlalchemy.orm import Session, object_session
 from database import Base, engine, get_db, SessionLocal
-import models, schemas
+import models, posta, schemas
 from pitanja import PITANJA, PROLAZ
 
 # Osam oblasti talenata — isto kao CATEGORIES u front/js/data.js (slug = id na frontu)
@@ -43,6 +43,8 @@ with engine.begin() as conn:
     # baza napravljena pre više stilova učenja: stil je bio varchar(20); create_all ne menja postojeće kolone
     if engine.dialect.name == "postgresql":
         conn.execute(text("ALTER TABLE vibe_profili ALTER COLUMN stil TYPE varchar(120)"))
+        # nalozi napravljeni pre potvrde emaila važe kao potvrđeni
+        conn.execute(text("ALTER TABLE users ADD COLUMN IF NOT EXISTS verifikovan boolean NOT NULL DEFAULT true"))
     # sesije starije od 30 dana ne važe — počisti ih
     conn.execute(text("DELETE FROM sesije WHERE created_at < :g"), {"g": sad() - SESIJA_TRAJE})
 
@@ -207,24 +209,102 @@ def pravila_poena():
     """Pravila za poene i nivoe, da ih frontend prikaže iz jednog izvora."""
     return {"poeni": POENI, "nivoi": [{"min": p, "naziv": n} for p, n in NIVOI], "min_ocena": MIN_OCENA}
 
+# ---------- potvrda emaila (kod šalje i proverava server, preko EmailJS-a) ----------
+KOD_VAZI_MIN = 10          # kod važi 10 minuta
+KOD_MAX_POKUSAJA = 5       # posle 5 pogrešnih unosa kod se poništava
+KOD_PAUZA_S = 60           # novi kod najranije posle 60 s
+MEJL_DNEVNO = int(os.getenv("MAX_MEJLOVA_DNEVNO") or 150)   # čuva EmailJS kvotu
+MEJL_PO_ADRESI = 5         # kodova na istu adresu za sat (brani tuđe sanduče od zatrpavanja)
+# shortcut: brojači mejlova su u memoriji (restart ih briše); sa više servera prebaciti u bazu.
+poslati_mejlovi: list[tuple[datetime, str]] = []
+
+def kod_hash(user_id: int, kod: str) -> str:
+    return hashlib.sha256(f"{user_id}:{kod}".encode()).hexdigest()
+
+def posalji_novi_kod(db: Session, user: models.User, posle_lozinke: bool) -> schemas.KodPoslat:
+    """Brojač pogrešnih unosa vraća se na 0 samo posle tačne lozinke, ne na „pošalji ponovo“."""
+    K = models.Kod
+    rec = db.get(K, user.id)
+    if rec and u_utc(rec.created_at) > sad() - timedelta(seconds=KOD_PAUZA_S):
+        raise HTTPException(429, "Kod je upravo poslat. Novi možeš da tražiš za minut.")
+    poslati_mejlovi[:] = [(t, e) for t, e in poslati_mejlovi if t > sad() - timedelta(days=1)]
+    if len(poslati_mejlovi) >= MEJL_DNEVNO:
+        raise HTTPException(429, "Server je danas poslao previše emailova. Pokušaj ponovo sutra.")
+    if sum(1 for t, e in poslati_mejlovi if e == user.email and t > sad() - timedelta(hours=1)) >= MEJL_PO_ADRESI:
+        raise HTTPException(429, "Na ovu adresu je poslato previše kodova. Pokušaj ponovo za sat.")
+    kod = f"{secrets.randbelow(1_000_000):06d}"
+    if rec is None:
+        rec = K(user_id=user.id, pokusaji=0)
+    elif posle_lozinke:
+        rec.pokusaji = 0
+    rec.kod_hash = kod_hash(user.id, kod)
+    rec.created_at, rec.istice = sad(), sad() + timedelta(minutes=KOD_VAZI_MIN)
+    db.add(rec)
+    db.flush()
+    posta.posalji_kod(user.email, user.ime, kod)   # ako slanje padne, ništa se ne čuva
+    poslati_mejlovi.append((sad(), user.email))
+    db.commit()
+    return schemas.KodPoslat(email=user.email)
+
+def po_emailu(db: Session, email: str) -> models.User | None:
+    return db.query(models.User).filter_by(email=email.strip().lower()).first()
+
 # ---------- nalog ----------
-@app.post("/auth/registracija", response_model=schemas.TokenOut)
+@app.post("/auth/registracija", response_model=schemas.KodPoslat)
 def register(data: schemas.UserCreate, db: Session = Depends(get_db)):
-    if db.query(models.User).filter_by(email=data.email).first():
+    """Pravi nepotvrđen nalog i šalje kod na email. Token se dobija na /auth/potvrdi."""
+    stari = po_emailu(db, data.email)
+    if stari and stari.verifikovan:
         raise HTTPException(409, "Nalog sa ovim emailom već postoji")
-    user = models.User(**data.model_dump(exclude={"password"}),
+    if stari:   # nepotvrđen nalog ne zauzima email (neko je možda upisao tuđi)
+        db.query(models.Kod).filter_by(user_id=stari.id).delete()
+        db.delete(stari)
+        db.flush()
+    user = models.User(**data.model_dump(exclude={"password"}), verifikovan=False,
                        password_hash=hash_password(data.password), anon_code=nova_sifra(db))
     db.add(user)
-    db.commit()
-    return new_session(db, user)
+    db.flush()
+    return posalji_novi_kod(db, user, posle_lozinke=True)
 
-@app.post("/auth/prijava", response_model=schemas.TokenOut)
+@app.post("/auth/prijava", response_model=schemas.TokenOut | schemas.KodPoslat)
 def login(data: schemas.Login, db: Session = Depends(get_db)):
-    user = db.query(models.User).filter_by(email=data.email.strip().lower()).first()
+    """Potvrđen nalog dobija token odmah; nepotvrđen dobija novi kod na email."""
+    user = po_emailu(db, data.email)
     ok = check_password(data.password, user.password_hash if user else LAZNI_HES)
     if not user or not ok:
         raise HTTPException(401, "Pogrešan email ili lozinka")
+    if not user.verifikovan:
+        return posalji_novi_kod(db, user, posle_lozinke=True)
     return new_session(db, user)
+
+@app.post("/auth/potvrdi", response_model=schemas.TokenOut)
+def confirm(data: schemas.Potvrda, db: Session = Depends(get_db)):
+    user = po_emailu(db, data.email)
+    K = models.Kod
+    rec = user and db.get(K, user.id)
+    if not rec or u_utc(rec.istice) <= sad():
+        raise HTTPException(400, "Kod je istekao ili ne postoji. Prijavi se ponovo da dobiješ novi kod.")
+    if not hmac.compare_digest(rec.kod_hash, kod_hash(user.id, data.kod.strip())):
+        rec.pokusaji += 1
+        ostalo = KOD_MAX_POKUSAJA - rec.pokusaji
+        if ostalo <= 0:
+            db.delete(rec)
+        db.commit()
+        raise HTTPException(400, f"Pogrešan kod. Preostalo pokušaja: {ostalo}" if ostalo > 0
+                                 else "Previše pogrešnih pokušaja. Prijavi se ponovo da dobiješ novi kod.")
+    db.delete(rec)
+    user.verifikovan = True
+    db.commit()
+    return new_session(db, user)
+
+@app.post("/auth/kod-ponovo", response_model=schemas.KodPoslat)
+def resend_code(data: schemas.EmailIn, db: Session = Depends(get_db)):
+    """Novi kod samo dok prethodni još važi (lozinka je bila tačna pre najviše 10 minuta)."""
+    user = po_emailu(db, data.email)
+    rec = user and db.get(models.Kod, user.id)
+    if not rec or u_utc(rec.istice) <= sad():
+        raise HTTPException(400, "Kod je istekao. Prijavi se ponovo da dobiješ novi kod.")
+    return posalji_novi_kod(db, user, posle_lozinke=False)
 
 @app.post("/auth/odjava")
 def logout(cred: HTTPAuthorizationCredentials | None = Depends(bearer), db: Session = Depends(get_db)):

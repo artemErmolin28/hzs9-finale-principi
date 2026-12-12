@@ -2,6 +2,17 @@
 
 const app = document.getElementById("app");
 let tab = new URLSearchParams(location.search).get("tab") === "registracija" ? "registracija" : "prijava";
+let kodZa = null; // email na koji je poslat kod za potvrdu
+
+// Server čuva jedno polje "ime"; ovde su ime i prezime odvojeni (prezime = posle poslednjeg razmaka).
+const imeDelovi = (pun) => {
+  const i = pun.lastIndexOf(" ");
+  return i < 0 ? [pun, ""] : [pun.slice(0, i), pun.slice(i + 1)];
+};
+const imePolja = (ime = "", prezime = "") => `<div class="grid-2">
+  <div><label for="ime" class="label">Ime</label><input id="ime" name="ime" class="field" required minlength="2" maxlength="50" autocomplete="given-name" value="${esc(ime)}"></div>
+  <div><label for="prezime" class="label">Prezime</label><input id="prezime" name="prezime" class="field" required minlength="2" maxlength="50" autocomplete="family-name" value="${esc(prezime)}"></div>
+</div>`;
 
 // Posle prijave: pošalji anketu popunjenu pre prijave (ako je ima) i idi na tablu.
 async function afterLogin() {
@@ -23,7 +34,7 @@ function loginForm() {
       <button type="button" role="tab" class="tab ${tab === "registracija" ? "on" : ""}" aria-selected="${tab === "registracija"}" data-tab="registracija">${ic("user-plus")}Registracija</button>
     </div>
     <form class="stack mt-16" data-form="${tab}">
-      ${tab === "registracija" ? `<div><label for="ime" class="label">Ime i prezime</label><input id="ime" name="ime" class="field" required minlength="2" maxlength="100" autocomplete="name"></div>` : ""}
+      ${tab === "registracija" ? imePolja() : ""}
       <div><label for="email" class="label">Email</label><input id="email" name="email" type="email" class="field" required maxlength="100" autocomplete="email"></div>
       <div><label for="password" class="label">Lozinka</label><input id="password" name="password" type="password" class="field" required ${tab === "registracija" ? 'minlength="8"' : ""} maxlength="200" autocomplete="${tab === "registracija" ? "new-password" : "current-password"}">
         ${tab === "registracija" ? `<p class="muted xs mt-4">Najmanje 8 znakova.</p>` : ""}</div>
@@ -47,8 +58,8 @@ function profile() {
         <div class="who-text"><h2 class="h-lg">${esc(me.ime)}</h2><p class="muted xs">Tvoja javna šifra: <strong class="mono">${esc(me.anon_code)}</strong> — drugi vide samo nju dok ne prihvatite mentorstvo.</p></div>
       </div>
       <form class="stack" data-form="profil">
+        ${imePolja(...imeDelovi(me.ime))}
         <div class="grid-2">
-          <div><label for="ime" class="label">Ime i prezime</label><input id="ime" name="ime" class="field" required minlength="2" maxlength="100" value="${esc(me.ime)}"></div>
           <div><label class="label">Email</label><input class="field" value="${esc(me.email)}" disabled></div>
           <div><label for="grad" class="label">Grad</label><input id="grad" name="grad" class="field" maxlength="80" value="${esc(me.grad)}"></div>
           <div><label for="skola" class="label">Škola / fakultet</label><input id="skola" name="skola" class="field" maxlength="160" value="${esc(me.skola)}"></div>
@@ -69,8 +80,25 @@ function profile() {
   </div>`;
 }
 
+function codeForm() {
+  return `<div class="card pad auth">
+    <form class="stack" data-form="kod">
+      <p class="small">Poslali smo kod od 6 cifara na <strong>${esc(kodZa)}</strong>. Važi 10 minuta. Ako ga ne vidiš, pogledaj i Spam.</p>
+      <div><label for="kod" class="label">Kod iz emaila</label>
+        <input id="kod" name="kod" class="field mono" required inputmode="numeric" autocomplete="one-time-code" pattern="\\d{6}" maxlength="6" placeholder="123456"></div>
+      <button type="submit" class="btn btn-primary btn-block">Potvrdi</button>
+      <div class="row-between">
+        <button type="button" class="btn btn-ghost btn-sm" data-a="nazad">${ic("arrow-left")}Nazad</button>
+        <button type="button" class="btn btn-ghost btn-sm" data-a="ponovo">${ic("rotate-ccw")}Pošalji kod ponovo</button>
+      </div>
+    </form>
+  </div>`;
+}
+
 async function render() {
-  app.innerHTML = `<p class="eye">Nalog</p><h1 class="page-title mt-4 mb-12">${me ? "Moj nalog" : tab === "registracija" ? "Napravi nalog" : "Prijavi se"}</h1>${me ? profile() : loginForm()}`;
+  const naslov = me ? "Moj nalog" : kodZa ? "Potvrdi email" : tab === "registracija" ? "Napravi nalog" : "Prijavi se";
+  app.innerHTML = `<p class="eye">Nalog</p><h1 class="page-title mt-4 mb-12">${naslov}</h1>${me ? profile() : kodZa ? codeForm() : loginForm()}`;
+  app.querySelector("#kod")?.focus();
 }
 
 app.addEventListener("click", async (e) => {
@@ -81,6 +109,19 @@ app.addEventListener("click", async (e) => {
     return refresh();
   }
   if (b.dataset.a === "logout") return logout();
+  if (b.dataset.a === "nazad") {
+    kodZa = null;
+    return refresh();
+  }
+  if (b.dataset.a === "ponovo") {
+    try {
+      await api("/auth/kod-ponovo", { method: "POST", body: { email: kodZa } });
+      flash("Novi kod je poslat");
+    } catch (err) {
+      flash(err.message, true);
+    }
+    return;
+  }
   if (b.dataset.a === "delete" && confirm("Sigurno brišeš nalog? Brišu se i tvoji signali, mentorstva i ocene.")) {
     await act(() => api("/auth/ja", { method: "DELETE" }));
     localStorage.removeItem(TOKEN_KEY);
@@ -92,21 +133,31 @@ app.addEventListener("submit", async (e) => {
   e.preventDefault();
   const form = e.target;
   const data = Object.fromEntries([...new FormData(form)].map(([k, v]) => [k, k === "password" ? v : v.trim() || null]));
+  if (data.prezime) {
+    data.ime = `${data.ime} ${data.prezime}`;
+    delete data.prezime;
+  }
   const btn = form.querySelector('[type="submit"]');
   btn.disabled = true;
   try {
-    if (form.dataset.form === "profil") {
+    const f = form.dataset.form;
+    if (f === "profil") {
       me = await api("/auth/ja", { method: "PATCH", body: data });
       flash("Sačuvano");
-    } else {
-      setSession(await api(form.dataset.form === "registracija" ? "/auth/registracija" : "/auth/prijava", { method: "POST", body: data }));
+      return refresh();
+    }
+    const path = { registracija: "/auth/registracija", prijava: "/auth/prijava", kod: "/auth/potvrdi" }[f];
+    const res = await api(path, { method: "POST", body: f === "kod" ? { email: kodZa, kod: data.kod } : data });
+    if (res.token) {
+      setSession(res);
       return afterLogin();
     }
+    kodZa = res.email; // nalog još nije potvrđen: kod je poslat na email
+    return refresh();
   } catch (err) {
-    flash(err.message, true);
+    flash(err.message, true); // polja ostaju popunjena
   }
   btn.disabled = false;
-  refresh();
 });
 
 start(render);

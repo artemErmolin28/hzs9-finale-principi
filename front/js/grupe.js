@@ -53,7 +53,7 @@ async function render() {
     ${me ? "" : loginNeeded("prijavu na radionicu")}
     ${radionice.length
       ? `<ul class="cards cards-2">${radionice.map((w) => `<li>${workshopCard(w)}</li>`).join("")}</ul>`
-      : `<div class="card empty"><p class="strong">Još nema zakazanih radionica.</p><p class="muted small mt-4">Mentori ih zakazuju u Modu Mentor.</p></div>`}
+      : `<div class="card empty"><p class="strong">Još nema zakazanih radionica.</p><p class="muted small mt-4">Mentori ih zakazuju kad se prebace na Mentor u vrhu stranice.</p></div>`}
   </div>`;
 }
 

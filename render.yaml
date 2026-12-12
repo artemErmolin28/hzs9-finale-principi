@@ -34,3 +34,12 @@ services:
         value: "0"
       - key: ADMIN_EMAILS     # upiši u Render dashboard-u: email-ovi admina, odvojeni zarezom
         sync: false
+      # EmailJS (kod za potvrdu emaila): Render ih traži pri kreiranju, ne čuvaju se u kodu
+      - key: EMAILJS_SERVICE_ID
+        sync: false
+      - key: EMAILJS_TEMPLATE_ID
+        sync: false
+      - key: EMAILJS_PUBLIC_KEY
+        sync: false
+      - key: EMAILJS_PRIVATE_KEY
+        sync: false

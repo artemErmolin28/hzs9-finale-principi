@@ -16,9 +16,19 @@ class User(Base):
     kontakt: Mapped[str | None] = mapped_column(String(160))   # telefon, Discord… (privatno)
     anon_code: Mapped[str] = mapped_column(String(12), unique=True)   # npr. M-7F3K
     mod: Mapped[str] = mapped_column(String(20), default="ucenik")    # ucenik | mentor (prekidač u vrhu)
+    verifikovan: Mapped[bool] = mapped_column(default=False)          # potvrdio email kodom
     created_at: Mapped[datetime] = mapped_column(server_default=func.now())
     vestine: Mapped[list["Vestina"]] = relationship(cascade="all, delete-orphan", order_by="Vestina.id")
     profil: Mapped["VibeProfil | None"] = relationship(cascade="all, delete-orphan")
+
+class Kod(Base):
+    """Kod za potvrdu emaila. Čuva se samo heš; jedan aktivan kod po korisniku."""
+    __tablename__ = "kodovi"
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), primary_key=True)
+    kod_hash: Mapped[str] = mapped_column(String(64))
+    pokusaji: Mapped[int] = mapped_column(default=0)
+    created_at: Mapped[datetime] = mapped_column(server_default=func.now())
+    istice: Mapped[datetime]
 
 class Sesija(Base):
     """Token za prijavu. Čuva se samo sha256 heš tokena, ne sam token."""

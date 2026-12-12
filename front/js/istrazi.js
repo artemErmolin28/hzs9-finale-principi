@@ -1,4 +1,4 @@
-// Istraži / Tabla: u Modu Učenik mentori i moja mentorstva, u Modu Mentor tabla signala i zahtevi.
+// Istraži / Tabla: za učenika mentori i moja mentorstva, za mentora tabla signala i zahtevi.
 
 const app = document.getElementById("app");
 const FILTER_KEYS = ["kat", "tag", "nivo", "stil"];
@@ -117,7 +117,7 @@ async function studentDashboard() {
   return `<div class="stack-lg">
     <div class="page-head">
       <div>
-        <p class="eye">Mod Učenik</p>
+        <p class="eye">Učenik</p>
         <h1 class="page-title mt-4">Mentori za tebe</h1>
         <p class="muted small mt-4 measure">Vidiš znanje, stil i rezultate — ne ime, školu ni lice. Identitet se otključava tek kad oboje prihvatite.</p>
       </div>
@@ -162,14 +162,14 @@ async function studentDashboard() {
     </div>
 
     ${visible.length === 0
-      ? `<div class="card empty"><p class="strong">${mentori.length ? "Nema mentora za ove filtere." : "Još nema mentora."}</p><p class="muted small mt-4">${mentori.length ? "Poništi neki filter ili pošalji signal da te mentori sami pronađu." : "Pošalji signal — stići će do svakog mentora te oblasti čim se prijavi. Znaš nešto dobro? Prebaci se u Mod Mentor."}</p></div>`
+      ? `<div class="card empty"><p class="strong">${mentori.length ? "Nema mentora za ove filtere." : "Još nema mentora."}</p><p class="muted small mt-4">${mentori.length ? "Poništi neki filter ili pošalji signal da te mentori sami pronađu." : "Pošalji signal — stići će do svakog mentora te oblasti čim se prijavi. Znaš nešto dobro? Prebaci se na Mentor u vrhu stranice."}</p></div>`
       : `<ul class="cards cards-3">${visible.map((k) => `<li>${mentorCard(k, moja, f)}</li>`).join("")}</ul>`}
   </div>`;
 }
 
 // ---------- Mod Mentor ----------
 async function mentorDashboard() {
-  if (!me) return `<div class="stack-lg"><div><p class="eye">Mod Mentor</p><h1 class="page-title mt-4">Mentorska tabla</h1></div>${loginNeeded("mentorsku tablu")}</div>`;
+  if (!me) return `<div class="stack-lg"><div><p class="eye">Mentor</p><h1 class="page-title mt-4">Mentorska tabla</h1></div>${loginNeeded("mentorsku tablu")}</div>`;
   me = await api("/auth/ja");
   const [tabla, mentorstva, pravila, admin] = await Promise.all([
     api("/signali/tabla"),
@@ -186,7 +186,7 @@ async function mentorDashboard() {
 
   return `<div class="stack-lg">
     <div>
-      <p class="eye">Mod Mentor</p>
+      <p class="eye">Mentor</p>
       <h1 class="page-title mt-4">Mentorska tabla</h1>
       <p class="muted small mt-4 measure">Signali učenika stižu bez imena. Vidiš samo signale iz oblasti koje predaješ.</p>
     </div>

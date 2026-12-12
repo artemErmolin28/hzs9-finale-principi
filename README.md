@@ -53,6 +53,7 @@ hzs9-finale-principi/
 │   ├── models.py               # SQLAlchemy modeli (tabele)
 │   ├── schemas.py              # Pydantic šeme (ulaz i izlaz API-ja)
 │   ├── database.py             # konekcija na bazu
+│   ├── posta.py                # slanje koda na email preko EmailJS-a
 │   ├── pitanja.py              # pitanja za mini-test (tačni odgovori samo na serveru)
 │   ├── test_api.py             # test celog toka na SQLite bazi
 │   ├── requirements.txt
@@ -127,6 +128,7 @@ Otvori **http://localhost:3000**. Backend prihvata zahteve sa `localhost`-a na b
 | `DATABASE_URL` | `postgresql://postgres:postgres@localhost:5432/mentorstvo` | adresa PostgreSQL baze |
 | `CORS_ORIGINS` | `https://www.mentorhub.website` | domeni koji smeju da zovu API, odvojeni zarezom (localhost je uvek dozvoljen) |
 | `DEV` | `1` | `/docs` je dostupan samo uz `DEV=1` |
+| `EMAILJS_SERVICE_ID`, `EMAILJS_TEMPLATE_ID`, `EMAILJS_PUBLIC_KEY`, `EMAILJS_PRIVATE_KEY` | iz EmailJS naloga | slanje koda za potvrdu emaila pri registraciji; bez njih (i sa `DEV=1`) kod se ispiše u konzolu |
 | `ADMIN_EMAILS` | `ana@gmail.com,marko@gmail.com` | nalozi koji na mentorskoj tabli potvrđuju ili odbijaju poslate sertifikate |
 
 ---
@@ -155,7 +157,9 @@ Rute koje traže prijavu primaju zaglavlje `Authorization: Bearer <token>`. Toke
 
 | Metod | Putanja | Šta radi |
 |---|---|---|
-| POST | `/auth/registracija`, `/auth/prijava` | nalog i token |
+| POST | `/auth/registracija` | pravi nepotvrđen nalog i šalje kod od 6 cifara na email |
+| POST | `/auth/potvrdi`, `/auth/kod-ponovo` | kod → token / novi kod (najranije posle minut) |
+| POST | `/auth/prijava` | potvrđen nalog dobija token, nepotvrđen novi kod |
 | POST | `/auth/odjava` | briše sesiju |
 | GET / PATCH / DELETE | `/auth/ja` | moj nalog (sa ličnim podacima) |
 | PUT | `/auth/ja/mod` | prekidač `ucenik` / `mentor` |
