@@ -19,8 +19,12 @@ Platforma za srednjoškolce i studente: AI spaja učenika i mentora po znanju, o
 - **Blind AI Matching**: mentori se prikazuju samo pod šifrom (npr. `M-7F3K`), sa veštinama i stilom rada. Ime, škola i grad se ne vide.
 - **Obostrano prihvatanje**: kad i učenik i mentor prihvate, kontakt se otključava i dogovara se prvi termin.
 - **Skill & Vibe profil**: anketa (oblasti, nivo, stil učenja, tempo, energija).
-- **Signali**: učenik opiše gde je zapeo, a signal ide na tablu mentora te oblasti.
-- **Grupne radionice**: jedan mentor i 4–6 učenika sličnog nivoa.
+- **Signali**: učenik opiše gde je zapeo, a signal vide samo mentori sa potvrđenom tom oblašću.
+- **Termini i poruke**: mentor predlaže 1–3 termina (online ili uživo), učenik bira; poruke u mentorstvu; „Dodaj u kalendar“.
+- **Grupne radionice**: do 50 mesta; tačno vreme, link i uputstvo se otključavaju tek posle prijave.
+- **Kursevi i vodiči**: mentor objavljuje kurs sa pisanim vodičem i PDF/PPTX prilozima; učenici čija se anketa poklapa dobijaju obaveštenje.
+- **Javni profil mentora** `/mentor?code=M-XXXX`: oblasti, poeni, utisci, kursevi i radionice, bez imena.
+- **Obaveštenja** (zvonce): kurs, mentorstvo, termin, poruka.
 - **Dva moda**: isti nalog radi kao Učenik ili kao Mentor.
 
 Matching je za sada heuristika (`skor()` u `back/main.py`). AI može da je zameni bez promene šeme.
@@ -32,23 +36,22 @@ Matching je za sada heuristika (`skor()` u `back/main.py`). AI može da je zamen
 ```
 hzs9-finale-principi/
 ├── front/                      # statički sajt (Loopia, www.mentorhub.website)
-│   ├── index.html              # početna: Blind Matching, oblasti, funkcije
-│   ├── anketa.html             # anketa u 3 koraka → Skill & Vibe profil
-│   ├── istrazi.html            # Istraži (Mod Učenik) / Tabla signala (Mod Mentor)
+│   ├── index.html              # početna: brojke sa /javno/statistika, 8 oblasti → /kursevi?oblast=
+│   ├── signali.html            # Mod Učenik: mentori, signali, mentorstva / Mod Mentor: tabla signala i učenici
 │   ├── grupe.html              # grupne radionice
+│   ├── kursevi.html            # kursevi i vodiči
+│   ├── mentor.html             # javni anonimni profil mentora (/mentor?code=M-XXXX)
+│   ├── anketa.html             # anketa u 3 koraka (oblasti, nivo, stil)
 │   ├── nalog.html              # prijava, registracija, moj nalog
 │   ├── admin.html              # admin panel (moderatori i admini)
-│   ├── .htaccess               # podešavanja za Loopia (Apache)
-│   ├── css/style.css
-│   ├── img/favicon.svg
+│   ├── .htaccess               # adrese bez .html, /istrazi → /signali, keš
+│   ├── robots.txt, sitemap.xml
+│   ├── css/style.css           # jedan fajl, tamna tema pod :root[data-theme="dark"]
+│   ├── img/                    # favicon.svg, og.png
 │   └── js/
-│       ├── app.js              # zajedničko: poziv API-ja, prijava, mod, prozori (ocena, provera znanja)
-│       ├── data.js             # oblasti, nivoi, stilovi, razlozi poklapanja
-│       ├── anketa.js
-│       ├── istrazi.js
-│       ├── admin.js
-│       ├── grupe.js
-│       └── nalog.js
+│       ├── app.js              # zajedničko: api(), prijava, mod, meni, zvonce, prozori (ocena, provera znanja)
+│       ├── data.js             # oblasti, teme, nivoi, stilovi
+│       └── signali.js, grupe.js, kursevi.js, mentor.js, anketa.js, nalog.js, admin.js
 │
 ├── back/                       # FastAPI backend
 │   ├── main.py                 # aplikacija i sve rute
@@ -58,9 +61,12 @@ hzs9-finale-principi/
 │   ├── posta.py                # slanje koda na email preko EmailJS-a
 │   ├── pitanja.py              # pitanja za mini-test (tačni odgovori samo na serveru)
 │   ├── test_api.py             # test celog toka na SQLite bazi
+│   ├── demo_podaci.py          # demo kursevi i radionice za prezentaciju
+│   ├── demo/                   # PDF i PPTX za demo kurseve
 │   ├── requirements.txt
 │   └── .env.example            # primer podešavanja
 │
+├── CLAUDE.md                   # stanje projekta i pravila rada
 ├── .github/workflows/
 │   ├── deploy-front.yml        # automatska objava front/ na Loopiu (FTP)
 │   └── budi-server.yml         # ping backenda na 5 min da Render ne zaspi
@@ -118,7 +124,7 @@ U drugom terminalu:
 npx serve front -l 3000
 ```
 
-Otvori **http://localhost:3000**. Sajt koristi adrese bez `.html` (`/nalog`, `/istrazi`); na Loopia to radi `front/.htaccess`, a lokalno `serve`. Običan `python3 -m http.server` ne zna za njih, pa tamo otvaraj `/nalog.html`. Backend prihvata zahteve sa `localhost`-a na bilo kom portu.
+Otvori **http://localhost:3000**. Sajt koristi adrese bez `.html` (`/nalog`, `/signali`); na Loopia to radi `front/.htaccess`, a lokalno `serve`. Običan `python3 -m http.server` ne zna za njih, pa tamo otvaraj `/nalog.html`, `/signali.html` itd. Backend prihvata zahteve sa `localhost`-a na bilo kom portu.
 
 ---
 
@@ -138,12 +144,12 @@ Otvori **http://localhost:3000**. Sajt koristi adrese bez `.html` (`/nalog`, `/i
 
 Dve odvojene stvari:
 
-- **Ocena** je ono što učenik da posle časa ili radionice: 1–5 zvezdica, pohvale i komentar. Na kartici mentora piše prosek, npr. ★ 4.7 (12), tek kad mentor ima bar 3 ocene. Ocena ne menja poene.
+- **Ocena** je ono što učenik da posle prvog održanog časa ili radionice: 1–5 zvezdica, pohvale i komentar. Na kartici mentora piše prosek, npr. ★ 4.7 (12), tek kad mentor ima bar 3 ocene. Ocena ne menja poene.
 - **Poeni** dolaze od rada mentora i određuju nivo:
 
 | Šta mentor uradi | Poeni |
 |---|---|
-| Održan čas 1 na 1 (mentorstvo završeno) | +20 |
+| Održan čas 1 na 1 (termin označen kao održan) | +20 |
 | Svaki učenik na održanoj radionici | +10 |
 | Potvrđena oblast (mini-test ili sertifikat) | +50 |
 | Signal prihvaćen za manje od 24 h | +5 |
@@ -157,7 +163,7 @@ Primer: Mila položi mini-test iz IT-a (+50), održi 8 časova (+160) i jednu ra
 | Uloga | Ko | Šta može |
 |---|---|---|
 | Korisnik | svako posle registracije | sve obično; prijavljuje druge korisnike (zastavica na kartici) |
-| Moderator | postavlja ga admin u panelu | admin panel: ban/skidanje bana korisnicima, prijave, sertifikati, uklanjanje signala i radionica, dnevnik |
+| Moderator | postavlja ga admin u panelu | admin panel: ban/skidanje bana korisnicima, prijave, sertifikati, uklanjanje signala, radionica i kurseva, dnevnik |
 | Admin | email-ovi iz `ADMIN_EMAILS` | sve što moderator, plus postavlja moderatore i briše naloge |
 
 Banovan korisnik ne može da se prijavi (vidi razlog i do kad traje), a njegovi mentori, signali i radionice se ne vide. Admin panel je na **/admin**.
@@ -187,17 +193,29 @@ Rute koje traže prijavu primaju zaglavlje `Authorization: Bearer <token>`. Toke
 | POST | `/admin/prijave/{id}/odbaci` | odbacuje prijavu |
 | GET | `/poeni` | pravila za poene i nivoe mentora |
 | GET | `/mentori?oblast=&nivo=&stil=&samo_verifikovani=` | anonimni mentori sa poenima i prosekom ocena; prijavljenom i skor |
+| GET | `/mentori/{code}` | javni profil mentora: oblasti, poeni, časovi, utisci, kursevi, radionice |
+| GET | `/javno/statistika` | brojke za početnu |
 | POST | `/signali` | učenik šalje signal |
 | GET | `/signali/moji`, `/signali/tabla` | moji signali / tabla mentora |
 | POST | `/signali/{id}/prihvati`, `/signali/{id}/otkazi` | mentor prihvata / učenik otkazuje |
 | GET / POST | `/mentorstva` | moja mentorstva / zahtev mentoru po šifri |
 | GET | `/mentorstva/{id}` | detalji; kontakt druge strane samo kad je otključano |
-| POST | `/mentorstva/{id}/prihvati`, `/odbij`, `/zavrsi` | obostrano prihvatanje otključava kontakt; `zavrsi` = čas održan |
-| POST | `/mentorstva/{id}/ocena` | učenik ocenjuje mentora (1–5, pohvale, komentar), jednom, posle završenog |
-| POST | `/mentorstva/{id}/termini`, `.../termini/{tid}/potvrdi` | dogovor termina |
+| POST | `/mentorstva/{id}/prihvati`, `/odbij`, `/zavrsi` | obostrano prihvatanje otključava kontakt; `zavrsi` = završi mentorstvo |
+| POST | `/mentorstva/{id}/ocena` | učenik ocenjuje mentora (1–5, pohvale, komentar), jednom, posle prvog održanog časa |
+| POST | `/mentorstva/{id}/termini` | mentor predlaže 1–3 termina (online/uživo, link ili mesto) |
+| POST | `.../termini/odbij`, `.../termini/{tid}/potvrdi`, `.../otkazi` | učenik odbija sve (sa porukom) / bira jedan; otkazivanje |
+| POST | `.../termini/{tid}/odrzan` | čas je održan (+20 poena mentoru) |
+| GET / POST | `/mentorstva/{id}/poruke` | poruke u mentorstvu |
 | GET / POST | `/radionice` | radionice; pravi ih samo mentor te oblasti |
 | POST / DELETE | `/radionice/{id}/prijava` | prijava / odjava (link vide samo mentor i prijavljeni) |
 | POST | `/radionice/{id}/odrzana`, `/radionice/{id}/ocena` | mentor označava održanu / učesnik ocenjuje |
+| GET / POST | `/kursevi` | kursevi; objavljuje samo mentor sa potvrđenom oblašću |
+| POST / DELETE | `/kursevi/{id}/upis` | upis / ispis |
+| DELETE | `/kursevi/{id}` | uklanjanje kursa (autor ili moderator) |
+| POST | `/kursevi/{id}/fajlovi` | prilog `.pdf`/`.pptx`, do 10 MB, najviše 5 po kursu |
+| GET / DELETE | `/kursevi/fajlovi/{fid}` | preuzimanje / brisanje priloga |
+| GET | `/obavestenja` | moja obaveštenja (zvonce) |
+| POST | `/obavestenja/procitana` | sva označi kao pročitana |
 
 ---
 
@@ -218,6 +236,11 @@ erDiagram
     OBLASTI ||--o{ RADIONICE : ""
     RADIONICE ||--o{ UCESNICI : ""
     USERS ||--o{ UCESNICI : učestvuje
+    MENTORSTVA ||--o{ PORUKE : ima
+    USERS ||--o{ KURSEVI : objavljuje
+    KURSEVI ||--o{ KURS_FAJLOVI : ima
+    KURSEVI ||--o{ KURS_UPISI : ""
+    USERS ||--o{ OBAVESTENJA : prima
 ```
 
 | Tabela | Šta čuva |
@@ -229,16 +252,20 @@ erDiagram
 | `vibe_profili` | Stil učenja, tempo, energija, ciljevi, sažetak |
 | `signali` | Gde je učenik zapeo; status `otvoren`, `preuzet`, `zatvoren` ili `otkazan` |
 | `mentorstva` | Par učenik–mentor: ko je pokrenuo, skor, ko je prihvatio, `otkljucano_at`; status `ceka`, `aktivno`, `odbijeno` ili `zavrseno` |
-| `termini` | Dogovoreni termini mentorstva |
-| `radionice`, `ucesnici` | Grupne radionice i prijave na njih; status `otvorena`, `popunjena`, `odrzana` ili `otkazana` |
+| `termini` | Predloženi i dogovoreni termini: vreme, `nacin` (online/uživo), `mesto` ili link |
+| `poruke` | Poruke unutar mentorstva |
+| `radionice`, `ucesnici` | Grupne radionice (sa `uputstvo` za pripremu) i prijave na njih; status `otvorena`, `popunjena`, `odrzana` ili `otkazana` |
 | `ocene` | Ocena učenika mentoru posle mentorstva ili radionice: zvezdice 1–5, pohvale, komentar |
 | `kodovi` | Heš koda za potvrdu emaila (važi 10 min, 5 pokušaja) |
 | `prijave` | Prijave korisnika moderatorima; status `otvorena`, `resena` ili `odbacena` |
 | `mod_dnevnik` | Ko je koga banovao, kome promenio ulogu, šta uklonio |
+| `kursevi`, `kurs_upisi` | Kursevi mentora (teme, nivo, stil, pisani `vodic`) i upisi učenika |
+| `kurs_fajlovi` | PDF/PPTX prilozi kurseva, čuvaju se u bazi jer se disk na Renderu briše pri deployu |
+| `obavestenja` | Zvonce: `tip` (kurs, mentorstvo, termin, poruka), tekst, veza na kurs ili mentorstvo, pročitano |
 
 Ime, email, grad, škola i kontakt se nikad ne vraćaju u javnim spiskovima. Drugoj strani se prikazuju tek kad oboje prihvate mentorstvo.
 
-Brisanje naloga kaskadno briše sesije, veštine, profil, signale, mentorstva i prijave na radionice (`ON DELETE CASCADE`).
+Brisanje naloga kaskadno briše sesije, veštine, profil, signale, mentorstva (sa terminima i porukama), prijave na radionice, kurseve i obaveštenja (`ON DELETE CASCADE`).
 
 ---
 
@@ -255,6 +282,6 @@ Baza i backend su namerno na istom mestu: povezuju se preko interne mreže Rende
 
 Prvo podešavanje: **Render → New → Blueprint → izaberi repozitorijum → Apply**. Render pravi bazu `mentorhub-db` i servis `mentorhub-api` i sam upisuje `DATABASE_URL`. Posle toga svaki push na granu iz `render.yaml` (`branch`) automatski objavljuje novu verziju.
 
-Ako Render dodeli drugu adresu od `https://mentorhub-api.onrender.com`, upiši je kao promenljivu `API_URL` u **GitHub → Settings → Secrets and variables → Actions → Variables**. Zakazani ping (`budi-server.yml`) radi tek kad je na grani `main`.
+Backend je na `https://mentorhub-api-ymwb.onrender.com` (upisano u `front/js/app.js`). Ako Render dodeli drugu adresu, upiši je kao promenljivu `API_URL` u **GitHub → Settings → Secrets and variables → Actions → Variables**. Zakazani ping (`budi-server.yml`) radi tek kad je na grani `main`.
 
-> **Napomena o besplatnom planu:** backend se uspavljuje posle 15 minuta bez posetilaca, pa prvi zahtev posle toga traje do ~50 s (ping to sprečava). Besplatna baza na Renderu traje 30 dana od pravljenja.
+> **Napomena o besplatnom planu:** backend se uspavljuje posle 15 minuta bez posetilaca, pa prvi zahtev posle toga traje do ~50 s (ping to sprečava). Besplatna baza na Renderu traje 30 dana od pravljenja (trenutna ističe oko 11. 1. 2027) i ima limit od 1 GB, u koji ulaze i prilozi kurseva.

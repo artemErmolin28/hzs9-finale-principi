@@ -42,7 +42,7 @@ Stanje opisano ovde: 12. 12. 2026, `main` na commitu `053d0d1`.
 
 ```
 ├── CLAUDE.md
-├── README.md                 # ZASTAREO, vidi "Poznati problemi"
+├── README.md                 # opis za GitHub: funkcije, rute, tabele, objava
 ├── render.yaml               # Render Blueprint: baza mentorhub-db + servis mentorhub-api (grana main)
 ├── .github/workflows/
 │   ├── deploy-front.yml      # push na main koji menja front/ → FTP na Loopiu; dodaje ?v=<sha> na CSS/JS
@@ -170,18 +170,17 @@ Objava: push na `main` → GitHub Actions šalje `front/` na Loopiu, Render sam 
 
 ## Poznati problemi i nedovršeno
 
-1. **README.md je zastareo**: još opisuje `istrazi.html`; nema kurseva, termina, poruka, profila mentora, javne statistike ni priloga u spisku ruta i tabela. Kaže i da je `/mentorstva/{id}/zavrsi` „čas održan“, a sada je to „Završi mentorstvo“ (održan čas je `/termini/{tid}/odrzan`).
-2. **Radionica i kurs ne mogu da se izmene** posle kreiranja (nema PATCH ruta). Kurs može samo da se ukloni ili da mu se dodaju/obrišu prilozi. Demo radionice iz `demo_podaci.py` imaju primer-linkove (`meet.google.com`, `discord.com`) koji ne mogu da se promene.
-3. **Na živom sajtu nije ručno probano** dok si prijavljen: upload PDF/PPTX, termini i poruke. Prošli su API test i lokalni browser test; na produkciji je provereno samo da rute i fajlovi odgovaraju.
-4. **Render besplatna baza traje 30 dana** od pravljenja, oko 12. 12. 2026, pa ističe oko **11. 1. 2027**. Prilozi kurseva su u istoj bazi i zauzimaju prostor (limit besplatne baze je 1 GB).
-5. **E2E test (jsdom) nije u repou.** Postojao je samo kao privremeni fajl van projekta; u repou je samo `back/test_api.py`.
-6. Prečice u kodu, svaka označena komentarom `shortcut:` ili `TODO`:
+1. **Radionica i kurs ne mogu da se izmene** posle kreiranja (nema PATCH ruta). Kurs može samo da se ukloni ili da mu se dodaju/obrišu prilozi. Demo radionice iz `demo_podaci.py` imaju primer-linkove (`meet.google.com`, `discord.com`) koji ne mogu da se promene.
+2. **Na živom sajtu nije ručno probano** dok si prijavljen: upload PDF/PPTX, termini i poruke. Prošli su API test i lokalni browser test; na produkciji je provereno samo da rute i fajlovi odgovaraju.
+3. **Render besplatna baza traje 30 dana** od pravljenja, oko 12. 12. 2026, pa ističe oko **11. 1. 2027**. Prilozi kurseva su u istoj bazi i zauzimaju prostor (limit besplatne baze je 1 GB).
+4. **E2E test (jsdom) nije u repou.** Postojao je samo kao privremeni fajl van projekta; u repou je samo `back/test_api.py`.
+5. Prečice u kodu, svaka označena komentarom `shortcut:` ili `TODO`:
    - `main.py`: brojači mejlova i pauza posle pogrešnih kodova su u memoriji (restart ih briše);
    - `main.py`: sažetak profila je šablon, ne AI (`TODO: AI sažetak`);
    - `signali.js`: poruke se osvežavaju na 5 s umesto websocketa;
    - `main.py`: bez `tzdata` tekst obaveštenja o terminu ide u UTC.
-7. **Skor poklapanja** (`skor()`) je jednostavna heuristika: oblast, nivo, stil i potvrda; ne gleda teme ni dostupnost. Predlog „pametnijeg blind matching-a“ korisniku nije imao smisla i nije rađen.
-8. Lokalni folder `/home/damjan/hakaton` je bio na staroj grani `dizajn-osvezenje`, a u `git stash` postoji stari stash (`stash@{0}`) koji više ne treba.
+6. **Skor poklapanja** (`skor()`) je jednostavna heuristika: oblast, nivo, stil i potvrda; ne gleda teme ni dostupnost. Predlog „pametnijeg blind matching-a“ korisniku nije imao smisla i nije rađen.
+7. Lokalni folder `/home/damjan/hakaton` je bio na staroj grani `dizajn-osvezenje`, a u `git stash` postoji stari stash (`stash@{0}`) koji više ne treba.
 
 ---
 
@@ -192,9 +191,8 @@ Objava: push na `main` → GitHub Actions šalje `front/` na Loopiu, Render sam 
    - **Dodaj mentora po šifri**: učenik ukuca `M-845P` ili skenira QR i šalje zahtev baš tom mentoru (malo, dobro uz prethodnu).
    - **Potvrda volontiranja** `/potvrda/M-XXXX`: proverljiv broj časova i radionica za CV, sa QR-om i PDF-om; ime samo ako ga mentor uključi.
    - **Drug za učenje**: anonimno spajanje dva učenika sa istim temama i nivoom.
-2. **Ažurirati README.md** po stanju iz ovog fajla (strane, rute, tabele `poruke` i `kurs_fajlovi`, kolone `termini.nacin/mesto`, `kursevi.vodic`, `radionice.uputstvo`, `obavestenja.mentorstvo_id`).
-3. **Probati ceo tok na živom sajtu** sa dva naloga: anketa → zahtev → prihvatanje → termini → poruke → održan čas → ocena; kurs sa PDF/PPTX prilogom; prijava na radionicu.
-4. **Pre prezentacije** pokrenuti `back/demo_podaci.py` na produkciji sa pravim mentorskim nalogom.
-5. **Dodati izmenu radionice i kursa** (PATCH rute + dugme „Izmeni“), bar link i uputstvo radionice.
-6. **Rešiti bazu pre ~11. 1. 2027**: preći na plaćeni plan ili napraviti novu bazu i prebaciti podatke.
-7. Po želji: vratiti e2e test u repo (traži `jsdom`, tj. npm samo za test), pametniji skor (teme, dostupnost, opterećenje mentora).
+2. **Probati ceo tok na živom sajtu** sa dva naloga: anketa → zahtev → prihvatanje → termini → poruke → održan čas → ocena; kurs sa PDF/PPTX prilogom; prijava na radionicu.
+3. **Pre prezentacije** pokrenuti `back/demo_podaci.py` na produkciji sa pravim mentorskim nalogom.
+4. **Dodati izmenu radionice i kursa** (PATCH rute + dugme „Izmeni“), bar link i uputstvo radionice.
+5. **Rešiti bazu pre ~11. 1. 2027**: preći na plaćeni plan ili napraviti novu bazu i prebaciti podatke.
+6. Po želji: vratiti e2e test u repo (traži `jsdom`, tj. npm samo za test), pametniji skor (teme, dostupnost, opterećenje mentora).
