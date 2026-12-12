@@ -757,6 +757,12 @@ details > summary { cursor: pointer; }
 .card-btns .btn-outline:not(:disabled):hover { background: var(--secondary); color: var(--foreground); }
 .ok-box.ok-strong { width: fit-content; }
 
+/* Padajući meni sa predlozima (grad, škola) */
+.predlog-wrap { position: relative; }
+.predlozi { position: absolute; left: 0; right: 0; top: calc(100% + 4px); z-index: 30; max-height: 264px; overflow-y: auto; padding: 4px; list-style: none; border: 1px solid var(--border); border-radius: 12px; background: var(--card); box-shadow: 0 8px 24px rgb(0 0 0 / 0.12); }
+.predlozi li { padding: 8px 10px; border-radius: 8px; font-size: 14px; cursor: pointer; }
+.predlozi li:hover, .predlozi li[aria-selected="true"] { background: color-mix(in oklch, var(--accent) 14%, transparent); }
+
 /* ---------- Signali: lista kao tabela (Učenik | Šta uči | Signal | akcija) ---------- */
 .sig-list { display: grid; }
 .sig-row { display: grid; grid-template-columns: 200px 220px minmax(0, 1fr) auto; gap: 24px; align-items: start; padding: 20px 4px; border-top: 1px solid var(--border); }
