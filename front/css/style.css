@@ -821,3 +821,5 @@ details > summary { cursor: pointer; }
   .poruke-grid { grid-template-columns: 1fr; }
   .chat-kolona { min-height: 0; }
 }
+.sig-oznaka { font-weight: 600; color: var(--accent); }
+.sig-preview { padding: 10px 12px; border-radius: 10px; background: color-mix(in oklch, var(--accent) 7%, transparent); }

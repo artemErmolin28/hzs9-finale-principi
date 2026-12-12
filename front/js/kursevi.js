@@ -136,14 +136,14 @@ async function render() {
   const moji = kursevi.filter((k) => k.moj);
   if (filter === "moji" && mode() !== "mentor") filter = "sve";
   const prikaz = (filter === "za-tebe" ? zaTebe : filter === "moji" ? moji : kursevi).filter(pogadja);
-  const imaAnketu = me?.vestine.some((v) => v.uloga === "uci");
+  const imaInteresovanja = kursevi.some((k) => k.za_tebe.length) || me?.vestine.some((v) => v.uloga === "uci");
   const chip = (id, text, n) => `<button type="button" class="chip ${filter === id ? "on" : ""}" data-filter="${id}" aria-pressed="${filter === id}">${text}${n === undefined ? "" : ` <span class="xs">(${n})</span>`}</button>`;
 
   let prazno;
   if (filter === "za-tebe")
-    prazno = imaAnketu
-      ? `<p class="strong">Još nema kurseva za tvoje teme.</p><p class="muted small mt-4">Čim mentor objavi kurs koji se poklapa sa tvojom anketom, stiže ti obaveštenje.</p>`
-      : `<p class="strong">Popuni anketu da bismo znali šta te zanima.</p><a href="/anketa" class="btn btn-primary mt-16">${ic("list-checks")}Anketa u 3 koraka</a>`;
+    prazno = imaInteresovanja
+      ? `<p class="strong">Još nema kurseva za tvoje oznake.</p><p class="muted small mt-4">Čim mentor objavi kurs sa oznakama iz tvojih signala, stiže ti obaveštenje.</p>`
+      : `<p class="strong">Pošalji signal sa oznakama — po njima ti javljamo nove kurseve.</p><a href="/signali" class="btn btn-primary mt-16">${ic("radio")}Pošalji signal</a>`;
   else if (filter === "moji") prazno = `<p class="strong">Još nisi objavio nijedan kurs.</p>`;
   else if (pretraga.trim()) prazno = `<p class="strong">Nema kurseva za „${esc(pretraga.trim())}“.</p><p class="muted small mt-4">Probaj drugu reč ili skini filter oblasti.</p>`;
   else prazno = `<p class="strong">Još nema kurseva${oblastFilter ? " u ovoj oblasti" : ""}.</p><p class="muted small mt-4">Mentori ih objavljuju kad se prebace na Mentor u vrhu stranice.</p>`;
@@ -153,7 +153,7 @@ async function render() {
       <div>
         <p class="eye">Kursevi</p>
         <h1 class="page-title mt-4">Kursevi i vodiči</h1>
-        <p class="muted small mt-4 measure">Pisana uputstva „kako se to radi“, PDF materijali i prezentacije mentora. Kad se pojavi kurs sa temama iz tvoje ankete, javljamo ti u zvoncetu.</p>
+        <p class="muted small mt-4 measure">Pisana uputstva „kako se to radi“, PDF materijali i prezentacije mentora. Kad se pojavi kurs sa oznakama iz tvojih signala, javljamo ti u zvoncetu.</p>
       </div>
       ${mode() === "mentor" ? `<button type="button" class="btn btn-primary" data-a="new">${ic("plus")}Dodaj kurs ili vodič</button>` : ""}
     </div>

@@ -7,7 +7,7 @@ Vreme = Annotated[datetime, PlainSerializer(
     lambda d: (d if d.tzinfo else d.replace(tzinfo=timezone.utc)).isoformat(), return_type=str)]
 
 Nivo = Literal["pocetni", "srednji", "napredni"]
-Uloga = Literal["uci", "predaje"]
+Uloga = Literal["zna", "predaje", "uci"]   # zna = veštine iz ankete; uci = stari zapisi
 Mod = Literal["ucenik", "mentor"]
 Stil = Literal["prakticni", "korak", "brz", "struktura", "vizuelni", "grupa"]   # isto kao STYLES u front/js/data.js
 Tempo = Literal["sporo", "umeren", "brzo"]
@@ -184,9 +184,15 @@ class OcenaIn(BaseModel):
 # ---------- signali ----------
 class SignalIn(BaseModel):
     oblast: str
-    naslov: str = Field(min_length=3, max_length=160)
+    teme: list[str] = Field(default_factory=list, max_length=10)   # oznake: po njima signal stiže pravom mentoru
+    naslov: str = Field("", max_length=160)                         # prazno → server složi od oznaka ili teksta
     opis: str = Field("", max_length=5000)
     nivo: Nivo
+
+    @field_validator("teme")
+    @classmethod
+    def ciste_teme(cls, v: list[str]) -> list[str]:
+        return list(dict.fromkeys(t.strip().replace(",", " ")[:60] for t in v if t.strip()))
 
 class SignalOut(BaseModel):
     id: int
@@ -196,9 +202,10 @@ class SignalOut(BaseModel):
     nivo: str
     status: str
     created_at: Vreme
+    teme: list[str] = []
     autor_code: str
-    autor_vestine: list[str] = []   # šta učenik uči po anketi (uže teme, ili oblast ako tema nema) — bez imena
-    iste_teme: list[str] = []       # samo na tabli mentora: teme koje učenik uči, a mentor predaje (mala slova)
+    autor_vestine: list[str] = []   # šta učenik već zna po anketi (uže teme, ili oblast ako tema nema) — bez imena
+    iste_teme: list[str] = []       # samo na tabli mentora: oznake signala koje mentor zna (mala slova)
 
 # ---------- mentorstva ----------
 class MentorstvoIn(BaseModel):

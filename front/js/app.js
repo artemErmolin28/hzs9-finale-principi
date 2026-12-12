@@ -248,7 +248,7 @@ async function openObavestenja() {
   await loadObavestenja();
   const m = openModal({ title: "Obaveštenja", description: "Zahtevi, termini, poruke i novi kursevi za tvoju anketu." });
   const IKONA = { kurs: "book-open", mentorstvo: "handshake", termin: "calendar-clock", poruka: "message-circle" };
-  const href = (o) => (o.kurs_id ? `/kursevi#kurs-${o.kurs_id}` : o.mentorstvo_id ? `/signali#m-${o.mentorstvo_id}${o.tip === "poruka" ? "-poruke" : ""}` : "#");
+  const href = (o) => (o.kurs_id ? `/kursevi#kurs-${o.kurs_id}` : o.tip === "signal" ? "/signali" : o.mentorstvo_id ? `/signali#m-${o.mentorstvo_id}${o.tip === "poruka" ? "-poruke" : ""}` : "#");
   m.body.innerHTML = obav.stavke.length
     ? `<ul class="obav-lista">${obav.stavke.map((o) => `<li>
         <a href="${href(o)}" class="obav ${o.procitano ? "" : "novo"}">
