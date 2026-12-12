@@ -84,13 +84,13 @@ ms = ok(c.post(f"/signali/{sig['id']}/prihvati", headers=M))
 ok(c.post(f"/mentorstva/{ms['id']}/ocena", headers=U, json={"zvezdice": 5}), 409)
 r = ok(c.post(f"/mentorstva/{ms['id']}/prihvati", headers=U)); assert r["otkljucano"] and r["druga_strana"]["ime"] == "Mila" and r["druga_strana"]["godine"] == 17
 # Arhiva signala: mentor pri završetku upisuje rešenje, vidi se samo pod šiframa
-ar0 = ok(c.get("/arhiva", headers=U)); assert ar0["ukupno"] == 5 and all(x["primer"] and not x["moze_ukloniti"] for x in ar0["stavke"])
+ar0 = ok(c.get("/arhiva", headers=U)); assert ar0["ukupno"] == 6 and all(x["primer"] and not x["moze_ukloniti"] for x in ar0["stavke"])
 ok(c.post(f"/mentorstva/{ms['id']}/zavrsi", headers=U, json={"resenje": "Rekurziju smo prošli kroz faktorijel i stablo poziva."}), 403)
 ok(c.post(f"/mentorstva/{ms['id']}/zavrsi", headers=M, json={"resenje": "kratko"}), 422)
 ok(c.post(f"/mentorstva/{ms['id']}/zavrsi", headers=M, json={"resenje": "Rekurziju smo prošli kroz faktorijel: bazni slučaj, pa poziv sa manjim brojem, i crtanje stabla poziva."}))
 ok(c.post(f"/mentorstva/{ms['id']}/zavrsi", headers={**M, "Content-Type": "application/json"}, content=b""), 409)   # prazno telo kao iz browsera: nije 422
 ar = ok(c.get("/arhiva", headers=U)); upis = ar["stavke"][0]
-assert ar["ukupno"] == 6 and upis["problem"] == "rekurzija" and upis["mentor_code"] == r["druga_strana_code"] and upis["moze_ukloniti"] and not upis["primer"], upis
+assert ar["ukupno"] == 7 and upis["problem"] == "rekurzija" and upis["mentor_code"] == r["druga_strana_code"] and upis["moze_ukloniti"] and not upis["primer"], upis
 assert "Mila" not in json.dumps(ar) and "@" not in json.dumps(ar)          # bez imena i mejlova
 assert [x["teme"] for x in ok(c.get("/arhiva?q=GITARA zice", headers=U))["stavke"]] == [["Gitara"]]   # bez obzira na kvačice i velika slova
 assert len(ok(c.get("/arhiva?oblast=dizajn", headers=U))["stavke"]) == 1
@@ -100,11 +100,20 @@ isti = ok(c.post("/arhiva/slicni", headers=U, json={"oblast": "nauka", "tekst": 
 assert isti[0]["slicnost"] == 100, isti
 assert ok(c.post("/arhiva/slicni", headers=U, json={"oblast": "sport", "tekst": "ne mogu da odsviram barre akord F, žice mi zuje"})) == []
 assert ok(c.post("/arhiva/slicni", headers=U, json={"oblast": "umetnost", "tekst": "kratko"})) == []
+# drugim rečima, bez kvačica, sa srodnim pojmovima → pogađa; nepovezano ili samo jedna reč → ništa
+for oblast, tekst, oznake, treba in [
+    ("it", "hocu da naucim backend u python", ["Python"], "backend"), ("it", "kako se pravi server i api u pajtonu", [], "backend"),
+    ("it", "kako da ucitam csv tabelu i nadjem prosek kolone", [], "CSV"), ("it", "useEffect mi stalno rerenderuje komponentu", [], "useEffect"),
+    ("nauka", "ne kapiram kvadratne nejednacine za prijemni", [], "nejednačin"), ("umetnost", "bole me prsti kad sviram akorde na gitari", [], "barre"),
+    ("it", "kako da napravim igricu u unity", [], None), ("it", "hocu da naucim C++ i pokazivace", ["C++ i algoritmi"], None),
+    ("nauka", "ne razumem Njutnove zakone iz fizike", [], None), ("it", "python", ["Python"], None)]:
+    sl = ok(c.post("/arhiva/slicni", headers=U, json={"oblast": oblast, "tekst": tekst, "teme": oznake}))
+    assert (treba in sl[0]["signal"]["problem"] and sl[0]["slicnost"] >= 50) if treba else sl == [], (tekst, sl[:1])
 assert ok(c.post("/arhiva/slicni", headers=U, json={"oblast": "it", "tekst": "kako da napravim sajt za prodavnicu cipela"})) == []
 ok(c.delete(f"/arhiva/{ar0['stavke'][0]['id']}", headers=U), 403)          # primer briše samo moderator
 ok(c.delete(f"/arhiva/{ar0['stavke'][0]['id']}", headers=A))
 ok(c.delete(f"/arhiva/{upis['id']}", headers=U))                           # učenik povlači svoj problem iz arhive
-assert ok(c.get("/arhiva", headers=U))["ukupno"] == 4
+assert ok(c.get("/arhiva", headers=U))["ukupno"] == 5
 ok(c.post(f"/mentorstva/{ms['id']}/ocena", headers=M, json={"zvezdice": 5}), 403)
 r = ok(c.post(f"/mentorstva/{ms['id']}/ocena", headers=U, json={"zvezdice": 4, "pohvale": ["Jasno objašnjava"], "komentar": "super"})); assert r["ocenjeno"]
 ok(c.post(f"/mentorstva/{ms['id']}/ocena", headers=U, json={"zvezdice": 5}), 409)

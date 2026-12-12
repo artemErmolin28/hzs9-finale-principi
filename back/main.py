@@ -109,6 +109,12 @@ PRIMERI_ARHIVE = [
      "Uzrok je useEffect bez niza zavisnosti: posle svakog setState efekat se ponovo pokreće. Dodaj prazan niz [] kao drugi argument "
      "da se fetch pozove samo jednom pri učitavanju, ili navedi tačno vrednosti od kojih zavisi (npr. [id]). "
      "Uz to AbortController, da se zahtev otkaže kad se komponenta ukloni."),
+    ("it", "Python",
+     "Želim da naučim backend u Pythonu, ali ne znam odakle da počnem ni šta je zapravo API.",
+     "Put koji smo prošli: 1) osnove Pythona (funkcije, liste, rečnici) dok ne pišeš male skripte bez gledanja; "
+     "2) kako radi HTTP: zahtev, odgovor, GET i POST, JSON; 3) prvi API u FastAPI-ju ili Flasku: jedna ruta koja vraća listu, pa ruta koja prima podatke; "
+     "4) baza: SQLite pa PostgreSQL, preko SQLAlchemy-ja; 5) mini projekat, npr. API za listu zadataka, i objava na Render. "
+     "API je samo dogovor kako drugi program traži podatke od tvog servera."),
     ("dizajn", "UI/UX u Figmi",
      "Ne znam kako da napravim dugme u Figmi koje se samo širi kad promenim tekst, svaki put ručno povlačim ivice.",
      "Koristi Auto layout: izaberi tekst i pozadinu pa Shift+A. Postavi horizontalni i vertikalni razmak (npr. 16 i 10) i širinu na Hug contents. "
@@ -132,9 +138,11 @@ def seed():
             if slug not in postoje:
                 db.add(models.Oblast(slug=slug, naziv=naziv, opis=opis, ikonica=ikonica))
         db.flush()
-        if not db.query(models.ArhivaSignala).first():
-            oblasti = {o.slug: o.id for o in db.query(models.Oblast)}
-            for slug, teme, problem, resenje in PRIMERI_ARHIVE:
+        # shortcut: primer koji fali se dopisuje pri svakom pokretanju, pa se primer koji moderator obriše vrati posle restarta
+        oblasti = {o.slug: o.id for o in db.query(models.Oblast)}
+        postoje = {a.problem for a in db.query(models.ArhivaSignala.problem)}
+        for slug, teme, problem, resenje in PRIMERI_ARHIVE:
+            if problem not in postoje:
                 db.add(models.ArhivaSignala(oblast_id=oblasti[slug], teme=teme, problem=problem, resenje=resenje))
         db.commit()
 
@@ -1167,25 +1175,59 @@ def bez_kvacica(t: str) -> str:
 
 NEBITNE = {"kako", "sta", "sto", "sam", "koji", "koja", "koje", "ovo", "taj", "znam", "zelim", "hocu", "treba", "moj", "moja",
            "moje", "bih", "nije", "jos", "kad", "kada", "jer", "sve", "neki", "mogu", "mi", "me", "da", "je", "se", "ne", "uvek",
-           "stalno", "imam", "problem", "pomoc", "kod", "ali", "ili", "pri", "za", "na", "od", "do", "iz", "the"}
+           "stalno", "imam", "problem", "pomoc", "kod", "ali", "ili", "pri", "za", "na", "od", "do", "iz", "the", "naucim", "nauci",
+           "naucio", "naucila", "nauciti", "ucim", "razumem", "kapiram", "uradim", "radim", "napravim", "nesto", "nista", "malo",
+           "vec", "samo", "sad", "sada", "dobro", "bas", "neko", "nekako", "mene", "meni", "tome", "tog", "toga", "ovaj", "ova",
+           "pravi", "pravim", "napravi", "praviti", "nadjem", "nadjes", "nadje"}
 
-def koreni(t: str) -> set[str]:
-    """Reči bez kvačica, skraćene na 5 slova (gruba zamena za padeže: kvadratne/kvadratnih → kvadr)."""
-    return {w[:5] for w in re.findall(r"[a-z0-9+#]+", bez_kvacica(t)) if len(w) >= 3 and w not in NEBITNE}
+# Srodni pojmovi: reč koja počinje nekim od prefiksa dobija i oznaku pojma (backend ≈ server, API, Flask, Django …),
+# pa se pogađaju i pitanja napisana drugim rečima. shortcut: ručni rečnik umesto AI ugrađivanja; dopunjavati po potrebi.
+POJMOVI = {
+    "backend": ("backend", "bekend", "server", "api", "endpoint", "rest", "flask", "django", "fastapi", "express", "node"),
+    "frontend": ("frontend", "html", "css", "javascript", "js", "sajt", "stranic", "web"),
+    "python": ("python", "pajton", "pandas", "pip"),
+    "podaci": ("csv", "excel", "tabel", "kolon", "podat", "pandas", "prosek", "fajl", "ucitam", "ucitav", "procit"),
+    "baze": ("baz", "sql", "upit", "postgres", "mysql", "sqlite", "tabel"),
+    "react": ("react", "useeffect", "usestate", "hook", "komponent", "rerender", "render", "jsx", "state"),
+    "algoritmi": ("algorit", "rekurz", "sortir", "niz", "c++", "petlj", "pokazivac"),
+    "figma": ("figm", "auto", "layout", "prototip", "wirefram", "ui", "ux", "dugm"),
+    "grafika": ("logo", "brend", "boj", "font", "tipograf", "photoshop", "ilustrat", "poster"),
+    "matematika": ("matemat", "prijemn", "jednacin", "nejednac", "kvadrat", "parabol", "funkcij", "izvod", "integral", "trigonom"),
+    "fizika": ("fizik", "sila", "brzin", "ubrzanj", "energij", "struj", "njutn"),
+    "hemija": ("hemij", "reakcij", "mol", "jedinjenj", "periodn", "kiselin"),
+    "gitara": ("gitar", "akord", "barre", "zic", "prag", "svir", "strum"),
+    "crtanje": ("crtan", "crtam", "skic", "perspektiv", "senc", "portret"),
+    "foto": ("foto", "kamer", "blend", "ekspozic", "objektiv"),
+    "engleski": ("englesk", "english", "gramatik", "konverzac", "izgovor"),
+    "nemacki": ("nemack", "deutsch", "padez"),
+    "biznis": ("biznis", "firm", "marketing", "prodaj", "budzet", "finansij", "startap", "startup"),
+    "sport": ("trening", "kondicij", "kosark", "sah", "teretan", "trcan"),
+    "elektronika": ("arduino", "elektron", "senzor", "lemlj", "kolo", "led"),
+}
+
+def osobine(t: str) -> set[str]:
+    """Reči bez kvačica skraćene na 5 slova (Pythonu/Python → pytho) i srodni pojmovi (#backend)."""
+    out = set()
+    for w in re.findall(r"[a-z0-9+#]+", bez_kvacica(t)):
+        if len(w) < 2 or w in NEBITNE:
+            continue
+        if len(w) >= 3:
+            out.add(w[:5])
+        out |= {"#" + p for p, pref in POJMOVI.items() if any(w.startswith(x) for x in pref)}
+    return out
 
 def slicnost(tekst: str, teme: list[str], a: models.ArhivaSignala) -> float:
-    """0–1: sličnost teksta (zajedničke reči ili isti niz slova) i oznaka; isti tekst = 1."""
-    txt = 0.0
-    if tekst.strip():
-        k1, k2 = koreni(tekst), koreni(a.problem)
-        reci = 2 * len(k1 & k2) / (len(k1) + len(k2)) if k1 and k2 else 0
-        txt = max(reci, SequenceMatcher(None, bez_kvacica(tekst.strip()), bez_kvacica(a.problem)).ratio())
-    t1, t2 = {t.lower() for t in teme}, {t.lower() for t in lista(a.teme)}
-    if not (t1 and t2):
-        return txt
-    tem = len(t1 & t2) / len(t1 | t2)
-    # samo oznake, bez teksta: najviše 60%, jer ista tema još ne znači isto pitanje
-    return 0.75 * txt + 0.25 * tem if tekst.strip() else 0.6 * tem
+    """0–1. Koliko od onoga što učenik piše pokriva arhivirano pitanje (reči i pojmovi); isti tekst = 1.
+    Oznake samo dopunjuju tekst: bez teksta nema poklapanja."""
+    t = tekst.strip()
+    if len({x for x in osobine(t) if not x.startswith("#")}) < 2:   # jedna reč („python“) je premalo za „isto pitanje“
+        return 0.0
+    if SequenceMatcher(None, bez_kvacica(t), bez_kvacica(a.problem)).ratio() >= 0.9:
+        return 1.0
+    ja, ono = osobine(f"{t} {' '.join(teme)}"), osobine(f"{a.problem} {a.teme}")
+    zajedno = len(ja & ono)
+    # pokrivenost mog pitanja + Dice, da kratko pitanje ne bude 100% slično svakom dugom tekstu
+    return 0.6 * zajedno / len(ja) + 0.4 * 2 * zajedno / (len(ja) + len(ono))
 
 def arhiva_out(a: models.ArhivaSignala, ja: models.User) -> schemas.ArhivaOut:
     m = object_session(a).get(models.Mentorstvo, a.mentorstvo_id) if a.mentorstvo_id else None
@@ -1207,15 +1249,15 @@ def arhiva(q: str = "", oblast: str = "", user: models.User = Depends(current_us
 
 @app.post("/arhiva/slicni", response_model=list[schemas.SlicanOut])
 def slicni_signali(data: schemas.SlicnostIn, user: models.User = Depends(current_user), db: Session = Depends(get_db)):
-    """Dok učenik piše signal: najsličniji već rešeni signali iz iste oblasti (najviše 3, od 45% naviše)."""
-    if len(data.tekst.strip()) < 12 and not data.teme:
+    """Dok učenik piše signal: najsličniji već rešeni signali iz iste oblasti (najviše 3, od 50% naviše)."""
+    if len(data.tekst.strip()) < 6:
         return []
     A = models.ArhivaSignala
     upit = db.query(A).order_by(A.id.desc())
     if data.oblast:
         upit = upit.filter(A.oblast_id == oblast_po_slugu(db, data.oblast).id)
     ocene = sorted(((slicnost(data.tekst, data.teme, a), a) for a in upit.limit(1000)), key=lambda x: -x[0])
-    return [schemas.SlicanOut(slicnost=round(100 * o), signal=arhiva_out(a, user)) for o, a in ocene[:3] if o >= 0.45]
+    return [schemas.SlicanOut(slicnost=round(100 * o), signal=arhiva_out(a, user)) for o, a in ocene[:3] if o >= 0.5]
 
 @app.delete("/arhiva/{id}")
 def ukloni_iz_arhive(id: int, user: models.User = Depends(current_user), db: Session = Depends(get_db)):
