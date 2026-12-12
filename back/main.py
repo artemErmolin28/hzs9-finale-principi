@@ -919,3 +919,125 @@ def rate_workshop(id: int, data: schemas.OcenaIn, user: models.User = Depends(cu
                         pohvale=",".join(data.pohvale), komentar=data.komentar.strip()))
     db.commit()
     return radionica_out(r, user)
+
+# ---------- kursevi ----------
+# Mentor objavi kurs; učenici kojima se anketa poklapa dobijaju obaveštenje (zvonce u meniju).
+lista = lambda s: [x.strip() for x in (s or "").split(",") if x.strip()]
+
+def poklapanje(k: models.Kurs, ucenik: models.User) -> list[str]:
+    """Zašto se kurs poklapa sa anketom učenika. Prazna lista = ne poklapa se.
+    Uslov: učenik uči tu oblast, i ako i kurs i anketa imaju uže teme — bar jedna je ista."""
+    v = next((v for v in ucenik.vestine if v.uloga == "uci" and v.oblast_id == k.oblast_id), None)
+    if v is None or ucenik.id == k.mentor_id:
+        return []
+    kurs_teme, moje = lista(k.teme), {t.lower() for t in lista(v.teme)}
+    if kurs_teme and moje:
+        razlozi = [t for t in kurs_teme if t.lower() in moje]
+        if not razlozi:
+            return []
+    else:
+        razlozi = [k.oblast.naziv]
+    if v.nivo == k.nivo:
+        razlozi.append("tvoj nivo")
+    if ucenik.profil and set(lista(k.stilovi)) & set(lista(ucenik.profil.stil)):
+        razlozi.append("tvoj stil učenja")
+    return razlozi
+
+def kurs_out(k: models.Kurs, ja: models.User | None, cls=schemas.KursOut):
+    upisan = ja is not None and any(u.user_id == ja.id for u in k.upisani)
+    moj = ja is not None and k.mentor_id == ja.id
+    return cls(id=k.id, oblast=k.oblast, naslov=k.naslov, opis=k.opis, nivo=k.nivo, teme=lista(k.teme),
+               stilovi=lista(k.stilovi), trajanje=k.trajanje, created_at=k.created_at,
+               mentor_code=k.mentor.anon_code, broj_upisanih=len(k.upisani), upisan=upisan, moj=moj,
+               za_tebe=poklapanje(k, ja) if ja else [], link=k.link if (upisan or moj) else None)
+
+def aktivan_kurs(db: Session, id: int) -> models.Kurs:
+    k = get_or_404(db, models.Kurs, id)
+    if k.status != "aktivan":
+        raise HTTPException(404, "Kurs ne postoji")
+    return k
+
+@app.get("/kursevi", response_model=list[schemas.KursOut])
+def list_kursevi(oblast: str | None = None, nivo: schemas.Nivo | None = None,
+                 user: models.User | None = Depends(optional_user), db: Session = Depends(get_db)):
+    K = models.Kurs
+    q = db.query(K).join(models.User, K.mentor_id == models.User.id).filter(K.status == "aktivan", nije_banovan())
+    if oblast:
+        q = q.filter(K.oblast_id == oblast_po_slugu(db, oblast).id)
+    if nivo:
+        q = q.filter(K.nivo == nivo)
+    return [kurs_out(k, user) for k in q.order_by(K.created_at.desc(), K.id.desc())]
+
+@app.post("/kursevi", response_model=schemas.KursObjavljen)
+def create_kurs(data: schemas.KursIn, user: models.User = Depends(current_user), db: Session = Depends(get_db)):
+    o = oblast_po_slugu(db, data.oblast)
+    v = predaje(user, o.id)
+    # samo potvrđeni mentori: objava kursa šalje obaveštenja drugim ljudima, pa da ne postane spam
+    if v is None or v.verifikacija != "potvrdjena":
+        raise HTTPException(403, "Kurs objavljuje mentor sa potvrđenom oblašću")
+    k = models.Kurs(mentor_id=user.id, oblast_id=o.id, naslov=data.naslov.strip(), opis=data.opis.strip(),
+                    nivo=data.nivo, teme=", ".join(data.teme), stilovi=",".join(data.stilovi),
+                    trajanje=data.trajanje.strip(), link=(data.link or "").strip() or None)
+    db.add(k)
+    db.flush()
+    # ko uči ovu oblast (iz ankete) → proveri poklapanje i pošalji obaveštenje
+    kandidati = (db.query(models.User).join(models.Vestina, models.Vestina.user_id == models.User.id)
+                 .filter(models.Vestina.oblast_id == o.id, models.Vestina.uloga == "uci",
+                         models.User.id != user.id, models.User.verifikovan.is_(True), nije_banovan()).distinct())
+    broj = 0
+    for u in kandidati:
+        razlozi = poklapanje(k, u)
+        if razlozi:
+            db.add(models.Obavestenje(user_id=u.id, kurs_id=k.id, tip="kurs",
+                                      tekst=f"Novi kurs za tebe: {k.naslov} — poklapa se: {', '.join(razlozi)}"[:300]))
+            broj += 1
+    db.commit()
+    out = kurs_out(k, user, schemas.KursObjavljen)
+    out.obavesteno = broj
+    return out
+
+@app.post("/kursevi/{id}/upis", response_model=schemas.KursOut)
+def enroll_kurs(id: int, user: models.User = Depends(current_user), db: Session = Depends(get_db)):
+    k = aktivan_kurs(db, id)
+    if k.mentor_id == user.id:
+        raise HTTPException(400, "Ovo je tvoj kurs")
+    if not any(u.user_id == user.id for u in k.upisani):
+        k.upisani.append(models.KursUpis(user_id=user.id))
+        db.commit()
+    return kurs_out(k, user)
+
+@app.delete("/kursevi/{id}/upis", response_model=schemas.KursOut)
+def leave_kurs(id: int, user: models.User = Depends(current_user), db: Session = Depends(get_db)):
+    k = aktivan_kurs(db, id)
+    u = next((u for u in k.upisani if u.user_id == user.id), None)
+    if u:
+        k.upisani.remove(u)
+        db.commit()
+    return kurs_out(k, user)
+
+@app.delete("/kursevi/{id}")
+def remove_kurs(id: int, user: models.User = Depends(current_user), db: Session = Depends(get_db)):
+    """Mentor uklanja svoj kurs; moderator bilo koji (upisuje se u dnevnik)."""
+    k = aktivan_kurs(db, id)
+    if k.mentor_id != user.id:
+        if not je_mod(user):
+            raise HTTPException(403, "Kurs uklanja samo mentor koji ga je objavio")
+        zapisi(db, user, "uklonjen_kurs", k.mentor, k.naslov)
+    k.status = "uklonjen"
+    db.query(models.Obavestenje).filter_by(kurs_id=k.id).delete()
+    db.commit()
+    return {"ok": True}
+
+# ---------- obaveštenja ----------
+@app.get("/obavestenja", response_model=schemas.ObavestenjaOut)
+def my_notifications(user: models.User = Depends(current_user), db: Session = Depends(get_db)):
+    O = models.Obavestenje
+    stavke = db.query(O).filter(O.user_id == user.id).order_by(O.id.desc()).limit(30).all()
+    neprocitano = db.query(O).filter(O.user_id == user.id, O.procitano.is_(False)).count()
+    return schemas.ObavestenjaOut(neprocitano=neprocitano, stavke=stavke)
+
+@app.post("/obavestenja/procitana")
+def mark_read(user: models.User = Depends(current_user), db: Session = Depends(get_db)):
+    db.query(models.Obavestenje).filter_by(user_id=user.id, procitano=False).update({"procitano": True})
+    db.commit()
+    return {"ok": True}

@@ -69,7 +69,7 @@ async function setMode(m) {
   if (me) me = await api("/auth/ja/mod", { method: "PUT", body: { mod: m } }).catch(() => ({ ...me, mod: m }));
   const page = location.pathname.split("/").pop().replace(/\.html$/, "");
   // Mod menja table, pa posetioca vodimo na jednu od njih.
-  if (page !== "istrazi" && page !== "grupe") location.href = "/istrazi";
+  if (!["istrazi", "grupe", "kursevi"].includes(page)) location.href = "/istrazi";
   else refresh();
 }
 
@@ -94,6 +94,7 @@ async function start(render) {
   document.querySelectorAll("[data-mode]").forEach((b) => b.addEventListener("click", () => setMode(b.dataset.mode)));
   showLoading();
   await loadMe().catch(() => {});
+  await loadObavestenja();
   await refresh();
 }
 
@@ -148,12 +149,62 @@ function renderNav() {
     link.before(adm);
   }
   if (!je_mod()) adm?.remove();
+  renderZvono(link);
   if (!link) return;
   link.innerHTML = me ? `<span class="nav-av" data-uloga="${me.uloga}">${esc(inicijali(me.ime))}</span>` : `${ic("log-in")}<span>Prijava</span>`;
   link.classList.toggle("nav-av-link", !!me);
   if (me) link.setAttribute("aria-label", `Moj nalog: ${me.ime}`);
   else link.removeAttribute("aria-label");
   link.title = me ? `${me.ime} · ${ULOGE[me.uloga]}` : "";
+}
+
+// ---------- Obaveštenja (zvonce u meniju) ----------
+// Za sada: novi kurs čije se teme poklapaju sa tvojom anketom. Stižu sa servera pri učitavanju strane.
+let obav = { neprocitano: 0, stavke: [] };
+
+async function loadObavestenja() {
+  obav = me ? await api("/obavestenja").catch(() => obav) : { neprocitano: 0, stavke: [] };
+}
+
+function renderZvono(link) {
+  let z = document.querySelector("[data-zvono]");
+  if (!me) return z?.remove();
+  if (!z && link) {
+    z = document.createElement("button");
+    z.type = "button";
+    z.dataset.zvono = "";
+    z.className = "zvono-btn";
+    z.addEventListener("click", openObavestenja);
+    link.before(z);
+  }
+  if (!z) return;
+  const n = obav.neprocitano;
+  z.innerHTML = `${ic("bell")}<span class="zvono-tekst">Obaveštenja</span>${n ? `<span class="zvono-broj">${n > 9 ? "9+" : n}</span>` : ""}`;
+  z.setAttribute("aria-label", n ? `Obaveštenja, ${n} novih` : "Obaveštenja");
+  z.title = z.getAttribute("aria-label");
+  lucide.createIcons();
+}
+
+async function openObavestenja() {
+  await loadObavestenja();
+  const m = openModal({ title: "Obaveštenja", description: "Novi kursevi koji se poklapaju sa tvojom anketom." });
+  m.body.innerHTML = obav.stavke.length
+    ? `<ul class="obav-lista">${obav.stavke.map((o) => `<li>
+        <a href="/kursevi#kurs-${o.kurs_id}" class="obav ${o.procitano ? "" : "novo"}">
+          ${ic("book-open")}<span><span class="small">${esc(o.tekst)}</span><span class="block muted xs mt-4">${fmtDate(o.created_at)}</span></span>
+        </a></li>`).join("")}</ul>`
+    : `<div class="stack-sm"><p class="small">Još nema obaveštenja.</p>
+        <p class="muted small">Kad mentor objavi kurs iz oblasti i tema koje si izabrao u anketi, javićemo ti ovde.</p>
+        <a href="/anketa" class="btn btn-outline">${ic("list-checks")}Dopuni anketu</a></div>`;
+  m.draw();
+  // sa iste strane (/kursevi) samo zatvori prozor i skroluj do kursa
+  m.body.querySelectorAll("a.obav").forEach((a) => a.addEventListener("click", () => m.close()));
+  if (obav.neprocitano) {
+    await api("/obavestenja/procitana", { method: "POST" }).catch(() => {});
+    obav.neprocitano = 0;
+    obav.stavke.forEach((o) => (o.procitano = true));
+    renderNav();
+  }
 }
 
 // ---------- Uloge i prijave ----------

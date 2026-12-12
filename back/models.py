@@ -188,3 +188,41 @@ class ModAkcija(Base):
     korisnik: Mapped[str | None] = mapped_column(String(120))
     opis: Mapped[str] = mapped_column(String(600), default="")
     created_at: Mapped[datetime] = mapped_column(server_default=func.now())
+
+class Kurs(Base):
+    """Kurs koji mentor objavi (materijal, serija lekcija, snimci). Kad se objavi, učenici čija se
+    anketa poklapa (ista oblast i bar jedna ista tema) dobijaju obaveštenje."""
+    __tablename__ = "kursevi"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    mentor_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"))
+    oblast_id: Mapped[int] = mapped_column(ForeignKey("oblasti.id"))
+    naslov: Mapped[str] = mapped_column(String(160))
+    opis: Mapped[str] = mapped_column(Text, default="")
+    nivo: Mapped[str] = mapped_column(String(20))
+    teme: Mapped[str] = mapped_column(String(255), default="")      # uže teme odvojene zarezom, kao u anketi
+    stilovi: Mapped[str] = mapped_column(String(120), default="")   # stilovi učenja odvojeni zarezom
+    trajanje: Mapped[str] = mapped_column(String(60), default="")    # slobodan tekst, npr. "6 lekcija · 4 nedelje"
+    link: Mapped[str | None] = mapped_column(String(255))            # materijal; vide ga samo mentor i upisani
+    status: Mapped[str] = mapped_column(String(20), default="aktivan")  # aktivan | uklonjen
+    created_at: Mapped[datetime] = mapped_column(server_default=func.now())
+    mentor: Mapped["User"] = relationship()
+    oblast: Mapped["Oblast"] = relationship()
+    upisani: Mapped[list["KursUpis"]] = relationship(cascade="all, delete-orphan")
+
+class KursUpis(Base):
+    __tablename__ = "kurs_upisi"
+    kurs_id: Mapped[int] = mapped_column(ForeignKey("kursevi.id", ondelete="CASCADE"), primary_key=True)
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), primary_key=True)
+    created_at: Mapped[datetime] = mapped_column(server_default=func.now())
+
+class Obavestenje(Base):
+    """Obaveštenje u zvoncetu (za sada: novi kurs koji se poklapa sa tvojom anketom)."""
+    __tablename__ = "obavestenja"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), index=True)
+    tip: Mapped[str] = mapped_column(String(20), default="kurs")
+    tekst: Mapped[str] = mapped_column(String(300))
+    kurs_id: Mapped[int | None] = mapped_column(ForeignKey("kursevi.id", ondelete="CASCADE"))
+    procitano: Mapped[bool] = mapped_column(default=False)
+    created_at: Mapped[datetime] = mapped_column(server_default=func.now())
+    kurs: Mapped["Kurs | None"] = relationship()

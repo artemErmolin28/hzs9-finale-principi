@@ -319,3 +319,52 @@ class AdminStatistika(BaseModel):
     aktivnih_mentorstava: int
     radionica: int
     ocena: int
+
+# ---------- kursevi i obaveštenja ----------
+class KursIn(BaseModel):
+    oblast: str
+    naslov: str = Field(min_length=3, max_length=160)
+    opis: str = Field("", max_length=5000)
+    nivo: Nivo
+    teme: list[str] = Field(default_factory=list, max_length=10)
+    stilovi: list[Stil] = Field(default_factory=list, max_length=6)
+    trajanje: str = Field("", max_length=60)
+    link: str | None = Field(None, max_length=255)
+
+    @field_validator("teme")
+    @classmethod
+    def ciste_teme(cls, v: list[str]) -> list[str]:
+        teme = [t.strip().replace(",", " ")[:60] for t in v if t.strip()]
+        return list(dict.fromkeys(teme))
+
+class KursOut(BaseModel):
+    id: int
+    oblast: OblastOut
+    naslov: str
+    opis: str
+    nivo: str
+    teme: list[str]
+    stilovi: list[str]
+    trajanje: str
+    created_at: Vreme
+    mentor_code: str
+    broj_upisanih: int
+    upisan: bool = False
+    moj: bool = False                       # ja sam objavio ovaj kurs
+    za_tebe: list[str] = []                 # zašto se poklapa sa mojom anketom (prazno = ne poklapa se)
+    link: str | None = None                 # samo mentoru i upisanima
+
+class KursObjavljen(KursOut):
+    obavesteno: int = 0                     # koliko učenika je dobilo obaveštenje
+
+class ObavestenjeOut(Out):
+    id: int
+    tip: str
+    tekst: str
+    kurs_id: int | None
+    procitano: bool
+    created_at: Vreme
+
+class ObavestenjaOut(BaseModel):
+    neprocitano: int
+    stavke: list[ObavestenjeOut]
