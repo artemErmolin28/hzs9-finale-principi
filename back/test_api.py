@@ -71,7 +71,8 @@ assert ok(c.get("/signali/tabla", headers=M)) == []                 # Mila je jo
 ok(c.post(f"/signali/{sig['id']}/prihvati", headers=M), 403)
 ok(c.put("/auth/ja/mod", headers=M, json={"mod": "mentor"}))
 ok(c.post("/signali", headers=M, json={"oblast": "it", "naslov": "Mentor ne šalje", "nivo": "pocetni"}), 403)
-assert [s["id"] for s in ok(c.get("/signali/tabla", headers=M))] == [sig["id"]]
+tabla = ok(c.get("/signali/tabla", headers=M)); assert [s["id"] for s in tabla] == [sig["id"]]
+assert tabla[0]["autor_vestine"] == ["IT"] and "ime" not in tabla[0], tabla[0]   # anketa bez užih tema → oblast; ime se ne šalje
 # signal iz oblasti koju mentor nije potvrdio: ne vidi ga i ne može da ga prihvati
 ok(c.put("/anketa", headers=M, json={"vestine": [{"oblast": "it", "uloga": "predaje", "nivo": "napredni"}, {"oblast": "dizajn", "uloga": "predaje", "nivo": "srednji"}, {"oblast": "sport", "uloga": "predaje", "nivo": "srednji"}], "profil": {"stilovi": ["korak"]}}))
 sig_sport = ok(c.post("/signali", headers=U, json={"oblast": "sport", "naslov": "Kondicija", "nivo": "pocetni"}))
