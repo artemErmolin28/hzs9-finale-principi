@@ -106,7 +106,7 @@ async function ucitajPoruke() {
   const por = await api(putanja()).catch(() => null);
   if (!por) return;
   box.innerHTML = por.length
-    ? por.map((p) => `<div class="poruka ${p.moja ? "moja" : ""}"><p>${esc(p.tekst)}</p><span class="xs muted">${fmtDate(p.created_at)}</span></div>`).join("")
+    ? por.map((p) => `<div class="poruka ${p.moja ? "moja" : ""}"><p>${esc(p.tekst)}</p><span class="xs muted">${fmtDate(p.created_at)}</span>${p.moja ? `<button type="button" class="poruka-del" data-obrisi-poruku="${p.id}" aria-label="Obriši poruku">${ic("trash-2")}</button>` : ""}</div>`).join("")
     : `<p class="muted small chat-prazan-msg">Još nema poruka. Počni razgovor.</p>`;
   if (blizu || por.length <= 1) box.scrollTop = box.scrollHeight;
 }
@@ -170,6 +170,12 @@ app.addEventListener("click", async (e) => {
     return refresh();
   }
   if (d.otvoriTip) return otvori(d.otvoriTip, Number(d.otvoriId));
+  if (d.obrisiPoruku && aktivan && confirm("Obrisati ovu poruku? Nestaje i kod drugog.")) {
+    const putanjaBrisanja = aktivan.tip === "prijatelj"
+      ? `/prijatelji/${aktivan.id}/poruke/${d.obrisiPoruku}`
+      : `/mentorstva/${aktivan.id}/poruke/${d.obrisiPoruku}`;
+    return act(async () => { await api(putanjaBrisanja, { method: "DELETE" }); await ucitajPoruke(); });
+  }
   if (d.prihvati) return act(async () => { await api(`/prijatelji/${d.prihvati}/prihvati`, { method: "POST" }); await render(); }, "Sad ste prijatelji");
   if (d.odbij) return act(async () => { await api(`/prijatelji/${d.odbij}`, { method: "DELETE" }); await render(); }, "Zahtev je uklonjen");
   if (d.prekini && confirm("Prekinuti prijateljstvo? Razgovor se briše za oba.")) {

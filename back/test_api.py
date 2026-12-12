@@ -128,6 +128,10 @@ por = ok(c.get(f"/mentorstva/{mid}/poruke", headers=U))
 assert [p["tekst"] for p in por] == ["Termini mi ne odgovaraju: mogu samo vikendom", "Ćao! Vidimo se u subotu.", "Ponesi laptop."] and por[0]["moja"] and not por[1]["moja"], por
 obv = ok(c.get("/obavestenja", headers=U)); assert not any(o["tip"] == "poruka" and not o["procitano"] for o in obv["stavke"])
 assert next(x for x in ok(c.get("/mentorstva", headers=M)) if x["id"] == mid)["broj_poruka"] == 3
+dm = ok(c.post(f"/mentorstva/{mid}/poruke", headers=U, json={"tekst": "Pogrešno poslato"}))
+ok(c.delete(f"/mentorstva/{mid}/poruke/{dm['id']}", headers=M), 404)   # tuđu ne može
+ok(c.delete(f"/mentorstva/{mid}/poruke/{dm['id']}", headers=U))
+assert "Pogrešno poslato" not in [x["tekst"] for x in ok(c.get(f"/mentorstva/{mid}/poruke", headers=M))]
 ok(c.get(f"/mentorstva/{ms['id']}/poruke", headers=U))   # završeno, ali otključano mentorstvo i dalje ima razgovor
 # radionica: mentor pravi, učenik se prijavljuje, ocena tek posle održane
 rad = ok(c.post("/radionice", headers=M, json={"oblast": "it", "naslov": "Uvod u Python", "nivo": "pocetni", "vreme": "2026-12-20T18:00:00+01:00"}))
@@ -291,6 +295,10 @@ por = ok(c.get(f"/prijatelji/{z['id']}/poruke", headers=P)); assert por[-1]["tek
 assert ok(c.get("/prijatelji", headers=P))[0]["neprocitano"] == 0                  # otvaranje označava pročitano
 ok(c.post(f"/prijatelji/{z['id']}/poruke", headers=P, json={"tekst": "   "}), 400)
 ok(c.post(f"/prijatelji/{z['id']}/poruke", headers=P, json={"tekst": "Može u utorak"}))
+dp = ok(c.post(f"/prijatelji/{z['id']}/poruke", headers=P, json={"tekst": "Greška u poruci"}))
+ok(c.delete(f"/prijatelji/{z['id']}/poruke/{dp['id']}", headers=R), 404)       # tuđu poruku ne briše
+ok(c.delete(f"/prijatelji/{z['id']}/poruke/{dp['id']}", headers=P))
+assert "Greška u poruci" not in [x["tekst"] for x in ok(c.get(f"/prijatelji/{z['id']}/poruke", headers=R))]
 rz = ok(c.get("/razgovori", headers=R))
 pr = [x for x in rz["stavke"] if x["tip"] == "prijatelj"]
 assert len(pr) == 1 and pr[0]["poslednja"] == "Može u utorak" and pr[0]["code"] == pera_code and pr[0]["naslov"] == "Prijatelj", rz

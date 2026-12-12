@@ -815,6 +815,10 @@ details > summary { cursor: pointer; }
 .poruka { align-self: flex-start; max-width: 78%; padding: 8px 12px; border-radius: 14px 14px 14px 4px; background: var(--secondary); }
 .poruka.moja { align-self: flex-end; border-radius: 14px 14px 4px 14px; background: color-mix(in oklch, var(--accent) 18%, var(--card)); }
 .poruka p { font-size: 14px; white-space: pre-wrap; overflow-wrap: anywhere; }
+.msg-del, .poruka-del { display: inline-flex; align-items: center; margin-top: 2px; padding: 2px 4px; border-radius: 6px; color: var(--muted-fg); opacity: 0.7; }
+.msg-del:hover, .poruka-del:hover { opacity: 1; color: var(--foreground); background: var(--secondary); }
+.msg-del svg.lucide, .poruka-del svg.lucide { width: 13px; height: 13px; }
+.poruka-del { float: right; margin-left: 8px; }
 .chat-unos { display: flex; gap: 8px; padding-top: 12px; border-top: 1px solid var(--border); }
 .chat-unos .field { flex: 1; min-width: 0; }
 @media (max-width: 839px) {

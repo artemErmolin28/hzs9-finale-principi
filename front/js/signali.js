@@ -209,10 +209,21 @@ function openPoruke(id, ko) {
     if (!por || (por.length && por[por.length - 1].id === poslednja)) return;
     poslednja = por.length ? por[por.length - 1].id : 0;
     lista.innerHTML = por.length
-      ? por.map((p) => `<div class="msg ${p.moja ? "moja" : ""}"><p>${esc(p.tekst)}</p><time class="xxs">${fmtDate(p.created_at)}</time></div>`).join("")
+      ? por.map((p) => `<div class="msg ${p.moja ? "moja" : ""}"><p>${esc(p.tekst)}</p><time class="xxs">${fmtDate(p.created_at)}</time>${p.moja ? `<button type="button" class="msg-del" data-obrisi="${p.id}" aria-label="Obriši poruku">${ic("trash-2")}</button>` : ""}</div>`).join("")
       : `<p class="muted small">Još nema poruka. Napiši prvu — npr. šta želiš da prođete na času.</p>`;
     lista.scrollTop = lista.scrollHeight;
   }
+  lista.addEventListener("click", async (e) => {
+    const b = e.target.closest("[data-obrisi]");
+    if (!b || !confirm("Obrisati ovu poruku? Nestaje i kod drugog.")) return;
+    try {
+      await api(`/mentorstva/${id}/poruke/${b.dataset.obrisi}`, { method: "DELETE" });
+      poslednja = -1; // forsira ponovno crtanje
+      await ucitaj();
+    } catch (err) {
+      flash(err.message, true);
+    }
+  });
   ucitaj();
   tajmer = setInterval(ucitaj, 5000); // shortcut: osvežavanje na 5 s umesto websocketa; dovoljno za mali broj korisnika
   form.elements.tekst.addEventListener("keydown", (e) => {

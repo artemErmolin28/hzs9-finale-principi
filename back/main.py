@@ -1466,6 +1466,27 @@ def send_poruka_prijatelju(id: int, data: schemas.PorukaPrijateljuIn, user: mode
     db.commit()
     return schemas.PorukaOut(id=p.id, tekst=p.tekst, moja=True, created_at=p.created_at)
 
+@app.delete("/prijatelji/{id}/poruke/{pid}")
+def delete_poruka_prijatelju(id: int, pid: int, user: models.User = Depends(current_user), db: Session = Depends(get_db)):
+    """Brisanje je samo za autora poruke; poruka nestaje i kod drugog."""
+    r = prijateljstvo_moje(db, id, user)
+    p = db.query(models.PorukaPrijatelju).filter_by(id=pid, prijateljstvo_id=r.id).first()
+    if p is None or p.autor_id != user.id:
+        raise HTTPException(404, "Poruka ne postoji")
+    db.delete(p)
+    db.commit()
+    return {"ok": True}
+
+@app.delete("/mentorstva/{id}/poruke/{pid}")
+def delete_poruka_mentorstvo(id: int, pid: int, user: models.User = Depends(current_user), db: Session = Depends(get_db)):
+    m = otkljucano_mentorstvo(db, id, user)
+    p = db.query(models.Poruka).filter_by(id=pid, mentorstvo_id=m.id).first()
+    if p is None or p.autor_id != user.id:
+        raise HTTPException(404, "Poruka ne postoji")
+    db.delete(p)
+    db.commit()
+    return {"ok": True}
+
 @app.get("/razgovori", response_model=schemas.RazgovoriOut)
 def list_razgovori(user: models.User = Depends(current_user), db: Session = Depends(get_db)):
     """Sve što je u komunikacionom centru: prijatelji i otključana mentorstva, najnovije prvo."""
