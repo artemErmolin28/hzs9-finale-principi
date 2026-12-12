@@ -1342,3 +1342,117 @@ def mark_read(user: models.User = Depends(current_user), db: Session = Depends(g
     db.query(models.Obavestenje).filter_by(user_id=user.id, procitano=False).update({"procitano": True})
     db.commit()
     return {"ok": True}
+
+# ---------- prijatelji (vršnjaci) i razgovori ----------
+def prijateljstvo_moje(db: Session, id: int, user: models.User) -> models.Prijateljstvo:
+    r = get_or_404(db, models.Prijateljstvo, id)
+    if user.id not in (r.od_id, r.za_id):
+        raise HTTPException(404, "Ne postoji")
+    return r
+
+def prijatelj_out(r: models.Prijateljstvo, ja: models.User) -> schemas.PrijateljOut:
+    smer = "primljen" if r.za_id == ja.id else "poslat"
+    drugi = r.od if r.za_id == ja.id else r.za
+    oblasti = list(dict.fromkeys(v.oblast.naziv for v in drugi.vestine))
+    neprocitano = 0
+    if r.status == "prihvaceno":
+        neprocitano = object_session(r).query(models.PorukaPrijatelju) \
+            .filter_by(prijateljstvo_id=r.id, procitana=False).filter(models.PorukaPrijatelju.autor_id != ja.id).count()
+    return schemas.PrijateljOut(id=r.id, status=r.status, smer=smer, code=drugi.anon_code,
+                                oblasti=oblasti, neprocitano=neprocitano)
+
+@app.post("/prijatelji", response_model=schemas.PrijateljOut)
+def add_prijatelj(data: schemas.PrijateljIn, user: models.User = Depends(current_user), db: Session = Depends(get_db)):
+    drugi = db.query(models.User).filter_by(anon_code=data.code.strip().upper()).first()
+    if drugi is None or drugi.id == user.id or je_banovan(drugi):
+        raise HTTPException(404, "Nema naloga sa tom šifrom")
+    P = models.Prijateljstvo
+    veza = db.query(P).filter(or_((P.od_id == user.id) & (P.za_id == drugi.id),
+                                  (P.od_id == drugi.id) & (P.za_id == user.id))).first()
+    if veza and veza.status == "prihvaceno":
+        raise HTTPException(409, "Već ste prijatelji")
+    if veza and veza.od_id == user.id:
+        raise HTTPException(409, "Zahtev je već poslat")
+    if veza:
+        raise HTTPException(409, "Ta osoba ti je već poslala zahtev. Prihvati ga u listi.")
+    r = P(od_id=user.id, za_id=drugi.id)
+    db.add(r)
+    db.commit()
+    return prijatelj_out(r, user)
+
+@app.get("/prijatelji", response_model=list[schemas.PrijateljOut])
+def list_prijatelji(user: models.User = Depends(current_user), db: Session = Depends(get_db)):
+    P = models.Prijateljstvo
+    veze = db.query(P).filter(or_(P.od_id == user.id, P.za_id == user.id)).order_by(P.id.desc()).all()
+    return [prijatelj_out(r, user) for r in veze if not je_banovan(r.za if r.od_id == user.id else r.od)]
+
+@app.post("/prijatelji/{id}/prihvati", response_model=schemas.PrijateljOut)
+def accept_prijatelj(id: int, user: models.User = Depends(current_user), db: Session = Depends(get_db)):
+    r = prijateljstvo_moje(db, id, user)
+    if r.za_id != user.id or r.status != "ceka":
+        raise HTTPException(409, "Zahtev možeš da prihvatiš samo ako je tebi poslat")
+    r.status = "prihvaceno"
+    db.commit()
+    return prijatelj_out(r, user)
+
+@app.delete("/prijatelji/{id}")
+def remove_prijatelj(id: int, user: models.User = Depends(current_user), db: Session = Depends(get_db)):
+    """Odbij primljen zahtev, otkaži poslat, ili prekini prijateljstvo (briše i razgovor)."""
+    r = prijateljstvo_moje(db, id, user)
+    db.delete(r)
+    db.commit()
+    return {"ok": True}
+
+@app.get("/prijatelji/{id}/poruke", response_model=list[schemas.PorukaOut])
+def list_poruke_prijatelju(id: int, user: models.User = Depends(current_user), db: Session = Depends(get_db)):
+    r = prijateljstvo_moje(db, id, user)
+    if r.status != "prihvaceno":
+        raise HTTPException(409, "Razgovor se otključava kad prijateljstvo bude prihvaćeno")
+    P = models.PorukaPrijatelju
+    db.query(P).filter(P.prijateljstvo_id == r.id, P.autor_id != user.id, P.procitana.is_(False)).update({"procitana": True})
+    q = db.query(P).filter_by(prijateljstvo_id=r.id).order_by(P.id.desc()).limit(200).all()
+    db.commit()
+    return [schemas.PorukaOut(id=p.id, tekst=p.tekst, moja=p.autor_id == user.id, created_at=p.created_at) for p in reversed(q)]
+
+@app.post("/prijatelji/{id}/poruke", response_model=schemas.PorukaOut)
+def send_poruka_prijatelju(id: int, data: schemas.PorukaPrijateljuIn, user: models.User = Depends(current_user),
+                           db: Session = Depends(get_db)):
+    r = prijateljstvo_moje(db, id, user)
+    if r.status != "prihvaceno":
+        raise HTTPException(409, "Razgovor se otključava kad prijateljstvo bude prihvaćeno")
+    tekst = data.tekst.strip()
+    if not tekst:
+        raise HTTPException(400, "Poruka je prazna")
+    p = models.PorukaPrijatelju(prijateljstvo_id=r.id, autor_id=user.id, tekst=tekst)
+    db.add(p)
+    db.commit()
+    return schemas.PorukaOut(id=p.id, tekst=p.tekst, moja=True, created_at=p.created_at)
+
+@app.get("/razgovori", response_model=schemas.RazgovoriOut)
+def list_razgovori(user: models.User = Depends(current_user), db: Session = Depends(get_db)):
+    """Sve što je u komunikacionom centru: prijatelji i otključana mentorstva, najnovije prvo."""
+    stavke = []
+    P, PP, M = models.Prijateljstvo, models.PorukaPrijatelju, models.Mentorstvo
+    for r in db.query(P).filter(P.status == "prihvaceno", or_(P.od_id == user.id, P.za_id == user.id)).all():
+        drugi = r.za if r.od_id == user.id else r.od
+        if je_banovan(drugi):
+            continue
+        last = db.query(PP).filter_by(prijateljstvo_id=r.id).order_by(PP.id.desc()).first()
+        stavke.append(schemas.RazgovorOut(
+            tip="prijatelj", id=r.id, code=drugi.anon_code, naslov="Prijatelj",
+            poslednja=last.tekst if last else None, vreme=last.created_at if last else r.created_at,
+            neprocitano=db.query(PP).filter(PP.prijateljstvo_id == r.id, PP.procitana.is_(False), PP.autor_id != user.id).count()))
+    for m in db.query(M).filter(M.otkljucano_at.isnot(None), M.status.in_(["aktivno", "zavrseno"]),
+                                or_(M.ucenik_id == user.id, M.mentor_id == user.id)).all():
+        drugi = m.mentor if m.ucenik_id == user.id else m.ucenik
+        if je_banovan(drugi):
+            continue
+        last = db.query(models.Poruka).filter_by(mentorstvo_id=m.id).order_by(models.Poruka.id.desc()).first()
+        neprocitano = db.query(models.Obavestenje).filter_by(user_id=user.id, mentorstvo_id=m.id, tip="poruka", procitano=False).count()
+        stavke.append(schemas.RazgovorOut(
+            tip="mentor", id=m.id, code=drugi.anon_code, naslov=m.oblast.naziv,
+            poslednja=last.tekst if last else None, vreme=last.created_at if last else m.otkljucano_at,
+            neprocitano=neprocitano))
+    stavke.sort(key=lambda x: x.vreme, reverse=True)
+    return schemas.RazgovoriOut(neprocitano=sum(1 for x in stavke if x.neprocitano), stavke=stavke)
+

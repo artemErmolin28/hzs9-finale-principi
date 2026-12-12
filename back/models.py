@@ -253,3 +253,25 @@ class Obavestenje(Base):
     procitano: Mapped[bool] = mapped_column(default=False)
     created_at: Mapped[datetime] = mapped_column(server_default=func.now())
     kurs: Mapped["Kurs | None"] = relationship()
+
+class Prijateljstvo(Base):
+    """Veza između dva učenika: zahtev čeka, pa prihvaćeno. Vide se samo šifre, nikad imena."""
+    __tablename__ = "prijateljstva"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    od_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), index=True)
+    za_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), index=True)
+    status: Mapped[str] = mapped_column(String(10), default="ceka")   # ceka | prihvaceno
+    created_at: Mapped[datetime] = mapped_column(server_default=func.now())
+    od: Mapped["User"] = relationship(foreign_keys=[od_id])
+    za: Mapped["User"] = relationship(foreign_keys=[za_id])
+
+class PorukaPrijatelju(Base):
+    """Poruka između prijatelja (vršnjački chat)."""
+    __tablename__ = "poruke_prijatelju"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    prijateljstvo_id: Mapped[int] = mapped_column(ForeignKey("prijateljstva.id", ondelete="CASCADE"), index=True)
+    autor_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"))
+    tekst: Mapped[str] = mapped_column(String(1000))
+    procitana: Mapped[bool] = mapped_column(default=False)
+    created_at: Mapped[datetime] = mapped_column(server_default=func.now())
+

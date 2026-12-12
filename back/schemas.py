@@ -419,3 +419,32 @@ class JavnaStatistika(BaseModel):
     kurseva: int
     casova: int                            # održani časovi 1 na 1 i radionice
     radionica: int
+
+# ---------- prijatelji i razgovori ----------
+class PrijateljIn(BaseModel):
+    code: str = Field(min_length=3, max_length=12)     # šifra drugog učenika, npr. M-7F3K
+
+class PorukaPrijateljuIn(BaseModel):
+    tekst: str = Field(min_length=1, max_length=1000)
+
+class PrijateljOut(BaseModel):
+    id: int
+    status: str                       # ceka | prihvaceno
+    smer: str                         # primljen | poslat (dok zahtev čeka)
+    code: str                         # samo šifra, ime se nikad ne šalje
+    oblasti: list[str] = []           # kategorije talenata iz ankete
+    neprocitano: int = 0
+
+class RazgovorOut(BaseModel):
+    tip: str                          # prijatelj | mentor
+    id: int                           # id prijateljstva ili mentorstva
+    code: str
+    naslov: str                       # "Prijatelj" ili naziv oblasti
+    poslednja: str | None = None
+    vreme: Vreme
+    neprocitano: int = 0
+
+class RazgovoriOut(BaseModel):
+    neprocitano: int
+    stavke: list[RazgovorOut]
+

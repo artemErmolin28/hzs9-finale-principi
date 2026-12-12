@@ -122,6 +122,7 @@ function renderNav() {
   });
   const link = document.querySelector("[data-nalog]");
   renderZvono(link);
+  renderPorukeBedz();
   if (!link) return;
   link.innerHTML = me ? `<span class="nav-av" data-uloga="${me.uloga}">${esc(inicijali(me.ime))}</span>` : `${ic("circle-user-round")}<span>Prijava</span>`;
   link.classList.toggle("nav-av-link", !!me);
@@ -209,9 +210,19 @@ function renderUserMenu(link) {
 // ---------- Obaveštenja (zvonce u meniju) ----------
 // Za sada: novi kurs čije se teme poklapaju sa tvojom anketom. Stižu sa servera pri učitavanju strane.
 let obav = { neprocitano: 0, stavke: [] };
+// Nepročitani razgovori (prijatelji + mentori) za bedž na linku Poruke.
+let porukeNeprocitano = 0;
 
 async function loadObavestenja() {
   obav = me ? await api("/obavestenja").catch(() => obav) : { neprocitano: 0, stavke: [] };
+  porukeNeprocitano = me ? await api("/razgovori").then((r) => r.neprocitano).catch(() => 0) : 0;
+}
+
+function renderPorukeBedz() {
+  document.querySelectorAll("[data-poruke-link]").forEach((a) => {
+    a.querySelector(".nav-bedz")?.remove();
+    if (porukeNeprocitano) a.insertAdjacentHTML("beforeend", `<span class="nav-bedz">${porukeNeprocitano > 9 ? "9+" : porukeNeprocitano}</span>`);
+  });
 }
 
 function renderZvono(link) {
