@@ -1,4 +1,4 @@
-// Pokretna magla (Vanta.js "Fog") iza hero dela početne — samo na svetloj temi.
+// Pokretna magla (Vanta.js "Fog") iza hero dela početne, sa bojama za svetlu i tamnu temu.
 // Biblioteke se učitavaju tek posle prikaza strane; bez WebGL-a ili uz "smanji pokrete" ostaje obična pozadina.
 
 const MAGLA_SKRIPTE = [
@@ -7,9 +7,17 @@ const MAGLA_SKRIPTE = [
 ];
 
 let magla = null; // aktivni Vanta efekat
+let maglaTema = null; // tema za koju je magla napravljena
+
+// osnova = pozadina teme, da se magla pretapa u stranu; tirkizna kao akcenat sajta
+const MAGLA_BOJE = {
+  light: { baseColor: 0xf9f5ed, highlightColor: 0x8acfd6, midtoneColor: 0xd7eeec, lowlightColor: 0xb4e4df },
+  // tamna: tirkizna #2e8a96 iz predloga; bela osnova bi sakrila svetao tekst, a neonska 0x00ffd7 je stišana
+  dark: { baseColor: 0x0b1015, highlightColor: 0x2e8a96, midtoneColor: 0x123238, lowlightColor: 0x0f5c57 },
+};
 let maglaUcitana = null; // Promise: skripte se učitavaju samo jednom
 
-const svetla = () => document.documentElement.dataset.theme !== "dark";
+const tema = () => (document.documentElement.dataset.theme === "dark" ? "dark" : "light");
 const bezPokreta = () => window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
 
 function imaWebGL() {
@@ -33,7 +41,7 @@ function ucitajSkriptu([src, integrity]) {
 
 async function upaliMaglu() {
   const el = document.getElementById("magla");
-  if (magla || !el || !svetla() || bezPokreta() || !imaWebGL()) return;
+  if ((magla && maglaTema === tema()) || !el || bezPokreta() || !imaWebGL()) return;
   try {
     maglaUcitana ??= MAGLA_SKRIPTE.reduce((p, s) => p.then(() => ucitajSkriptu(s)), Promise.resolve());
     await maglaUcitana;
@@ -41,7 +49,9 @@ async function upaliMaglu() {
     maglaUcitana = null; // CDN nedostupan: ostaje obična pozadina
     return;
   }
-  if (magla || !svetla()) return; // tema se promenila dok su se skripte učitavale
+  if (magla && maglaTema === tema()) return; // drugi poziv je već napravio maglu dok su se skripte učitavale
+  ugasiMaglu(); // promena teme: stara magla se gasi, nova dobija boje nove teme
+  maglaTema = tema();
   magla = window.VANTA.FOG({
     el,
     mouseControls: true,
@@ -49,11 +59,7 @@ async function upaliMaglu() {
     gyroControls: false,
     minHeight: 200,
     minWidth: 200,
-    // boje za svetlu pozadinu: naša topla bela i tirkizni akcenat
-    baseColor: 0xf9f5ed,
-    highlightColor: 0x8acfd6,
-    midtoneColor: 0xd7eeec,
-    lowlightColor: 0xb4e4df,
+    ...MAGLA_BOJE[maglaTema],
     blurFactor: 0.6,
     speed: 1.2,
     zoom: 1.5,
@@ -64,10 +70,11 @@ async function upaliMaglu() {
 function ugasiMaglu() {
   magla?.destroy();
   magla = null;
+  maglaTema = null;
   document.getElementById("magla")?.classList.remove("radi");
 }
 
-const uskladiMaglu = () => (svetla() && !bezPokreta() ? upaliMaglu() : ugasiMaglu());
+const uskladiMaglu = () => (bezPokreta() ? ugasiMaglu() : upaliMaglu());
 
 // tema se menja iz menija (data-theme na <html>) ili prati sistem
 new MutationObserver(uskladiMaglu).observe(document.documentElement, { attributes: true, attributeFilter: ["data-theme"] });
