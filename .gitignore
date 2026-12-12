@@ -1,4 +1,9 @@
-node_modules
-dist
-*.local
+# tajne i lokalna podešavanja
 .env
+*.env
+!.env.example
+
+# editor / sistem
+.vscode/
+.idea/
+.DS_Store
