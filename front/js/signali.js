@@ -326,7 +326,7 @@ async function studentDashboard() {
       <ul class="cards cards-3 cards-top">${moja.map((m) => `<li>${mentorstvoCard(m)}</li>`).join("")}</ul>
     </section>` : ""}
 
-    ${me ? `<section aria-labelledby="moji-sig" class="card pad">
+    ${me ? `<section aria-labelledby="moji-sig" class="card pad plain">
       <h2 id="moji-sig" class="small strong icon-text mb-8">${ic("radio")}Tvoji otvoreni signali</h2>
       ${otvoreni.length
         ? `<ul class="stack-sm">${otvoreni.map((s) => `<li class="chips small">${catBadge(s.oblast.slug)}${tagSpan(s.naslov)}<span class="muted">${esc(s.opis)}</span>
@@ -336,7 +336,7 @@ async function studentDashboard() {
 
     <h2 class="h-xl">Mentori za tebe</h2>
 
-    <details class="card pad filters-box" ${innerWidth >= 768 ? "open" : ""}>
+    <details class="card pad plain filters-box" ${innerWidth >= 768 ? "open" : ""}>
       <summary class="row-between">
         <span class="small strong icon-text">${ic("sliders-horizontal")}Filteri${Object.keys(f).length ? ` <span class="count">${Object.keys(f).length}</span>` : ""}</span>
         ${Object.keys(f).length ? `<button type="button" class="btn btn-ghost btn-sm" data-a="reset">Poništi filtere</button>` : ""}
