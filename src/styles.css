@@ -1,0 +1,22 @@
+@import "tailwindcss";
+
+@theme {
+  --font-sans: "Inter", ui-sans-serif, system-ui, sans-serif;
+  --font-display: "Inter", ui-sans-serif, system-ui, sans-serif;
+  --font-mono: ui-monospace, "JetBrains Mono", monospace;
+
+  --color-background: #f6f5f1;
+  --color-foreground: #14161a;
+  --color-card: #ffffff;
+  --color-border: #e2e0d8;
+  --color-muted-foreground: #5f636b;
+  --color-primary: #2b4cff;
+  --color-primary-foreground: #ffffff;
+  --color-steel: #4a6584;
+  --color-ink: #14161a;
+  --color-ink-foreground: #f6f5f1;
+}
+
+body {
+  @apply bg-background text-foreground font-sans antialiased;
+}
