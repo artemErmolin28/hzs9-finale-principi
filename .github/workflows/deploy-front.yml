@@ -9,7 +9,7 @@ name: Objava frontenda na Loopiu
 
 on:
   push:
-    branches: [frontend, main]
+    branches: [main]
     paths:
       - "front/**"
       - ".github/workflows/deploy-front.yml"
