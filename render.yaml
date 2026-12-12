@@ -16,8 +16,7 @@ services:
     runtime: python
     plan: free
     region: frankfurt
-    # dok backend ne pređe na main; posle spajanja promeni u main
-    branch: backend
+    branch: main
     rootDir: back
     buildCommand: pip install -r requirements.txt
     startCommand: uvicorn main:app --host 0.0.0.0 --port $PORT

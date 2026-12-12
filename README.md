@@ -31,14 +31,20 @@ Matching je za sada heuristika (`skor()` u `back/main.py`). AI može da je zamen
 
 ```
 hzs9-finale-principi/
-├── front/                      # statički sajt
+├── front/                      # statički sajt (Loopia, www.mentorhub.website)
 │   ├── index.html              # početna: Blind Matching, oblasti, funkcije
-│   ├── istrazi.html            # anonimni mentori (u izradi)
-│   ├── anketa.html             # Skill & Vibe anketa (u izradi)
+│   ├── anketa.html             # anketa u 3 koraka → Skill & Vibe profil
+│   ├── istrazi.html            # Istraži (Mod Učenik) / Tabla signala (Mod Mentor)
+│   ├── grupe.html              # AI grupe i radionice
+│   ├── .htaccess               # podešavanja za Loopia (Apache)
 │   ├── css/style.css
 │   ├── img/favicon.svg
 │   └── js/
-│       └── pocetna.js          # ikonice na početnoj
+│       ├── app.js              # zajedničko: stanje, navigacija, modali
+│       ├── data.js             # demo podaci i uparivanje (dok se ne poveže sa API-jem)
+│       ├── anketa.js
+│       ├── istrazi.js
+│       └── grupe.js
 │
 ├── back/                       # FastAPI backend
 │   ├── main.py                 # aplikacija i sve rute
@@ -49,6 +55,7 @@ hzs9-finale-principi/
 │   └── .env.example            # primer podešavanja
 │
 ├── .github/workflows/
+│   ├── deploy-front.yml        # automatska objava front/ na Loopiu (FTP)
 │   └── budi-server.yml         # ping backenda na 5 min da Render ne zaspi
 └── render.yaml                 # Render Blueprint: baza + backend
 ```
