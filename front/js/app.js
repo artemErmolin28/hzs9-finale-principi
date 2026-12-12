@@ -331,7 +331,7 @@ const ic = (name, cls = "") => `<i data-lucide="${name}" class="${cls}" aria-hid
 
 const note = (text, cls = "") => `<p class="note ${cls}">${ic("info")}<span>${text}</span></p>`;
 
-const label = (text, icon = "sparkles") => `<span class="ai-label">${ic(icon)}${text}</span>`;
+const label = (text, icon = "info") => `<span class="ai-label">${ic(icon)}${text}</span>`;
 
 function catBadge(id) {
   const c = getCategory(id);

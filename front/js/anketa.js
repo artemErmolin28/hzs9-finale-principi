@@ -1,4 +1,4 @@
-// Anketa u 3 koraka → Skill & Vibe profil.
+// Anketa u 3 koraka → profil učenja.
 
 const TOTAL = 3;
 let step = 1;
@@ -54,12 +54,12 @@ function profileCard() {
   return `<section>
     <h1 class="page-title">Tvoj profil je spreman</h1>
     <article class="card profile mt-20">
-      <header class="profile-head">${ic("sparkles", "c-ai")}<h2>Skill &amp; Vibe Profil</h2></header>
+      <header class="profile-head">${ic("clipboard-list", "c-primary")}<h2>Profil učenja</h2></header>
       <div class="profile-body">
         <div><h3 class="kicker">Oblasti</h3><div class="chips mt-8">${categories.map(catBadge).join("")}${subtags.map(tagSpan).join("")}</div></div>
         <div class="grid-2">
           <div><h3 class="kicker">Nivo</h3><p class="display-strong mt-4">${levelLabel(level)}</p></div>
-          <div><h3 class="kicker">Preporučen format</h3><p class="display-strong mt-4">${styles.includes("grupa") ? "Grupna radionica" : "Mentorstvo 1 na 1"}</p></div>
+          <div><h3 class="kicker">Preporučen format</h3><p class="display-strong mt-4">${styles.includes("grupa") ? "Radionica u maloj grupi" : "Mentorstvo 1 na 1"}</p></div>
         </div>
         <div><h3 class="kicker">Stil učenja</h3><div class="chips mt-8">${styles.map((s) => tagSpan(styleLabel(s))).join("")}</div></div>
         ${goal.trim() ? `<div><h3 class="kicker">Cilj</h3><p class="small mt-4">„${esc(goal.trim())}“</p></div>` : ""}
