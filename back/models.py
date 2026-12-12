@@ -247,7 +247,7 @@ class Obavestenje(Base):
     __tablename__ = "obavestenja"
     id: Mapped[int] = mapped_column(primary_key=True)
     user_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), index=True)
-    tip: Mapped[str] = mapped_column(String(20), default="kurs")   # kurs | mentorstvo | termin | poruka
+    tip: Mapped[str] = mapped_column(String(20), default="kurs")   # kurs | mentorstvo | termin | poruka | prijatelj
     tekst: Mapped[str] = mapped_column(String(300))
     kurs_id: Mapped[int | None] = mapped_column(ForeignKey("kursevi.id", ondelete="CASCADE"))
     mentorstvo_id: Mapped[int | None] = mapped_column(ForeignKey("mentorstva.id", ondelete="CASCADE"))

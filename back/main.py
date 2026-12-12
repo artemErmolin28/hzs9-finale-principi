@@ -1414,6 +1414,7 @@ def add_prijatelj(data: schemas.PrijateljIn, user: models.User = Depends(current
         raise HTTPException(409, "Ta osoba ti je već poslala zahtev. Prihvati ga u listi.")
     r = P(od_id=user.id, za_id=drugi.id)
     db.add(r)
+    obavesti(db, drugi.id, "prijatelj", f"{user.anon_code} ti šalje zahtev za prijateljstvo.")
     db.commit()
     return prijatelj_out(r, user)
 

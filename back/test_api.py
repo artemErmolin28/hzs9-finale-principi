@@ -275,6 +275,8 @@ rada_code = ok(c.get("/auth/ja", headers=R))["anon_code"]
 ok(c.post("/prijatelji", headers=R, json={"code": "NEMA-1"}), 404)                 # nepostojeća šifra
 ok(c.post("/prijatelji", headers=R, json={"code": rada_code}), 404)                # sebi ne može
 z = ok(c.post("/prijatelji", headers=R, json={"code": pera_code})); assert z["status"] == "ceka" and z["smer"] == "poslat" and z["code"] == pera_code
+ob_p = ok(c.get("/obavestenja", headers=P))["stavke"]; assert ob_p[0]["tip"] == "prijatelj" and rada_code in ob_p[0]["tekst"] and ob_p[0]["procitano"] is False, ob_p
+assert not any(o["tip"] == "prijatelj" for o in ok(c.get("/obavestenja", headers=R))["stavke"])   # pošiljaocu ne stiže
 ok(c.post("/prijatelji", headers=R, json={"code": pera_code}), 409)                # zahtev već poslat
 ok(c.post("/prijatelji", headers=P, json={"code": rada_code}), 409)                # obrnut zahtev: treba prihvatiti
 assert ok(c.get("/prijatelji", headers=P))[0]["smer"] == "primljen" and ok(c.get("/prijatelji", headers=P))[0]["code"] == rada_code
