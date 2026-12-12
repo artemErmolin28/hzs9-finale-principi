@@ -418,14 +418,14 @@ details > summary { cursor: pointer; }
 .admin-todo-item > span:first-of-type { flex: 1; display: grid; font-size: 13px; color: var(--muted-fg); }
 .admin-todo-item strong { font-size: 26px; line-height: 1.1; color: var(--foreground); font-variant-numeric: tabular-nums; }
 .admin-todo-item svg.lucide { width: 20px; height: 20px; }
-.admin-todo-item.hot { border-color: oklch(0.75 0.15 80); background: oklch(0.97 0.04 85); }
-.admin-todo-item.hot:hover { background: oklch(0.94 0.06 85); }
+.admin-todo-item.hot { border-color: oklch(0.75 0.15 80); background: color-mix(in srgb, oklch(0.8 0.14 85) 14%, var(--card)); }
+.admin-todo-item.hot:hover { background: color-mix(in srgb, oklch(0.8 0.14 85) 24%, var(--card)); }
 
 /* polje koje ne može da se menja */
 .field:disabled { background: var(--background); color: var(--muted-fg); cursor: not-allowed; }
 
 /* kostur dok se učitava */
-.sk { border-radius: 8px; background: linear-gradient(90deg, var(--secondary) 0%, color-mix(in oklch, var(--secondary) 40%, white) 50%, var(--secondary) 100%); background-size: 200% 100%; animation: sk 1.2s ease-in-out infinite; }
+.sk { border-radius: 8px; background: linear-gradient(90deg, var(--secondary) 0%, var(--card) 50%, var(--secondary) 100%); background-size: 200% 100%; animation: sk 1.2s ease-in-out infinite; }
 .sk-title { width: 260px; max-width: 70%; height: 32px; }
 .sk-card { display: grid; gap: 12px; min-height: 220px; }
 .sk-line { height: 14px; } .sk-line.w60 { width: 60%; } .sk-block { height: 110px; margin-top: auto; }
@@ -453,3 +453,38 @@ details > summary { cursor: pointer; }
 }
 .example { max-width: 460px; height: auto; }
 .hero { padding-top: 56px; padding-bottom: 56px; align-items: start; }
+
+/* ---------- Tamna tema ---------- */
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --background: oklch(0.17 0.012 250);
+  --foreground: oklch(0.94 0 0);
+  --card: oklch(0.215 0.014 250);
+  --primary: oklch(0.8 0.075 210);
+  --primary-fg: oklch(0.2 0.03 220);
+  --secondary: oklch(0.29 0.018 255);
+  --muted-fg: oklch(0.72 0.035 255);
+  --border: oklch(1 0 0 / 12%);
+  --input: oklch(1 0 0 / 22%);
+  --ink: oklch(0.13 0.01 250);
+  --ink-fg: oklch(0.94 0 0);
+  --steel: oklch(0.74 0.05 259);
+  --denim: oklch(0.6 0.05 264);
+  --ai-strong: oklch(0.78 0.13 277);
+  --success-strong: oklch(0.8 0.13 162);
+}
+/* tamnoplave površine (status mentora, korak 02) ostaju tamne, samo malo svetlije od pozadine */
+:root[data-theme="dark"] .pro, :root[data-theme="dark"] .step-dark { --primary: oklch(0.31 0.05 219); --primary-fg: oklch(0.95 0 0); border: 1px solid var(--border); }
+.tema-btn { display: inline-flex; align-items: center; justify-content: center; padding: 8px; border-radius: 8px; color: var(--muted-fg); }
+.tema-btn:hover { background: var(--secondary); color: var(--foreground); }
+.tema-btn span { display: none; }
+@media (max-width: 639px) {
+  .tema-btn { flex: 1; flex-direction: column; gap: 2px; padding: 6px 2px; border-radius: 10px; font-size: 11px; font-weight: 500; }
+  .tema-btn svg.lucide { width: 20px; height: 20px; }
+  .tema-btn span { display: block; }
+}
+/* admin na telefonu: kartice se skroluju, pločice ne guraju stranu u širinu */
+.tabs { overflow-x: auto; }
+.tab { flex-shrink: 0; }
+.admin-todo { grid-template-columns: repeat(auto-fit, minmax(min(240px, 100%), 1fr)); }
+.admin-stats { grid-template-columns: repeat(auto-fill, minmax(min(150px, 40vw), 1fr)); }

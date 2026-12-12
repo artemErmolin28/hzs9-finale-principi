@@ -117,6 +117,26 @@ function renderNav() {
     b.setAttribute("aria-pressed", on);
   });
   const link = document.querySelector("[data-nalog]");
+  // dugme za svetlu/tamnu temu, odmah pre naloga
+  let tema = document.querySelector("[data-tema]");
+  if (!tema) {
+    tema = document.createElement("button");
+    tema.type = "button";
+    tema.dataset.tema = "";
+    tema.className = "tema-btn";
+    tema.addEventListener("click", () => {
+      const t = document.documentElement.dataset.theme === "dark" ? "light" : "dark";
+      document.documentElement.dataset.theme = t;
+      localStorage.setItem("tema", t);
+      renderNav();
+    });
+    link.before(tema);
+  }
+  const tamna = document.documentElement.dataset.theme === "dark";
+  tema.innerHTML = `${ic(tamna ? "sun" : "moon")}<span>${tamna ? "Svetla" : "Tamna"}</span>`;
+  tema.setAttribute("aria-label", tamna ? "Uključi svetlu temu" : "Uključi tamnu temu");
+  tema.title = tema.getAttribute("aria-label");
+  lucide.createIcons();
   // link ka admin panelu samo za moderatore i admine
   let adm = document.querySelector("[data-admin-link]");
   if (je_mod() && !adm && link) {
