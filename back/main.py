@@ -5,8 +5,8 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse, Response
 from urllib.parse import quote
 from fastapi.security import HTTPBearer, HTTPAuthorizationCredentials
-from sqlalchemy import or_, text
-from sqlalchemy.exc import DataError
+from sqlalchemy import CheckConstraint, or_, text
+from sqlalchemy.exc import DataError, IntegrityError
 from sqlalchemy.orm import Session, object_session
 from database import Base, engine, get_db, SessionLocal
 import models, posta, schemas
@@ -60,6 +60,41 @@ with engine.begin() as conn:
     # sesije starije od 30 dana ne važe — počisti ih
     conn.execute(text("DELETE FROM sesije WHERE created_at < :g"), {"g": sad() - SESIJA_TRAJE})
 
+# ---------- ograničenja u bazi ----------
+# Nova baza dobija CHECK-ove iz modela (create_all). Postojeća (Postgres na Renderu) ih dobija ovde kao NOT VALID:
+# važe za svaki novi i izmenjen red, a stari redovi se ne proveravaju — start servera nikad ne pada zbog starih podataka.
+# Indeksi (delimični i po izrazu) prave se ovde za obe baze. Svaki korak je zaseban: ako jedan ne uspe, ostali se primene.
+def ogranicenja():
+    koraci = []
+    if engine.dialect.name == "postgresql":
+        for tabela in models.Base.metadata.sorted_tables:
+            for c in tabela.constraints:
+                if isinstance(c, CheckConstraint) and c.name and str(c.name).startswith("ck_"):
+                    koraci.append(f"""DO $$ BEGIN IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = '{c.name}') THEN
+                        ALTER TABLE {tabela.name} ADD CONSTRAINT {c.name} CHECK ({c.sqltext}) NOT VALID; END IF; END $$""")
+                    # ako su i stari redovi ispravni, ograničenje postaje potpuno (VALID); ako nisu, ostaje NOT VALID
+                    koraci.append(f"ALTER TABLE {tabela.name} VALIDATE CONSTRAINT {c.name}")
+    najmanji, najveci = ("LEAST", "GREATEST") if engine.dialect.name == "postgresql" else ("MIN", "MAX")
+    koraci += [
+        # jedno otvoreno (čeka/aktivno) mentorstvo po paru učenik–mentor u istoj oblasti
+        "CREATE UNIQUE INDEX IF NOT EXISTS ux_mentorstvo_otvoreno ON mentorstva (ucenik_id, mentor_id, oblast_id) "
+        "WHERE status IN ('ceka', 'aktivno')",
+        # jedno prijateljstvo po paru, bez obzira ko je poslao zahtev
+        f"CREATE UNIQUE INDEX IF NOT EXISTS ux_prijateljstvo_par ON prijateljstva ({najmanji}(od_id, za_id), {najveci}(od_id, za_id))",
+        # brzina: tabla mentora čita samo otvorene signale po oblasti; mentorstva se traže po učeniku i po mentoru
+        "CREATE INDEX IF NOT EXISTS ix_signali_otvoreni ON signali (oblast_id, created_at) WHERE status = 'otvoren'",
+        "CREATE INDEX IF NOT EXISTS ix_mentorstva_ucenik ON mentorstva (ucenik_id)",
+        "CREATE INDEX IF NOT EXISTS ix_mentorstva_mentor ON mentorstva (mentor_id)",
+        "CREATE INDEX IF NOT EXISTS ix_vestine_oblast ON vestine (oblast_id, uloga)",
+    ]
+    for sql in koraci:
+        try:
+            with engine.begin() as c:
+                c.execute(text(sql))
+        except Exception as e:   # npr. stari duplikati sprečavaju jedinstveni indeks — server ipak radi
+            print("UPOZORENJE: ograničenje nije primenjeno:", str(e).splitlines()[0][:200])
+ogranicenja()
+
 def seed():
     with SessionLocal() as db:
         postoje = {o.slug for o in db.query(models.Oblast)}
@@ -78,6 +113,11 @@ app = FastAPI(title="Mentorstvo 2.0",
 CORS_ORIGINS = [o.strip() for o in os.getenv("CORS_ORIGINS", "").split(",") if o.strip()]
 
 # Vrednost koju baza ne prima (npr. ID veći od najvećeg celog broja) je greška u zahtevu, ne na serveru.
+@app.exception_handler(IntegrityError)
+async def integrity_error(request, exc):
+    # baza je odbila red koji krši pravilo (npr. dva ista zahteva u istom trenutku) — 409 umesto 500
+    return JSONResponse(status_code=409, content={"detail": "Ovo već postoji ili nije dozvoljeno"})
+
 @app.exception_handler(DataError)
 def neispravan_podatak(request: Request, e: DataError):
     return JSONResponse({"detail": "Neispravan podatak u zahtevu"}, status_code=400)
@@ -808,6 +848,10 @@ def accept_signal(id: int, user: models.User = Depends(current_user), db: Sessio
     v = predaje(user, s.oblast_id)
     if v is None or v.verifikacija != "potvrdjena":
         raise HTTPException(403, "Signal prihvataš samo u oblasti koju si potvrdio")
+    M = models.Mentorstvo
+    if db.query(M).filter(M.ucenik_id == s.user_id, M.mentor_id == user.id, M.oblast_id == s.oblast_id,
+                          M.status.in_(["ceka", "aktivno"])).first():
+        raise HTTPException(409, "Sa ovim učenikom već imaš otvoreno mentorstvo u ovoj oblasti — nastavite tamo")
     m = models.Mentorstvo(ucenik_id=s.user_id, mentor_id=user.id, oblast_id=s.oblast_id, signal_id=s.id,
                           pokrenuo="mentor", skor=skor(s.autor, user, s.oblast_id), mentor_prihvatio_at=sad())
     s.status = "preuzet"
