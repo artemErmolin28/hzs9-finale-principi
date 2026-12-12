@@ -8,7 +8,12 @@
   <meta property="og:title" content="MentorHub — Uči i predaj bez predrasuda">
   <meta property="og:description" content="Mentor po znanju i stilu učenja — ime se otkriva tek kad oboje prihvatite.">
   <meta property="og:type" content="website">
+  <link rel="preconnect" href="https://mentorhub-api-ymwb.onrender.com" crossorigin>
+  <link rel="preconnect" href="https://unpkg.com">
   <link rel="preconnect" href="https://fonts.googleapis.com">
+  <!-- pokretna magla (js/magla.js): skidanje počinje odmah sa stranom; ko je isključio animacije ne skida ništa -->
+  <link rel="preload" as="script" href="https://cdnjs.cloudflare.com/ajax/libs/three.js/r134/three.min.js" crossorigin="anonymous" integrity="sha384-9EQoUIJYrv09/oYhSxnw1VpLcfPw3BM9dE7+D/3wGUPeLLa7F9Z6OAoD+i/M6FK9" media="(prefers-reduced-motion: no-preference)">
+  <link rel="preload" as="script" href="https://cdn.jsdelivr.net/npm/vanta@0.5.24/dist/vanta.fog.min.js" crossorigin="anonymous" integrity="sha384-6pWFXNNSqb0oVNIZRz63YH5+lolGdFdCh23nHfD7SI3PIW69QAVOvVl/0pkWLG62" media="(prefers-reduced-motion: no-preference)">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=DM+Sans:ital,opsz,wght@0,9..40,400;0,9..40,500;0,9..40,600;0,9..40,700;1,9..40,400&family=Bricolage+Grotesque:opsz,wght@12..96,400..800&display=swap" rel="stylesheet">
   <script>document.documentElement.dataset.theme = localStorage.getItem("tema") || (window.matchMedia && matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light");</script>

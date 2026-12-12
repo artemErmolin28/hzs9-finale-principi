@@ -64,14 +64,12 @@ async function upaliMaglu() {
     speed: 1.2,
     zoom: 1.5,
   });
-  el.classList.add("radi");
 }
 
 function ugasiMaglu() {
   magla?.destroy();
   magla = null;
   maglaTema = null;
-  document.getElementById("magla")?.classList.remove("radi");
 }
 
 const uskladiMaglu = () => (bezPokreta() ? ugasiMaglu() : upaliMaglu());
@@ -80,5 +78,5 @@ const uskladiMaglu = () => (bezPokreta() ? ugasiMaglu() : upaliMaglu());
 new MutationObserver(uskladiMaglu).observe(document.documentElement, { attributes: true, attributeFilter: ["data-theme"] });
 window.matchMedia?.("(prefers-reduced-motion: reduce)").addEventListener?.("change", uskladiMaglu);
 
-if (document.readyState === "complete") setTimeout(uskladiMaglu, 300);
-else addEventListener("load", () => setTimeout(uskladiMaglu, 300));
+// odmah: skripta je na kraju strane, a three.js se već skida zahvaljujući <link rel="preload"> u <head>
+uskladiMaglu();

@@ -204,4 +204,4 @@ window.addEventListener("hashchange", istakniIzAdrese);
 start(async () => {
   await render();
   istakniIzAdrese();
-});
+}, { snimak: true });

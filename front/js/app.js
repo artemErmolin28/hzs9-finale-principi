@@ -27,6 +27,7 @@ async function api(path, { method = "GET", body } = {}) {
   if (res.status === 401 && token) {
     localStorage.removeItem(TOKEN_KEY); // istekla sesija
     me = null;
+    obrisiSnimke();
   }
   if (!res.ok) {
     const d = data?.detail;
@@ -58,6 +59,7 @@ function setSession(data) {
 async function logout() {
   await api("/auth/odjava", { method: "POST" }).catch(() => {});
   localStorage.removeItem(TOKEN_KEY);
+  obrisiSnimke();
   location.href = "/";
 }
 
@@ -79,26 +81,68 @@ let pageRender = async () => {};
 
 async function refresh() {
   renderNav();
+  const app = document.getElementById("app");
+  let uspelo = false;
   try {
     await pageRender();
+    uspelo = true;
   } catch (e) {
-    const app = document.getElementById("app");
     if (app) app.innerHTML = `<div class="card empty"><p class="strong">${esc(e.message)}</p><button type="button" class="btn btn-outline mt-16" onclick="refresh()">Pokušaj ponovo</button></div>`;
+  }
+  if (app?.inert) { // sveži podaci su stigli: snimak iz prošle posete se menja pravim stanjem
+    app.inert = false;
+    app.removeAttribute("aria-busy");
   }
   renderNav();
   lucide.createIcons();
+  if (uspelo && snimakStrane) sacuvajSnimak(app);
 }
 
-// Svaka strana na kraju svog JS-a pozove start(svojaRenderFunkcija).
-async function start(render) {
+// ---------- Snimak strane: pri povratku na stranu odmah se vidi njeno poslednje stanje ----------
+// Čuva se u sessionStorage (samo ovaj tab, briše se pri zatvaranju i odjavi), vezan za nalog i mod.
+// Dok ne stignu sveži podaci strana je inert: vidi se, ali ništa ne može da se klikne na starom stanju.
+let snimakStrane = false;
+const SNIMAK = "mentorhub-snimak:";
+const snimakKljuc = () => SNIMAK + location.pathname + location.search;
+const snimakVlasnik = () => `${(localStorage.getItem(TOKEN_KEY) || "").slice(-16)}|${localStorage.getItem(MODE_KEY) || ""}`;
+
+function sacuvajSnimak(app) {
+  try {
+    sessionStorage.setItem(snimakKljuc(), JSON.stringify({ ko: snimakVlasnik(), html: app.innerHTML }));
+  } catch {} // pun sessionStorage: bez snimka, strana i dalje radi
+}
+
+function prikaziSnimak(app) {
+  try {
+    const s = JSON.parse(sessionStorage.getItem(snimakKljuc()) || "null");
+    if (!s || s.ko !== snimakVlasnik() || !s.html) return false;
+    app.innerHTML = s.html;
+    app.inert = true;
+    app.setAttribute("aria-busy", "true");
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+function obrisiSnimke() {
+  try {
+    Object.keys(sessionStorage).filter((k) => k.startsWith(SNIMAK)).forEach((k) => sessionStorage.removeItem(k));
+  } catch {}
+}
+
+// Svaka strana na kraju svog JS-a pozove start(svojaRenderFunkcija); { snimak: true } za strane koje samo prikazuju podatke.
+async function start(render, { snimak = false } = {}) {
   pageRender = render;
+  snimakStrane = snimak;
   document.querySelectorAll("[data-mode]").forEach((b) => b.addEventListener("click", () => setMode(b.dataset.mode)));
-  showLoading();
+  const app = document.getElementById("app");
+  if (!(snimak && app && prikaziSnimak(app))) showLoading();
   kolaciciUFuteru();
   if (!procitajKolacic("kolacici")) banerKolacica();
   await loadMe().catch(() => {});
-  await loadObavestenja();
-  await refresh();
+  // strana i zvonce se učitavaju u isto vreme, ne jedno za drugim
+  await Promise.all([loadObavestenja().then(() => { renderNav(); lucide.createIcons(); }), refresh()]);
   // zvonce se osvežava samo, da nova poruka stigne bez ponovnog učitavanja strane
   setInterval(async () => {
     if (!me || document.hidden) return;

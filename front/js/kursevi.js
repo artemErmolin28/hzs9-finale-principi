@@ -414,5 +414,5 @@ app.addEventListener("click", (e) => {
 });
 
 // posle prvog crtanja istakni kurs iz obaveštenja; i kad se klikne obaveštenje dok si već ovde
-start(render).then(istakniIzAdrese);
+start(render, { snimak: true }).then(istakniIzAdrese);
 window.addEventListener("hashchange", istakniIzAdrese);

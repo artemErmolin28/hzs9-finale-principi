@@ -97,4 +97,4 @@ app.addEventListener("click", (e) => {
   }
 });
 
-start(render);
+start(render, { snimak: true });

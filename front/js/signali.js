@@ -333,10 +333,11 @@ async function studentDashboard() {
 
 async function mentorDashboard() {
   if (!me) return `<div class="stack-lg"><div><p class="eye">Mentor</p><h1 class="page-title mt-4">Signali učenika</h1></div>${loginNeeded("pregled signala")}</div>`;
-  me = await api("/auth/ja");
-  const [tabla, mentorstva, pravila, kursevi, radionice] = await Promise.all([
-    api("/signali/tabla"), api("/mentorstva"), api("/poeni"), api("/kursevi").catch(() => []), api("/radionice").catch(() => []),
+  // nalog (poeni, potvrđene oblasti) se osvežava u istom talasu sa ostalim podacima, ne pre njih
+  const [ja, tabla, mentorstva, pravila, kursevi, radionice] = await Promise.all([
+    api("/auth/ja"), api("/signali/tabla"), api("/mentorstva"), api("/poeni"), api("/kursevi").catch(() => []), api("/radionice").catch(() => []),
   ]);
+  me = ja;
   const moja = mentorstva.filter((m) => m.moja_uloga === "mentor" && m.status !== "odbijeno");
   const st = me.statistika;
   const predaje = me.vestine.filter((v) => v.uloga === "predaje");
@@ -737,4 +738,4 @@ app.addEventListener("change", (e) => {
   if (e.target.dataset.filter) setFilter(e.target.dataset.filter, e.target.value);
 });
 
-start(render);
+start(render, { snimak: true });

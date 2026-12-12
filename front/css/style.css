@@ -858,8 +858,19 @@ details > summary { cursor: pointer; }
 
 /* Pokretna magla iza hero dela (js/magla.js), boje prate temu */
 .hero-pozadina { position: relative; isolation: isolate; }
-#magla { position: absolute; inset: 0; z-index: -1; overflow: hidden; pointer-events: none; opacity: 0; transition: opacity 0.8s ease; }
-#magla.radi { opacity: 1; }
+/* Mirna magla u bojama teme vidi se odmah (i uz "smanji pokrete"); pokretna (canvas) se pretopi preko nje kad se učita */
+#magla {
+  --m1: #d7eeec; --m2: #b4e4df; --m3: #8acfd6;
+  position: absolute; inset: 0; z-index: -1; overflow: hidden; pointer-events: none;
+  background:
+    radial-gradient(55% 70% at 18% 28%, color-mix(in srgb, var(--m1) 90%, transparent), transparent 70%),
+    radial-gradient(45% 60% at 78% 22%, color-mix(in srgb, var(--m3) 45%, transparent), transparent 70%),
+    radial-gradient(60% 70% at 62% 78%, color-mix(in srgb, var(--m2) 70%, transparent), transparent 72%),
+    var(--background);
+}
+:root[data-theme="dark"] #magla { --m1: #123238; --m2: #0f5c57; --m3: #2e8a96; }
+#magla canvas { animation: magla-ulaz 0.6s ease both; }
+@keyframes magla-ulaz { from { opacity: 0; } }
 #magla::after { content: ""; position: absolute; left: 0; right: 0; bottom: 0; height: 140px; background: linear-gradient(transparent, var(--background)); }
 
 /* Arhiva signala */
