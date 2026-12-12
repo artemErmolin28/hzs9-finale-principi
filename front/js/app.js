@@ -265,67 +265,182 @@ async function openObavestenja() {
   }
 }
 
-// ---------- Izbor i brisanje poruka (prozor u Signalima i strana Poruke) ----------
-// izbor = { aktivan, ids }. Tuđe poruke se brišu samo za mene; svoje i za mene i za sve.
+// ---------- Poruke: meni na desni klik (kao WhatsApp/Viber), izbor više poruka, brisanje ----------
+// Koriste ga prozor u Signalima i strana Poruke. Tuđe poruke se brišu samo za mene; svoje i za sve.
+// ctx = { izbor: { aktivan, ids: Set }, poruke: () => [...], putanja: () => "/…/poruke", crtaj(), ucitaj() }
 function porukaHtml(p, izbor, klasa) {
   const on = izbor.ids.has(p.id);
-  const sel = izbor.aktivan ? ` data-izaberi="${p.id}" role="checkbox" aria-checked="${on}" tabindex="0"` : "";
-  return `<div class="${klasa} ${p.moja ? "moja" : ""} ${on ? "izabrana" : ""}"${sel}>
+  const uloga = izbor.aktivan ? ` role="checkbox" aria-checked="${on}"` : ` aria-haspopup="menu" title="Desni klik za opcije"`;
+  return `<div class="${klasa} ${p.moja ? "moja" : ""} ${on ? "izabrana" : ""}" data-poruka="${p.id}" tabindex="0"${uloga}>
     ${izbor.aktivan ? `<span class="izbor-kv" aria-hidden="true">${on ? ic("check") : ""}</span>` : ""}<p>${esc(p.tekst)}</p><time class="xxs">${fmtDate(p.created_at)}</time></div>`;
 }
 
+// Traka se vidi samo dok biraš poruke (kao gornja traka u WhatsApp-u).
 function izborTraka(izbor, poruke) {
-  if (!izbor.aktivan)
-    return poruke.length ? `<button type="button" class="btn btn-ghost btn-sm" data-izbor="pocni">${ic("list-checks")}Izaberi poruke</button>` : "";
+  if (!izbor.aktivan) return "";
   const izabrane = poruke.filter((p) => izbor.ids.has(p.id));
   const sveMoje = izabrane.length > 0 && izabrane.every((p) => p.moja);
   const jednaTudja = izabrane.length === 1 && !izabrane[0].moja;
-  return `<span class="small strong" aria-live="polite">Izabrano: ${izabrane.length}</span>
-    ${jednaTudja ? `<button type="button" class="btn btn-outline btn-sm" data-izbor="prijavi">${ic("flag")}Prijavi</button>` : ""}
-    <button type="button" class="btn btn-outline btn-sm" data-izbor="za-mene" ${izabrane.length ? "" : "disabled"}>${ic("eye-off")}Obriši za mene</button>
-    <button type="button" class="btn btn-outline btn-sm" data-izbor="za-sve" ${sveMoje ? "" : "disabled"} title="Za sve možeš da obrišeš samo svoje poruke">${ic("trash-2")}Obriši za sve</button>
-    <button type="button" class="btn btn-ghost btn-sm" data-izbor="otkazi">Otkaži</button>`;
+  return `<button type="button" class="btn btn-ghost btn-icon" data-izbor="otkazi" aria-label="Otkaži izbor" title="Otkaži (Esc)">${ic("x")}</button>
+    <span class="small strong" aria-live="polite">Izabrano: ${izabrane.length}</span>
+    <span class="izbor-akcije">
+      ${jednaTudja ? `<button type="button" class="btn btn-ghost btn-sm" data-izbor="prijavi">${ic("flag")}Prijavi</button>` : ""}
+      <button type="button" class="btn btn-ghost btn-sm" data-izbor="za-mene" ${izabrane.length ? "" : "disabled"}>${ic("eye-off")}Obriši za mene</button>
+      ${sveMoje ? `<button type="button" class="btn btn-ghost btn-sm c-danger" data-izbor="za-sve">${ic("trash-2")}Obriši za sve</button>` : ""}
+    </span>`;
 }
 
-// Klik na poruku ili dugme iz trake. Vraća "crtaj" (samo izbor se promenio), "ucitaj" (nešto je obrisano) ili null.
-async function izborAkcija(el, izbor, poruke, putanja) {
-  if (el.dataset.izaberi) {
-    const id = Number(el.dataset.izaberi);
-    izbor.ids.has(id) ? izbor.ids.delete(id) : izbor.ids.add(id);
-    return "crtaj";
-  }
-  const a = el.dataset.izbor;
-  if (a === "pocni" || a === "otkazi") {
-    izbor.aktivan = a === "pocni";
-    izbor.ids.clear();
-    return "crtaj";
-  }
-  const ids = poruke.filter((p) => izbor.ids.has(p.id)).map((p) => p.id);
-  if (a === "prijavi") {
-    if (ids.length === 1) openReportPoruka(`${putanja}/${ids[0]}/prijavi`);
-    return null;
-  }
-  const zaSve = a === "za-sve";
+async function obrisiPoruke(putanja, ids, zaSve) {
   const sta = ids.length === 1 ? "Obrisati poruku" : `Obrisati ${ids.length} poruka`;
-  if (!ids.length || !confirm(`${sta} ${zaSve ? "za sve? Nestaje i kod drugog." : "samo za tebe? Drugi je i dalje vidi."}`)) return null;
+  if (!ids.length || !confirm(`${sta} ${zaSve ? "za sve? Nestaje i kod drugog." : "samo za tebe? Drugi je i dalje vidi."}`)) return false;
   try {
     await api(`${putanja}/obrisi`, { method: "POST", body: { ids, za_sve: zaSve } });
-    izbor.aktivan = false;
-    izbor.ids.clear();
     flash(zaSve ? "Obrisano za sve" : "Obrisano za tebe");
+    return true;
   } catch (err) {
     flash(err.message, true);
+    return false;
   }
-  return "ucitaj";
 }
 
-// Razmak ili Enter na označenoj poruci radi isto što i klik.
-const izborTastatura = (e) => {
-  if ((e.key === " " || e.key === "Enter") && e.target.dataset?.izaberi) {
+function zavrsiIzbor(ctx) {
+  ctx.izbor.aktivan = false;
+  ctx.izbor.ids.clear();
+}
+
+// Zatvara otvoreni meni i skida njegove osluškivače (novo otvaranje uvek prvo počisti staro).
+let zatvoriMeniPoruke = () => {};
+
+function otvoriMeniPoruke(p, x, y, ctx, izvor) {
+  zatvoriMeniPoruke();
+  const stavke = [
+    ["kopiraj", "copy", "Kopiraj tekst"],
+    ["izaberi", "check-square", "Izaberi"],
+    ["za-mene", "eye-off", "Obriši za mene"],
+    p.moja && ["za-sve", "trash-2", "Obriši za sve"],
+    !p.moja && ["prijavi", "flag", "Prijavi poruku"],
+  ].filter(Boolean);
+  const meni = document.createElement("div");
+  meni.className = "poruka-meni";
+  meni.setAttribute("role", "menu");
+  meni.innerHTML = stavke.map(([a, ikon, tekst]) => `<button type="button" role="menuitem" data-akcija="${a}" class="${a === "za-sve" ? "c-danger" : ""}">${ic(ikon)}${tekst}</button>`).join("");
+  document.body.append(meni);
+  lucide.createIcons();
+  // meni ostaje na ekranu i kad je klik blizu ivice
+  meni.style.left = `${Math.max(8, Math.min(x, innerWidth - meni.offsetWidth - 8))}px`;
+  meni.style.top = `${Math.max(8, Math.min(y, innerHeight - meni.offsetHeight - 8))}px`;
+  const dugmad = [...meni.querySelectorAll("button")];
+  dugmad[0].focus();
+  const zatvori = () => {
+    meni.remove();
+    zatvoriMeniPoruke = () => {};
+    document.removeEventListener("pointerdown", van, true);
+    removeEventListener("scroll", zatvori, true);
+    removeEventListener("resize", zatvori);
+  };
+  const van = (e) => { if (!meni.contains(e.target)) zatvori(); };
+  zatvoriMeniPoruke = zatvori;
+  document.addEventListener("pointerdown", van, true);
+  addEventListener("scroll", zatvori, true);
+  addEventListener("resize", zatvori);
+  meni.addEventListener("keydown", (e) => {
+    const i = dugmad.indexOf(document.activeElement);
+    if (e.key === "Escape") { zatvori(); izvor?.focus(); }
+    if (e.key === "ArrowDown" || e.key === "ArrowUp") {
+      e.preventDefault();
+      dugmad[(i + (e.key === "ArrowDown" ? 1 : -1) + dugmad.length) % dugmad.length].focus();
+    }
+  });
+  meni.addEventListener("click", async (e) => {
+    const a = e.target.closest("[data-akcija]")?.dataset.akcija;
+    if (!a) return;
+    zatvori();
+    if (a === "kopiraj") return navigator.clipboard?.writeText(p.tekst).then(() => flash("Tekst je kopiran"), () => flash("Kopiranje nije uspelo", true));
+    if (a === "izaberi") {
+      ctx.izbor.aktivan = true;
+      ctx.izbor.ids.clear();
+      ctx.izbor.ids.add(p.id);
+      return ctx.crtaj();
+    }
+    if (a === "prijavi") return openReportPoruka(`${ctx.putanja()}/${p.id}/prijavi`);
+    if (await obrisiPoruke(ctx.putanja(), [p.id], a === "za-sve")) await ctx.ucitaj();
+  });
+}
+
+// Vezuje meni, izbor i dugi pritisak (telefon) za listu poruka i traku izbora.
+function vezajPoruke(box, traka, ctx) {
+  const poruka = (el) => ctx.poruke().find((p) => p.id === Number(el.dataset.poruka));
+  const prebaci = (el) => {
+    const id = Number(el.dataset.poruka);
+    ctx.izbor.ids.has(id) ? ctx.izbor.ids.delete(id) : ctx.izbor.ids.add(id);
+    if (!ctx.izbor.ids.size) zavrsiIzbor(ctx); // poslednja odznačena → nazad u običan prikaz
+    ctx.crtaj();
+  };
+  const meni = (el, x, y) => {
+    const p = poruka(el);
+    if (!p) return;
+    if (ctx.izbor.aktivan) return prebaci(el); // dok biraš, desni klik samo dodaje ili skida poruku
+    otvoriMeniPoruke(p, x, y, ctx, el);
+  };
+  box.addEventListener("contextmenu", (e) => {
+    const el = e.target.closest("[data-poruka]");
+    if (!el) return;
     e.preventDefault();
-    e.target.click();
-  }
-};
+    // sa tastature (Shift+F10, taster Meni) nema koordinata miša → meni ide uz poruku
+    const r = el.getBoundingClientRect();
+    meni(el, e.clientX || r.left + 12, e.clientY || r.bottom);
+  });
+  box.addEventListener("click", (e) => {
+    const el = e.target.closest("[data-poruka]");
+    if (el && ctx.izbor.aktivan) prebaci(el);
+  });
+  box.addEventListener("keydown", (e) => {
+    const el = e.target.closest?.("[data-poruka]");
+    if (e.key === "Escape" && ctx.izbor.aktivan) {
+      zavrsiIzbor(ctx);
+      return ctx.crtaj();
+    }
+    if (el && ctx.izbor.aktivan && (e.key === " " || e.key === "Enter")) {
+      e.preventDefault();
+      prebaci(el);
+    }
+  });
+  // dugi pritisak na telefonu (iOS ne šalje contextmenu)
+  let tajmer = null, start = null;
+  box.addEventListener("pointerdown", (e) => {
+    const el = e.target.closest("[data-poruka]");
+    if (!el || e.pointerType !== "touch") return;
+    start = [e.clientX, e.clientY];
+    tajmer = setTimeout(() => { tajmer = null; meni(el, start[0], start[1]); }, 500);
+  });
+  const prekini = (e) => {
+    if (tajmer && (e.type !== "pointermove" || Math.hypot(e.clientX - start[0], e.clientY - start[1]) > 10)) {
+      clearTimeout(tajmer);
+      tajmer = null;
+    }
+  };
+  ["pointerup", "pointercancel", "pointermove"].forEach((t) => box.addEventListener(t, prekini));
+  traka.addEventListener("click", async (e) => {
+    const a = e.target.closest("[data-izbor]")?.dataset.izbor;
+    if (!a) return;
+    const ids = ctx.poruke().filter((p) => ctx.izbor.ids.has(p.id)).map((p) => p.id);
+    if (a === "otkazi") {
+      zavrsiIzbor(ctx);
+      return ctx.crtaj();
+    }
+    if (a === "prijavi") return ids.length === 1 && openReportPoruka(`${ctx.putanja()}/${ids[0]}/prijavi`);
+    if (await obrisiPoruke(ctx.putanja(), ids, a === "za-sve")) {
+      zavrsiIzbor(ctx);
+      await ctx.ucitaj();
+    }
+  });
+  traka.addEventListener("keydown", (e) => {
+    if (e.key === "Escape" && ctx.izbor.aktivan) {
+      zavrsiIzbor(ctx);
+      ctx.crtaj();
+    }
+  });
+}
 
 // ---------- Uloge i prijave ----------
 const ULOGE = { korisnik: "Korisnik", moderator: "Moderator", admin: "Admin" };

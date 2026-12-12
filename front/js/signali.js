@@ -197,9 +197,9 @@ function openPoruke(id, ko) {
   const izbor = { aktivan: false, ids: new Set() };
   let poruke = [];
   let poslednja = -1;
-  const m = openModal({ title: ko ? `Poruke — ${ko}` : "Poruke", description: "Vidite ih samo vas dvoje.", onClose: () => { clearInterval(tajmer); refresh(); } });
-  m.body.innerHTML = `<div class="chat" aria-live="polite"><p class="muted small">Učitavanje…</p></div>
-    <div class="izbor-traka mt-8" data-traka></div>
+  const m = openModal({ title: ko ? `Poruke — ${ko}` : "Poruke", description: "Vidite ih samo vas dvoje. Desni klik na poruku (na telefonu dugi pritisak) za opcije.", onClose: () => { clearInterval(tajmer); zatvoriMeniPoruke(); refresh(); } });
+  m.body.innerHTML = `<div class="izbor-traka mb-8" data-traka></div>
+    <div class="chat" aria-live="polite"><p class="muted small">Učitavanje…</p></div>
     <form class="chat-form mt-12">
       <label class="sr-only" for="chat-in">Poruka</label>
       <textarea id="chat-in" class="field" name="tekst" rows="2" maxlength="1000" required placeholder="Napiši poruku…"></textarea>
@@ -227,16 +227,7 @@ function openPoruke(id, ko) {
     poruke = por;
     crtaj(nove);
   }
-  const klik = async (e) => {
-    const el = e.target.closest("[data-izaberi], [data-izbor]");
-    if (!el) return;
-    const posle = await izborAkcija(el, izbor, poruke, putanja);
-    if (posle === "crtaj") crtaj(false);
-    if (posle === "ucitaj") await ucitaj(true);
-  };
-  lista.addEventListener("click", klik);
-  traka.addEventListener("click", klik);
-  lista.addEventListener("keydown", izborTastatura);
+  vezajPoruke(lista, traka, { izbor, poruke: () => poruke, putanja: () => putanja, crtaj: () => crtaj(false), ucitaj: () => ucitaj(true) });
   ucitaj();
   tajmer = setInterval(ucitaj, 5000); // shortcut: osvežavanje na 5 s umesto websocketa; dovoljno za mali broj korisnika
   form.elements.tekst.addEventListener("keydown", (e) => {

@@ -92,8 +92,8 @@ async function otvori(tip, id) {
           : `<a href="/signali#m-${id}" class="btn btn-ghost btn-sm">${ic("handshake")}Mentorstvo</a>`}
       </div>
     </header>
-    <div class="chat-poruke" data-poruke aria-live="polite"></div>
     <div class="izbor-traka" data-traka></div>
+    <div class="chat-poruke" data-poruke aria-live="polite"></div>
     <form class="chat-unos" data-posalji>
       <label for="poruka-tekst" class="sr-only">Poruka</label>
       <input id="poruka-tekst" class="field" maxlength="1000" autocomplete="off" placeholder="Napiši poruku…">
@@ -101,6 +101,8 @@ async function otvori(tip, id) {
     </form>
   </div>`;
   lucide.createIcons();
+  vezajPoruke(app.querySelector("[data-poruke]"), app.querySelector("[data-traka]"),
+    { izbor, poruke: () => poruke, putanja, crtaj: () => crtajPoruke(false), ucitaj: () => ucitajPoruke(true) });
   await ucitajPoruke();
   await osveziRazgovore();
   drawList();
@@ -193,13 +195,6 @@ window.addEventListener("hashchange", otvoriIzAdrese);
 
 // ---------- događaji ----------
 app.addEventListener("click", async (e) => {
-  const izb = e.target.closest("[data-izaberi], [data-izbor]");
-  if (izb && aktivan) {
-    const posle = await izborAkcija(izb, izbor, poruke, putanja());
-    if (posle === "crtaj") crtajPoruke(false);
-    if (posle === "ucitaj") await ucitajPoruke(true);
-    return;
-  }
   const b = e.target.closest("button, a");
   if (!b) return;
   const d = b.dataset;
@@ -256,4 +251,3 @@ app.addEventListener("submit", async (e) => {
 
 // Strana se crta iz start(); ponovno crtanje (filter, zahtevi) koristi refresh().
 start(render);
-app.addEventListener("keydown", izborTastatura);

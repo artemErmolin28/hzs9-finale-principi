@@ -829,7 +829,17 @@ details > summary { cursor: pointer; }
 .izbor-traka { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding-top: 8px; }
 .razg-chat .izbor-traka { padding: 10px 20px; border-top: 1px solid var(--border); }
 .izbor-traka:empty { display: none; }
-[data-izaberi] { cursor: pointer; user-select: none; }
+[data-poruka][role="checkbox"] { cursor: pointer; user-select: none; }
+[data-poruka] { -webkit-touch-callout: none; }
+[data-poruka]:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.izbor-traka { background: color-mix(in oklch, var(--accent) 12%, var(--card)); }
+.izbor-akcije { display: flex; flex-wrap: wrap; gap: 4px; margin-left: auto; }
+.chat + .izbor-traka, .izbor-traka.mb-8 { padding: 6px 8px; }
+/* meni na desni klik */
+.poruka-meni { position: fixed; z-index: 200; display: grid; min-width: 200px; padding: 6px; border: 1px solid var(--border); border-radius: 12px; background: var(--card); color: var(--foreground); box-shadow: 0 12px 32px rgb(0 0 0 / 0.28); }
+.poruka-meni button { display: flex; align-items: center; gap: 10px; padding: 9px 10px; border-radius: 8px; font-size: 14px; text-align: left; }
+.poruka-meni button:hover, .poruka-meni button:focus-visible { background: var(--secondary); outline: none; }
+.poruka-meni svg.lucide { width: 16px; height: 16px; }
 .msg.izabrana, .poruka.izabrana { outline: 2px solid var(--accent); outline-offset: 2px; }
 .izbor-kv { display: inline-flex; align-items: center; justify-content: center; float: left; width: 16px; height: 16px; margin: 2px 8px 0 0; border: 1.5px solid currentColor; border-radius: 4px; opacity: 0.8; }
 .izbor-kv svg.lucide { width: 12px; height: 12px; }
