@@ -118,17 +118,6 @@ function renderNav() {
     b.setAttribute("aria-pressed", on);
   });
   const link = document.querySelector("[data-nalog]");
-  // link ka admin panelu samo za moderatore i admine
-  let adm = document.querySelector("[data-admin-link]");
-  if (je_mod() && !adm && link) {
-    adm = document.createElement("a");
-    adm.href = "/admin";
-    adm.dataset.adminLink = "";
-    adm.innerHTML = `${ic("shield")}<span>Admin</span>`;
-    if (location.pathname.replace(/\.html$/, "").endsWith("/admin")) adm.className = "active";
-    link.before(adm);
-  }
-  if (!je_mod()) adm?.remove();
   renderZvono(link);
   if (!link) return;
   link.innerHTML = me ? `<span class="nav-av" data-uloga="${me.uloga}">${esc(inicijali(me.ime))}</span>` : `${ic("circle-user-round")}<span>Prijava</span>`;
