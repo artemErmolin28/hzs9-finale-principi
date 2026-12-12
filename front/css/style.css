@@ -862,3 +862,20 @@ details > summary { cursor: pointer; }
 #magla.radi { opacity: 1; }
 #magla::after { content: ""; position: absolute; left: 0; right: 0; bottom: 0; height: 140px; background: linear-gradient(transparent, var(--background)); }
 
+/* Arhiva signala */
+.arh-filteri { display: grid; grid-template-columns: 1fr minmax(140px, 200px); gap: 8px; }
+.arh-kartica { padding: 20px; }
+.arh-ko { display: flex; flex-wrap: wrap; gap: 6px 16px; font-size: 13px; color: var(--muted-fg); }
+.arh-ko span, .arh-lbl { display: inline-flex; align-items: center; gap: 6px; }
+.arh-ko svg.lucide { width: 14px; height: 14px; }
+.arh-lbl { font-size: 13px; font-weight: 600; color: var(--muted-fg); }
+.arh-tekst { white-space: pre-line; overflow-wrap: anywhere; }
+.arh-resenje { padding: 12px 14px; border-left: 3px solid var(--accent); border-radius: 0 10px 10px 0; background: color-mix(in oklch, var(--accent) 9%, var(--card)); }
+.arh-resenje .arh-lbl { color: var(--accent); }
+.arh-resenje svg.lucide { width: 16px; height: 16px; }
+.arh-nadjen { padding: 14px 16px; border: 1px solid color-mix(in oklch, var(--accent) 45%, var(--border)); border-radius: 12px; background: color-mix(in oklch, var(--accent) 8%, var(--card)); }
+.arh-nadjen-naslov { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; font-size: 14px; font-weight: 600; }
+.arh-nadjen-naslov svg.lucide { width: 18px; height: 18px; color: var(--accent); }
+.arh-procenat { padding: 2px 8px; border-radius: 999px; background: var(--primary); color: var(--primary-fg); font-size: 12px; }
+@media (max-width: 560px) { .arh-filteri { grid-template-columns: 1fr; } }
+

@@ -137,6 +137,7 @@ Objava: push na `main` → GitHub Actions šalje `front/` na Loopiu, Render sam 
 - Potvrda oblasti mentora: mini-test (2 od 3) ili sertifikat koji odobrava admin.
 - Lista anonimnih mentora sortirana po skoru poklapanja (`skor()`, heuristika), sa razlozima poklapanja.
 - Signali (strana Signali): šalje samo učenik, mentor vidi i prihvata samo signale iz potvrđenih oblasti.
+- Arhiva signala: mentor pri „Završi mentorstvo“ upiše problem i rešenje (samo šifre); pretraga i filter po oblasti; dok učenik piše signal, server traži sličan rešen (`slicnost()`: zajedničke reči skraćene na 5 slova, niz slova, oznake) i nudi „Pogledaj rešenje“ ili „Ipak pošalji“. Pet primera (`PRIMERI_ARHIVE`) se upiše samo u praznu arhivu.
 - Mentorstvo: zahtev → obostrano prihvatanje → otključan kontakt; koraci na kartici Zahtev → Prihvaćeno → Čas → Ocena.
 - Termini: mentor predlaže 1–3 termina (online/uživo, link ili mesto), učenik bira ili odbija sa porukom; otkazivanje; „Čas je održan“ posle početka (+20 poena); dugme „Dodaj u kalendar“ (Google Calendar).
 - Poruke u mentorstvu (osvežavanje na 5 s dok je prozor otvoren) i obaveštenje u zvoncetu.

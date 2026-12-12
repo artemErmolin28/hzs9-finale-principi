@@ -14,7 +14,7 @@ let samoBanovani = false;
 
 const kratkoVreme = (iso) => new Date(iso).toLocaleString("sr-Latn-RS", { day: "numeric", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit" });
 const banDo = (k) => (new Date(k.banovan_do).getFullYear() >= 9999 ? "trajno" : "do " + new Date(k.banovan_do).toLocaleDateString("sr-Latn-RS"));
-const AKCIJE = { ban: "Ban", skinut_ban: "Skinut ban", uloga: "Promena uloge", obrisan_nalog: "Obrisan nalog", odbacena_prijava: "Odbačena prijava", sertifikat: "Sertifikat", uklonjen_signal: "Uklonjen signal", otkazana_radionica: "Otkazana radionica", uklonjen_kurs: "Uklonjen kurs" };
+const AKCIJE = { ban: "Ban", skinut_ban: "Skinut ban", uloga: "Promena uloge", obrisan_nalog: "Obrisan nalog", odbacena_prijava: "Odbačena prijava", sertifikat: "Sertifikat", uklonjen_signal: "Uklonjen signal", otkazana_radionica: "Otkazana radionica", uklonjen_kurs: "Uklonjen kurs", uklonjen_iz_arhive: "Uklonjeno iz arhive" };
 
 // Šta trenutni moderator sme da radi ovom korisniku (isto pravilo kao na serveru).
 const smeDa = (k) => k.id !== me.id && k.uloga !== "admin" && (k.uloga !== "moderator" || me.uloga === "admin");

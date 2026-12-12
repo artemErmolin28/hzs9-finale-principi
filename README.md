@@ -198,6 +198,10 @@ Rute koje traže prijavu primaju zaglavlje `Authorization: Bearer <token>`. Toke
 | POST | `/signali` | učenik šalje signal |
 | GET | `/signali/moji`, `/signali/tabla` | moji signali / tabla mentora |
 | POST | `/signali/{id}/prihvati`, `/signali/{id}/otkazi` | mentor prihvata / učenik otkazuje |
+| GET | `/arhiva?q=&oblast=` | Arhiva signala: rešeni signali pod šiframa, pretraga bez obzira na kvačice |
+| POST | `/arhiva/slicni` | najsličniji rešeni signali dok učenik piše novi (najviše 3, od 45%) |
+| DELETE | `/arhiva/{id}` | učenik ili mentor tog mentorstva povlači upis, moderator bilo koji |
+| POST | `/mentorstva/{id}/zavrsi` | završetak; mentor može da pošalje `problem` i `resenje` za Arhivu |
 | GET / POST | `/mentorstva` | moja mentorstva / zahtev mentoru po šifri |
 | GET | `/mentorstva/{id}` | detalji; kontakt druge strane samo kad je otključano |
 | POST | `/mentorstva/{id}/prihvati`, `/odbij`, `/zavrsi` | obostrano prihvatanje otključava kontakt; `zavrsi` = završi mentorstvo |
@@ -251,6 +255,7 @@ erDiagram
 | `vestine` | Šta korisnik `uci` ili `predaje`, nivo, teme i verifikacija (`nema`, `ceka`, `potvrdjena`, `odbijena`) |
 | `vibe_profili` | Stil učenja, tempo, energija, ciljevi, sažetak |
 | `signali` | Gde je učenik zapeo; status `otvoren`, `preuzet`, `zatvoren` ili `otkazan` |
+| `arhiva_signala` | Rešen signal: problem, rešenje mentora, šifre (bez imena); 5 primera se upiše u praznu bazu |
 | `mentorstva` | Par učenik–mentor: ko je pokrenuo, skor, ko je prihvatio, `otkljucano_at`; status `ceka`, `aktivno`, `odbijeno` ili `zavrseno` |
 | `termini` | Predloženi i dogovoreni termini: vreme, `nacin` (online/uživo), `mesto` ili link |
 | `poruke` | Poruke unutar mentorstva |

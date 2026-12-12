@@ -307,3 +307,18 @@ class SkrivenaPoruka(Base):
     vrsta: Mapped[str] = mapped_column(String(12))   # mentorstvo | prijatelj (iz koje tabele je poruka)
     poruka_id: Mapped[int]
 
+
+class ArhivaSignala(Base):
+    """Rešen signal u anonimnoj bazi znanja: problem učenika i kako je mentor pomogao. Samo šifre, nikad imena."""
+    __tablename__ = "arhiva_signala"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    oblast_id: Mapped[int] = mapped_column(ForeignKey("oblasti.id"))
+    teme: Mapped[str] = mapped_column(String(255), default="")
+    problem: Mapped[str] = mapped_column(Text)
+    resenje: Mapped[str] = mapped_column(Text)
+    # jedno mentorstvo → najviše jedan upis; NULL za primere iz demo baze
+    mentorstvo_id: Mapped[int | None] = mapped_column(ForeignKey("mentorstva.id", ondelete="SET NULL"), unique=True)
+    ucenik_code: Mapped[str | None] = mapped_column(String(12))
+    mentor_code: Mapped[str | None] = mapped_column(String(12))
+    created_at: Mapped[datetime] = mapped_column(server_default=func.now())
+    oblast: Mapped["Oblast"] = relationship()

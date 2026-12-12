@@ -1,6 +1,6 @@
 """Test celog toka API-ja na privremenoj SQLite bazi.
 Pokretanje (iz foldera back/): pip install httpx && python test_api.py"""
-import os, sys, tempfile
+import json, os, sys, tempfile
 os.environ["DATABASE_URL"] = "sqlite:///" + os.path.join(tempfile.mkdtemp(), "test.db")
 os.environ["ADMIN_EMAILS"] = "admin@x.rs"
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
@@ -83,7 +83,28 @@ ok(c.post(f"/signali/{sig_sport['id']}/otkazi", headers=U))
 ms = ok(c.post(f"/signali/{sig['id']}/prihvati", headers=M))
 ok(c.post(f"/mentorstva/{ms['id']}/ocena", headers=U, json={"zvezdice": 5}), 409)
 r = ok(c.post(f"/mentorstva/{ms['id']}/prihvati", headers=U)); assert r["otkljucano"] and r["druga_strana"]["ime"] == "Mila" and r["druga_strana"]["godine"] == 17
-ok(c.post(f"/mentorstva/{ms['id']}/zavrsi", headers=U))
+# Arhiva signala: mentor pri završetku upisuje rešenje, vidi se samo pod šiframa
+ar0 = ok(c.get("/arhiva", headers=U)); assert ar0["ukupno"] == 5 and all(x["primer"] and not x["moze_ukloniti"] for x in ar0["stavke"])
+ok(c.post(f"/mentorstva/{ms['id']}/zavrsi", headers=U, json={"resenje": "Rekurziju smo prošli kroz faktorijel i stablo poziva."}), 403)
+ok(c.post(f"/mentorstva/{ms['id']}/zavrsi", headers=M, json={"resenje": "kratko"}), 422)
+ok(c.post(f"/mentorstva/{ms['id']}/zavrsi", headers=M, json={"resenje": "Rekurziju smo prošli kroz faktorijel: bazni slučaj, pa poziv sa manjim brojem, i crtanje stabla poziva."}))
+ok(c.post(f"/mentorstva/{ms['id']}/zavrsi", headers={**M, "Content-Type": "application/json"}, content=b""), 409)   # prazno telo kao iz browsera: nije 422
+ar = ok(c.get("/arhiva", headers=U)); upis = ar["stavke"][0]
+assert ar["ukupno"] == 6 and upis["problem"] == "rekurzija" and upis["mentor_code"] == r["druga_strana_code"] and upis["moze_ukloniti"] and not upis["primer"], upis
+assert "Mila" not in json.dumps(ar) and "@" not in json.dumps(ar)          # bez imena i mejlova
+assert [x["teme"] for x in ok(c.get("/arhiva?q=GITARA zice", headers=U))["stavke"]] == [["Gitara"]]   # bez obzira na kvačice i velika slova
+assert len(ok(c.get("/arhiva?oblast=dizajn", headers=U))["stavke"]) == 1
+sl = ok(c.post("/arhiva/slicni", headers=U, json={"oblast": "umetnost", "tekst": "ne mogu da odsviram barre akord F, žice mi zuje"}))
+assert sl and sl[0]["signal"]["teme"] == ["Gitara"] and sl[0]["slicnost"] >= 45, sl
+isti = ok(c.post("/arhiva/slicni", headers=U, json={"oblast": "nauka", "tekst": ar0["stavke"][1]["problem"]}))
+assert isti[0]["slicnost"] == 100, isti
+assert ok(c.post("/arhiva/slicni", headers=U, json={"oblast": "sport", "tekst": "ne mogu da odsviram barre akord F, žice mi zuje"})) == []
+assert ok(c.post("/arhiva/slicni", headers=U, json={"oblast": "umetnost", "tekst": "kratko"})) == []
+assert ok(c.post("/arhiva/slicni", headers=U, json={"oblast": "it", "tekst": "kako da napravim sajt za prodavnicu cipela"})) == []
+ok(c.delete(f"/arhiva/{ar0['stavke'][0]['id']}", headers=U), 403)          # primer briše samo moderator
+ok(c.delete(f"/arhiva/{ar0['stavke'][0]['id']}", headers=A))
+ok(c.delete(f"/arhiva/{upis['id']}", headers=U))                           # učenik povlači svoj problem iz arhive
+assert ok(c.get("/arhiva", headers=U))["ukupno"] == 4
 ok(c.post(f"/mentorstva/{ms['id']}/ocena", headers=M, json={"zvezdice": 5}), 403)
 r = ok(c.post(f"/mentorstva/{ms['id']}/ocena", headers=U, json={"zvezdice": 4, "pohvale": ["Jasno objašnjava"], "komentar": "super"})); assert r["ocenjeno"]
 ok(c.post(f"/mentorstva/{ms['id']}/ocena", headers=U, json={"zvezdice": 5}), 409)
@@ -195,7 +216,7 @@ ok(c.post("/mentorstva", headers=U, json={"mentor_code": mj["anon_code"], "oblas
 k = ok(c.delete(f"/admin/korisnici/{mj['id']}/ban", headers=U)); assert not k["banovan"]
 r = ok(c.post("/auth/prijava", json={"email": "mentor@x.rs", "password": "lozinka123"})); M = {"Authorization": "Bearer " + r["token"]}
 assert len(ok(c.get("/mentori?oblast=it"))) == 1
-log = ok(c.get("/admin/dnevnik", headers=A)); assert [x["akcija"] for x in log][:4] == ["skinut_ban", "ban", "uloga", "sertifikat"], [x["akcija"] for x in log]
+log = ok(c.get("/admin/dnevnik", headers=A)); assert [x["akcija"] for x in log][:5] == ["skinut_ban", "ban", "uloga", "uklonjen_iz_arhive", "sertifikat"], [x["akcija"] for x in log]
 rad2 = ok(c.post("/radionice", headers=M, json={"oblast": "it", "naslov": "Za brisanje", "nivo": "pocetni", "vreme": "2026-12-21T18:00:00+01:00"}))
 ok(c.delete(f"/admin/radionice/{rad2['id']}", headers=U))
 assert all(r["id"] != rad2["id"] for r in ok(c.get("/radionice")))

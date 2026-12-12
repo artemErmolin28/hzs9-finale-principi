@@ -1,4 +1,5 @@
-import hashlib, hmac, os, secrets
+import hashlib, hmac, os, re, secrets
+from difflib import SequenceMatcher
 from datetime import datetime, timedelta, timezone
 from fastapi import FastAPI, Depends, HTTPException, Request
 from fastapi.middleware.cors import CORSMiddleware
@@ -96,12 +97,45 @@ def ogranicenja():
             print("UPOZORENJE: ograničenje nije primenjeno:", str(e).splitlines()[0][:200])
 ogranicenja()
 
+# Primeri u Arhivi signala (bez šifri, označeni kao primer), da pretraga i prepoznavanje sličnog signala rade od prvog dana.
+PRIMERI_ARHIVE = [
+    ("it", "Python",
+     "Ne razumem kako da pročitam podatke iz CSV fajla u Pythonu i izračunam prosek jedne kolone. Dobijam grešku da ne mogu da saberem string i broj.",
+     "csv modul sve vrednosti čita kao tekst. Koraci: 1) otvori fajl sa with open(..., encoding=\"utf-8\") i koristi csv.DictReader; "
+     "2) svaku vrednost pretvori u broj sa float(red[\"ocena\"]) pre sabiranja; 3) preskoči prazne redove proverom if red[\"ocena\"]; "
+     "4) prosek = zbir / broj redova. Za veće tabele isto radi pandas.read_csv i df[\"ocena\"].mean()."),
+    ("it", "React / Web Dev",
+     "U Reactu mi se komponenta beskonačno ponovo crta kad u useEffect pozovem fetch i postavim state.",
+     "Uzrok je useEffect bez niza zavisnosti: posle svakog setState efekat se ponovo pokreće. Dodaj prazan niz [] kao drugi argument "
+     "da se fetch pozove samo jednom pri učitavanju, ili navedi tačno vrednosti od kojih zavisi (npr. [id]). "
+     "Uz to AbortController, da se zahtev otkaže kad se komponenta ukloni."),
+    ("dizajn", "UI/UX u Figmi",
+     "Ne znam kako da napravim dugme u Figmi koje se samo širi kad promenim tekst, svaki put ručno povlačim ivice.",
+     "Koristi Auto layout: izaberi tekst i pozadinu pa Shift+A. Postavi horizontalni i vertikalni razmak (npr. 16 i 10) i širinu na Hug contents. "
+     "Od toga napravi komponentu (Ctrl+Alt+K) i dodaj varijante za stanja: osnovno, hover, onemogućeno. Tekst menjaš u instanci, a dugme se samo prilagođava."),
+    ("nauka", "Priprema za prijemni iz matematike",
+     "Na prijemnom iz matematike se stalno zbunim kod kvadratnih nejednačina, ne znam kada je rešenje između nula a kada van njih.",
+     "Umesto pamćenja pravila skiciraj parabolu: 1) nađi nule kvadratne funkcije; 2) pogledaj znak koeficijenta a, za a > 0 parabola je okrenuta nagore; "
+     "3) za a > 0 izraz je negativan između nula, a pozitivan van njih (za a < 0 obrnuto); 4) proveri jednim brojem iz intervala. "
+     "Posle toga 10 zadataka sa prošlih prijemnih, rešenih istim koracima."),
+    ("umetnost", "Gitara",
+     "Ne mogu čisto da odsviram barre akord F na gitari, žice zuje i bole me prsti.",
+     "Ne pritiska se jačinom nego položajem: kažiprst blago okreni na koščatu ivicu i postavi ga tik uz pragić, palac iza vrata u visini srednjeg prsta, "
+     "lakat opušten uz telo. Vežba: 2 minuta dnevno samo barre na 1. pragu, pa žicu po žicu proveri da li zvoni. "
+     "Dok ne proradi, sviraj malo F (Fmaj7) bez pune barre hvatke."),
+]
+
 def seed():
     with SessionLocal() as db:
         postoje = {o.slug for o in db.query(models.Oblast)}
         for slug, naziv, opis, ikonica in OBLASTI:
             if slug not in postoje:
                 db.add(models.Oblast(slug=slug, naziv=naziv, opis=opis, ikonica=ikonica))
+        db.flush()
+        if not db.query(models.ArhivaSignala).first():
+            oblasti = {o.slug: o.id for o in db.query(models.Oblast)}
+            for slug, teme, problem, resenje in PRIMERI_ARHIVE:
+                db.add(models.ArhivaSignala(oblast_id=oblasti[slug], teme=teme, problem=problem, resenje=resenje))
         db.commit()
 
 seed()
@@ -963,10 +997,22 @@ def decline_mentorstvo(id: int, user: models.User = Depends(current_user), db: S
     return mentorstvo_out(m, user)
 
 @app.post("/mentorstva/{id}/zavrsi", response_model=schemas.MentorstvoOut)
-def end_mentorstvo(id: int, user: models.User = Depends(current_user), db: Session = Depends(get_db)):
+def end_mentorstvo(id: int, data: schemas.ZavrsiIn | None = None, user: models.User = Depends(current_user),
+                   db: Session = Depends(get_db)):
     m = moje_mentorstvo(db, id, user)
     if m.status != "aktivno":
         raise HTTPException(409, "Mentorstvo nije aktivno")
+    if data and data.resenje.strip():   # mentor upisuje rešenje u Arhivu signala, samo pod šiframa
+        if m.mentor_id != user.id:
+            raise HTTPException(403, "Rešenje u Arhivu upisuje mentor")
+        s = db.get(models.Signal, m.signal_id) if m.signal_id else None
+        problem = data.problem.strip() or (s and (s.opis.strip() or s.naslov)) or ""
+        if not problem:
+            raise HTTPException(422, "Napiši ukratko koji je bio problem učenika")
+        if len(data.resenje.strip()) < 20:
+            raise HTTPException(422, "Rešenje je prekratko: opiši bar u jednoj rečenici kako si pomogao")
+        db.add(models.ArhivaSignala(oblast_id=m.oblast_id, teme=s.teme if s else "", problem=problem, resenje=data.resenje.strip(),
+                                    mentorstvo_id=m.id, ucenik_code=m.ucenik.anon_code, mentor_code=m.mentor.anon_code))
     m.status = "zavrseno"
     db.commit()
     return mentorstvo_out(m, user)
@@ -1113,6 +1159,76 @@ def send_poruka(id: int, data: schemas.PorukaIn, user: models.User = Depends(cur
     obavesti_poruka(db, druga_strana(m, user).id, f"{user.anon_code} · {m.oblast.naziv}", tekst, mentorstvo_id=m.id)
     db.commit()
     return schemas.PorukaOut(id=p.id, tekst=p.tekst, moja=True, created_at=p.created_at)
+
+# ---------- arhiva signala (anonimna baza znanja) ----------
+def bez_kvacica(t: str) -> str:
+    t = t.lower().replace("đ", "dj")
+    return t.translate(str.maketrans("čćšž", "ccsz"))
+
+NEBITNE = {"kako", "sta", "sto", "sam", "koji", "koja", "koje", "ovo", "taj", "znam", "zelim", "hocu", "treba", "moj", "moja",
+           "moje", "bih", "nije", "jos", "kad", "kada", "jer", "sve", "neki", "mogu", "mi", "me", "da", "je", "se", "ne", "uvek",
+           "stalno", "imam", "problem", "pomoc", "kod", "ali", "ili", "pri", "za", "na", "od", "do", "iz", "the"}
+
+def koreni(t: str) -> set[str]:
+    """Reči bez kvačica, skraćene na 5 slova (gruba zamena za padeže: kvadratne/kvadratnih → kvadr)."""
+    return {w[:5] for w in re.findall(r"[a-z0-9+#]+", bez_kvacica(t)) if len(w) >= 3 and w not in NEBITNE}
+
+def slicnost(tekst: str, teme: list[str], a: models.ArhivaSignala) -> float:
+    """0–1: sličnost teksta (zajedničke reči ili isti niz slova) i oznaka; isti tekst = 1."""
+    txt = 0.0
+    if tekst.strip():
+        k1, k2 = koreni(tekst), koreni(a.problem)
+        reci = 2 * len(k1 & k2) / (len(k1) + len(k2)) if k1 and k2 else 0
+        txt = max(reci, SequenceMatcher(None, bez_kvacica(tekst.strip()), bez_kvacica(a.problem)).ratio())
+    t1, t2 = {t.lower() for t in teme}, {t.lower() for t in lista(a.teme)}
+    if not (t1 and t2):
+        return txt
+    tem = len(t1 & t2) / len(t1 | t2)
+    # samo oznake, bez teksta: najviše 60%, jer ista tema još ne znači isto pitanje
+    return 0.75 * txt + 0.25 * tem if tekst.strip() else 0.6 * tem
+
+def arhiva_out(a: models.ArhivaSignala, ja: models.User) -> schemas.ArhivaOut:
+    m = object_session(a).get(models.Mentorstvo, a.mentorstvo_id) if a.mentorstvo_id else None
+    return schemas.ArhivaOut(id=a.id, oblast=a.oblast, teme=lista(a.teme), problem=a.problem, resenje=a.resenje,
+                             ucenik_code=a.ucenik_code, mentor_code=a.mentor_code, primer=a.mentorstvo_id is None and not a.mentor_code,
+                             moze_ukloniti=je_mod(ja) or (m is not None and ja.id in (m.ucenik_id, m.mentor_id)),
+                             created_at=a.created_at)
+
+@app.get("/arhiva", response_model=schemas.ArhivaListaOut)
+def arhiva(q: str = "", oblast: str = "", user: models.User = Depends(current_user), db: Session = Depends(get_db)):
+    A = models.ArhivaSignala
+    upit = db.query(A).order_by(A.id.desc())
+    if oblast:
+        upit = upit.filter(A.oblast_id == oblast_po_slugu(db, oblast).id)
+    # shortcut: pretraga i sličnost se računaju u Pythonu nad celom arhivom; za hiljade upisa preći na pg_trgm u bazi
+    reci = bez_kvacica(q[:200]).split()
+    stavke = [a for a in upit.limit(1000) if all(r in bez_kvacica(f"{a.problem} {a.resenje} {a.teme}") for r in reci)]
+    return schemas.ArhivaListaOut(ukupno=db.query(A).count(), stavke=[arhiva_out(a, user) for a in stavke[:200]])
+
+@app.post("/arhiva/slicni", response_model=list[schemas.SlicanOut])
+def slicni_signali(data: schemas.SlicnostIn, user: models.User = Depends(current_user), db: Session = Depends(get_db)):
+    """Dok učenik piše signal: najsličniji već rešeni signali iz iste oblasti (najviše 3, od 45% naviše)."""
+    if len(data.tekst.strip()) < 12 and not data.teme:
+        return []
+    A = models.ArhivaSignala
+    upit = db.query(A).order_by(A.id.desc())
+    if data.oblast:
+        upit = upit.filter(A.oblast_id == oblast_po_slugu(db, data.oblast).id)
+    ocene = sorted(((slicnost(data.tekst, data.teme, a), a) for a in upit.limit(1000)), key=lambda x: -x[0])
+    return [schemas.SlicanOut(slicnost=round(100 * o), signal=arhiva_out(a, user)) for o, a in ocene[:3] if o >= 0.45]
+
+@app.delete("/arhiva/{id}")
+def ukloni_iz_arhive(id: int, user: models.User = Depends(current_user), db: Session = Depends(get_db)):
+    """Učenik i mentor tog mentorstva mogu da povuku svoj upis; moderator bilo koji."""
+    a = get_or_404(db, models.ArhivaSignala, id)
+    if not arhiva_out(a, user).moze_ukloniti:
+        raise HTTPException(403, "Upis može da ukloni samo učenik ili mentor tog mentorstva")
+    m = db.get(models.Mentorstvo, a.mentorstvo_id) if a.mentorstvo_id else None
+    if je_mod(user) and not (m and user.id in (m.ucenik_id, m.mentor_id)):
+        zapisi(db, user, "uklonjen_iz_arhive", m.mentor if m else None, a.problem)
+    db.delete(a)
+    db.commit()
+    return {"ok": True}
 
 # ---------- radionice ----------
 def radionica_out(r: models.Radionica, ja: models.User | None) -> schemas.RadionicaOut:

@@ -102,7 +102,7 @@ function mentorstvoCard(m) {
     body = `${contactBox(m.druga_strana)}
       <div class="mt-8">${terminiBox(m)}</div>
       ${oceni ? `<div class="mt-8">${oceni}</div>` : ""}
-      <div class="row-between mt-8">${porukeBtn}<button type="button" class="btn btn-ghost btn-sm" data-m="zavrsi" data-id="${m.id}">Završi mentorstvo</button></div>`;
+      <div class="row-between mt-8">${porukeBtn}<button type="button" class="btn btn-ghost btn-sm" data-m="zavrsi" data-id="${m.id}" data-uloga="${m.moja_uloga}" data-signal="${m.signal_id ? 1 : ""}">Završi mentorstvo</button></div>`;
   if (m.status === "zavrseno")
     body = `${oceni || `<p class="info-box">${ucenik && m.ocenjeno ? "Ocenio si ovog mentora. Hvala!" : "Mentorstvo je završeno."}</p>`}
       ${porukeBtn ? `<div class="mt-8">${porukeBtn}</div>` : ""}`;
@@ -296,7 +296,7 @@ function signalRow(s, { ja = false, akcija = "" } = {}) {
 const sigHead = `<li class="sig-row sig-head" aria-hidden="true"><span>Učenik</span><span>Zna</span><span>Signal</span><span></span></li>`;
 
 async function studentDashboard() {
-  const [mentorstva, signali] = await Promise.all([me ? api("/mentorstva") : [], me ? api("/signali/moji") : []]);
+  const [mentorstva, signali, arhiva] = await Promise.all([me ? api("/mentorstva") : [], me ? api("/signali/moji") : [], arhivaBroj()]);
   const moja = mentorstva.filter((m) => m.moja_uloga === "ucenik");
   const aktivni = signali.filter((s) => s.status === "otvoren" || s.status === "preuzet");
 
@@ -307,7 +307,7 @@ async function studentDashboard() {
         <h1 class="page-title mt-4">Signali</h1>
         <p class="muted small mt-4 measure">Izaberi oznake i napiši šta želiš da naučiš. Signal vide mentori koji su potvrdili tu oblast i znaju te teme — bez tvog imena. Ime se otkriva tek kad oboje prihvatite.</p>
       </div>
-      <button type="button" class="btn btn-primary" data-a="signal">${ic("plus")}Pošalji signal</button>
+      <div class="card-btns">${arhivaDugme(arhiva)}<button type="button" class="btn btn-primary" data-a="signal">${ic("plus")}Pošalji signal</button></div>
     </div>
 
     ${!me ? loginNeeded("slanje signala") : prviKoraci("ucenik", [
@@ -334,8 +334,8 @@ async function studentDashboard() {
 async function mentorDashboard() {
   if (!me) return `<div class="stack-lg"><div><p class="eye">Mentor</p><h1 class="page-title mt-4">Signali učenika</h1></div>${loginNeeded("pregled signala")}</div>`;
   me = await api("/auth/ja");
-  const [tabla, mentorstva, pravila, kursevi, radionice] = await Promise.all([
-    api("/signali/tabla"), api("/mentorstva"), api("/poeni"), api("/kursevi").catch(() => []), api("/radionice").catch(() => []),
+  const [tabla, mentorstva, pravila, kursevi, radionice, arhiva] = await Promise.all([
+    api("/signali/tabla"), api("/mentorstva"), api("/poeni"), api("/kursevi").catch(() => []), api("/radionice").catch(() => []), arhivaBroj(),
   ]);
   const moja = mentorstva.filter((m) => m.moja_uloga === "mentor" && m.status !== "odbijeno");
   const st = me.statistika;
@@ -347,10 +347,13 @@ async function mentorDashboard() {
   const P = pravila.poeni;
 
   return `<div class="stack-lg">
-    <div>
-      <p class="eye">Mentor</p>
-      <h1 class="page-title mt-4">Signali učenika</h1>
-      <p class="muted small mt-4 measure">Signale šalju učenici, bez imena. Vidiš i prihvataš samo signale iz oblasti koje si potvrdio${potvrdjene.length ? `: <strong>${potvrdjene.map((v) => esc(v.oblast.naziv)).join(", ")}</strong>` : ""}.</p>
+    <div class="page-head">
+      <div>
+        <p class="eye">Mentor</p>
+        <h1 class="page-title mt-4">Signali učenika</h1>
+        <p class="muted small mt-4 measure">Signale šalju učenici, bez imena. Vidiš i prihvataš samo signale iz oblasti koje si potvrdio${potvrdjene.length ? `: <strong>${potvrdjene.map((v) => esc(v.oblast.naziv)).join(", ")}</strong>` : ""}.</p>
+      </div>
+      ${arhivaDugme(arhiva)}
     </div>
 
     ${prviKoraci("mentor", [
@@ -433,7 +436,8 @@ function openSignal() {
       <div class="chips mt-8" data-box="oznake"></div></fieldset>
     <div><label for="sig-text" class="label">3. Šta želiš da naučiš?</label>
       <textarea id="sig-text" rows="3" class="field" maxlength="2000" placeholder="npr. Znam HTML i JavaScript, želim da naučim backend u Pythonu"></textarea>
-      <p class="muted xs mt-4" data-box="predlog"></p></div>
+      <p class="muted xs mt-4" data-box="predlog"></p>
+      <div data-box="slicni" aria-live="polite"></div></div>
     <div class="grid-2">
       <div><label for="sig-level" class="label">Tvoj nivo u toj oblasti</label>
         <select id="sig-level" class="field">${LEVELS.map((l) => `<option value="${l.id}" ${l.id === level ? "selected" : ""}>${l.label}</option>`).join("")}</select></div>
@@ -443,8 +447,35 @@ function openSignal() {
   </form>`;
   const box = (k) => m.body.querySelector(`[data-box="${k}"]`);
   const send = m.body.querySelector("#sig-send");
+  // Arhiva: dok učenik piše, tražimo već rešen sličan signal (posle 400 ms bez kucanja)
+  let slicni = [], odbaceni = new Set(), kljuc = "", tajmer = null, redni = 0;
+  const nadjen = () => slicni.find((x) => !odbaceni.has(x.signal.id));
+  function proveriArhivu() {
+    const k = JSON.stringify([oblast, oznake, text.trim()]);
+    if (k === kljuc) return;
+    kljuc = k;
+    clearTimeout(tajmer);
+    tajmer = setTimeout(async () => {
+      const ja = ++redni; // stariji odgovor ne sme da pregazi noviji
+      const r = oblast ? await api("/arhiva/slicni", { method: "POST", body: { oblast, teme: oznake, tekst: text.trim() } }).catch(() => []) : [];
+      if (ja !== redni) return;
+      slicni = r;
+      draw();
+    }, 400);
+  }
+  const skrati = (t, n) => (t.length > n ? t.slice(0, n - 1) + "…" : t);
 
   function draw() {
+    proveriArhivu();
+    const s = nadjen();
+    box("slicni").innerHTML = s ? `<div class="arh-nadjen mt-12">
+      <p class="arh-nadjen-naslov">${ic("sparkles")}<span>Na ovakav ili veoma sličan signal je već odgovoreno u Arhivi!</span><span class="arh-procenat">${s.slicnost}% sličnost</span></p>
+      <p class="small mt-8"><span class="muted">Pitanje:</span> ${esc(skrati(s.signal.problem, 160))}</p>
+      <p class="small mt-4"><strong>Rešenje mentora:</strong> ${esc(skrati(s.signal.resenje, 180))}</p>
+      <div class="card-btns mt-12">
+        <button type="button" class="btn btn-primary btn-sm" data-arh-vidi>${ic("archive")}Pogledaj rešenje u Arhivi</button>
+        <button type="button" class="btn btn-ghost btn-sm" data-arh-ipak>Ipak pošalji novi signal</button>
+      </div></div>` : "";
     box("oblasti").innerHTML = CATEGORIES.map((c) => `<button type="button" class="chip ${oblast === c.id ? "on" : ""}" aria-pressed="${oblast === c.id}" data-oblast="${c.id}">${ic(c.icon)}${c.label}</button>`).join("");
     box("oznake-wrap").hidden = !oblast;
     box("oznake").innerHTML = oblast ? getCategory(oblast).subtags.map((t) => `<button type="button" class="chip ${oznake.includes(t) ? "on" : ""}" aria-pressed="${oznake.includes(t)}" data-oznaka="${esc(t)}">#${esc(t)}</button>`).join("") : "";
@@ -461,6 +492,13 @@ function openSignal() {
   m.body.addEventListener("click", (e) => {
     const b = e.target.closest("button");
     if (!b || b.type === "submit") return;
+    if (b.dataset.arhVidi !== undefined) return openArhivaUpis(nadjen().signal);
+    if (b.dataset.arhIpak !== undefined) {
+      odbaceni.add(nadjen().signal.id);
+      draw();
+      if (!send.disabled) m.body.querySelector("form").requestSubmit();
+      return;
+    }
     if (b.dataset.oblast) {
       if (oblast !== b.dataset.oblast) oznake = [];
       oblast = b.dataset.oblast;
@@ -493,6 +531,110 @@ function openSignal() {
     }
   });
   draw();
+}
+
+// ---------- Arhiva signala: rešeni signali pod šiframa (baza znanja) ----------
+const arhivaBroj = () => (me ? api("/arhiva").then((r) => r.ukupno).catch(() => null) : Promise.resolve(null));
+const arhivaDugme = (broj) => (me ? `<button type="button" class="btn btn-outline" data-a="arhiva">${ic("archive")}Arhiva signala${broj ? ` <span class="count" aria-label="${broj} rešenih">${broj}</span>` : ""}</button>` : "");
+
+function arhivaKartica(a, { ukloni = true } = {}) {
+  const ko = (uloga, code) => (code ? `${uloga} ${esc(code)}` : `${uloga} · anonimno`);
+  const mentor = a.mentor_code ? `<a href="${mentorHref(a.mentor_code)}" class="who-link">${ko("Mentor", a.mentor_code)}</a>` : ko("Mentor", null);
+  return `<article class="card arh-kartica">
+    <div class="row-between">
+      <p class="sig-meta">${catBadge(a.oblast.slug)}${a.teme.map((t) => `<span class="sig-oznaka">#${esc(t)}</span>`).join("")}</p>
+      ${a.primer ? `<span class="tag" title="Primer iz demo baze, nije pravo mentorstvo">Primer</span>` : `<time class="muted xs">${fmtDate(a.created_at)}</time>`}
+    </div>
+    <p class="arh-ko mt-8"><span>${ic("eye-off")}${ko("Učenik", a.ucenik_code)}</span><span>${ic("shield")}${mentor}</span></p>
+    <h3 class="arh-lbl mt-12">Pitanje učenika</h3>
+    <p class="arh-tekst">${esc(a.problem)}</p>
+    <div class="arh-resenje mt-12">
+      <h3 class="arh-lbl">${ic("circle-check")}Rešenje mentora</h3>
+      <p class="arh-tekst mt-4">${esc(a.resenje)}</p>
+    </div>
+    ${ukloni && a.moze_ukloniti ? `<button type="button" class="btn btn-ghost btn-sm mt-8" data-ukloni-arh="${a.id}">${ic("trash-2")}Ukloni iz arhive</button>` : ""}
+  </article>`;
+}
+
+function openArhiva() {
+  let tajmer = null, redni = 0;
+  const m = openModal({ title: "Arhiva signala", description: "Rešeni signali pod šiframa: šta je učenika mučilo i kako je mentor pomogao. Bez imena.", wide: true, onClose: refresh });
+  m.body.innerHTML = `<div class="arh-filteri">
+      <label for="arh-q" class="sr-only">Pretraga arhive</label>
+      <input id="arh-q" type="search" class="field" maxlength="200" placeholder="Pretraži, npr. rekurzija, Figma, barre akord">
+      <label for="arh-o" class="sr-only">Oblast</label>
+      <select id="arh-o" class="field"><option value="">Sve oblasti</option>${CATEGORIES.map((c) => `<option value="${c.id}">${c.label}</option>`).join("")}</select>
+    </div>
+    <p class="muted xs mt-8" data-broj aria-live="polite"></p>
+    <div class="stack mt-12" data-lista><p class="muted small">Učitavanje…</p></div>`;
+  const q = m.body.querySelector("#arh-q"), o = m.body.querySelector("#arh-o");
+  async function ucitaj() {
+    const ja = ++redni;
+    const r = await api(`/arhiva?q=${encodeURIComponent(q.value.trim())}&oblast=${encodeURIComponent(o.value)}`).catch((e) => (flash(e.message, true), null));
+    if (!r || ja !== redni) return;
+    m.body.querySelector("[data-broj]").textContent = `Prikazano ${r.stavke.length} od ${r.ukupno} rešenih signala`;
+    m.body.querySelector("[data-lista]").innerHTML = r.stavke.length ? r.stavke.map((a) => arhivaKartica(a)).join("")
+      : `<p class="muted small">Nema rešenih signala za ovu pretragu. Probaj drugu reč ili sve oblasti.</p>`;
+    m.draw();
+  }
+  q.addEventListener("input", () => { clearTimeout(tajmer); tajmer = setTimeout(ucitaj, 250); });
+  o.addEventListener("change", ucitaj);
+  m.body.addEventListener("click", async (e) => {
+    const id = e.target.closest("[data-ukloni-arh]")?.dataset.ukloniArh;
+    if (!id || !confirm("Ukloniti ovaj upis iz Arhive signala? Neće se moći vratiti.")) return;
+    try {
+      await api(`/arhiva/${id}`, { method: "DELETE" });
+      flash("Uklonjeno iz arhive");
+      ucitaj();
+    } catch (err) {
+      flash(err.message, true);
+    }
+  });
+  ucitaj();
+  q.focus();
+}
+
+function openArhivaUpis(a) {
+  const m = openModal({ title: "Rešenje iz Arhive signala", description: "Ako ti ovo ne reši problem, zatvori prozor i pošalji svoj signal.", wide: true });
+  m.body.innerHTML = arhivaKartica(a, { ukloni: false });
+  m.draw();
+}
+
+// Mentor završava mentorstvo i (po želji) upisuje rešenje u Arhivu signala.
+function openZavrsi(id, imaSignal) {
+  const m = openModal({ title: "Završi mentorstvo", description: "Upiši kako si pomogao: sledeći učenik sa istim problemom naći će rešenje u Arhivi signala, bez čekanja." });
+  m.body.innerHTML = `<form class="stack">
+    <label class="small icon-text"><input type="checkbox" name="u_arhivu" checked> Upiši u Arhivu signala (samo šifre, bez imena)</label>
+    <div class="stack" data-polja>
+      <div><label for="z-problem" class="label">Problem učenika</label>
+        <textarea id="z-problem" name="problem" rows="2" class="field" maxlength="2000" ${imaSignal ? `placeholder="Prazno = tekst signala koji je učenik poslao"` : `required placeholder="npr. Ne razume rekurziju i bazni slučaj"`}></textarea></div>
+      <div><label for="z-resenje" class="label">Kako si pomogao (rešenje i koraci)</label>
+        <textarea id="z-resenje" name="resenje" rows="5" class="field" minlength="20" maxlength="3000" required placeholder="npr. 1) … 2) … 3) …"></textarea>
+        <p class="muted xs mt-4">Ne piši imena, školu ni kontakt. Ti i učenik možete kasnije da uklonite upis iz arhive.</p></div>
+    </div>
+    <button type="submit" class="btn btn-primary btn-block">${ic("circle-check")}Završi mentorstvo</button>
+  </form>`;
+  const f = m.body.querySelector("form");
+  f.u_arhivu.addEventListener("change", () => {
+    f.querySelector("[data-polja]").hidden = !f.u_arhivu.checked;
+    f.problem.disabled = f.resenje.disabled = !f.u_arhivu.checked; // isključena polja ne traže unos
+  });
+  f.addEventListener("submit", async (e) => {
+    e.preventDefault();
+    const dugme = f.querySelector("[type=submit]");
+    dugme.disabled = true;
+    const body = f.u_arhivu.checked ? { problem: f.problem.value.trim(), resenje: f.resenje.value.trim() } : undefined;
+    try {
+      await api(`/mentorstva/${id}/zavrsi`, { method: "POST", body });
+      flash(body ? "Mentorstvo je završeno, rešenje je u Arhivi signala" : "Mentorstvo je završeno");
+      m.close();
+      refresh();
+    } catch (err) {
+      flash(err.message, true);
+      dugme.disabled = false;
+    }
+  });
+  m.draw();
 }
 
 // ---------- Crtanje i klikovi ----------
@@ -558,6 +700,8 @@ app.addEventListener("click", async (e) => {
     const id = Number(d.id);
     return openRating({ title: "Mentorstvo", subtitle: "čas 1 na 1", send: (o) => api(`/mentorstva/${id}/ocena`, { method: "POST", body: o }) });
   }
+  if (d.m === "zavrsi" && d.uloga === "mentor") return openZavrsi(Number(d.id), !!d.signal);
+  if (d.a === "arhiva") return openArhiva();
   if (d.m) {
     const poruke = { prihvati: "Prihvaćeno", odbij: "Odbijeno", zavrsi: "Mentorstvo je završeno" };
     return act(() => api(`/mentorstva/${d.id}/${d.m}`, { method: "POST" }), poruke[d.m]);

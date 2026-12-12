@@ -465,3 +465,34 @@ class BrisanjePorukaIn(BaseModel):
     ids: list[int] = Field(min_length=1, max_length=200)
     za_sve: bool = False              # True: samo svoje poruke, nestaju i kod drugog; False: skrivaju se samo meni
 
+
+# ---------- arhiva signala ----------
+class ZavrsiIn(BaseModel):
+    # mentor pri završetku može da upiše rešenje u Arhivu signala (anonimno); prazno = samo završi
+    problem: str = Field("", max_length=2000)
+    resenje: str = Field("", max_length=3000)
+
+class ArhivaOut(BaseModel):
+    id: int
+    oblast: OblastOut
+    teme: list[str]
+    problem: str
+    resenje: str
+    ucenik_code: str | None
+    mentor_code: str | None
+    primer: bool          # iz demo baze, bez pravog mentorstva
+    moze_ukloniti: bool   # učesnik tog mentorstva ili moderator
+    created_at: Vreme
+
+class ArhivaListaOut(BaseModel):
+    ukupno: int
+    stavke: list[ArhivaOut]
+
+class SlicnostIn(BaseModel):
+    oblast: str = ""
+    teme: list[str] = Field(default_factory=list, max_length=10)
+    tekst: str = Field("", max_length=5000)
+
+class SlicanOut(BaseModel):
+    slicnost: int         # 0–100
+    signal: ArhivaOut
