@@ -75,11 +75,16 @@ async function otvori(tip, id) {
   poruke = [];
   izbor.aktivan = false;
   izbor.ids.clear();
+  // prijatelju pod imenom pišu njegove oblasti, mentoru oblast mentorstva
+  const oblasti = tip === "prijatelj" ? prijatelji.find((p) => p.id === id)?.oblasti ?? [] : [aktivan.naslov];
   app.querySelector("[data-desno]").innerHTML = `<div class="razg-chat">
     <header class="chat-head">
-      <div>
-        <p class="strong">${aktivan.tip === "prijatelj" ? "Prijatelj" : "Mentor"} <span class="mono">${esc(aktivan.code)}</span></p>
-        <p class="xs muted">${esc(aktivan.naslov)}</p>
+      <div class="chat-ko">
+        ${geoAvatar(aktivan.code, "avatar-sm")}
+        <div>
+          <p class="strong">${tip === "prijatelj" ? "Prijatelj" : "Mentor"} <span class="mono muted small">${esc(aktivan.code)}</span></p>
+          <p class="xs muted">${oblasti.length ? oblasti.map(esc).join(" · ") : "Još nije popunio anketu"}</p>
+        </div>
       </div>
       <div class="row-actions">
         ${tip === "prijatelj"
@@ -111,7 +116,7 @@ function crtajPoruke(naDno) {
   if (!box) return;
   box.innerHTML = poruke.length
     ? poruke.map((p) => porukaHtml(p, izbor, "poruka")).join("")
-    : `<p class="muted small chat-prazan-msg">Još nema poruka. Počni razgovor.</p>`;
+    : `<div class="chat-prazan-msg">${ic("messages-square", "icon-lg")}<p class="small strong mt-8">Još nema poruka</p><p class="xs muted">Napiši prvu poruku ispod.</p></div>`;
   if (traka) traka.innerHTML = izborTraka(izbor, poruke);
   lucide.createIcons();
   if (naDno) box.scrollTop = box.scrollHeight;
