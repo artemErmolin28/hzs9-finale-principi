@@ -4,9 +4,9 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>MentorHub — Uči i predaj bez predrasuda</title>
-  <meta name="description" content="AI te spaja sa mentorom po znanju, osobinama i energiji. Blind Matching, profil talenata i grupne radionice za srednjoškolce i studente.">
+  <meta name="description" content="Spajamo te sa mentorom po znanju, stilu učenja i cilju. Anonimno uparivanje, profil talenata i grupne radionice za srednjoškolce i studente.">
   <meta property="og:title" content="MentorHub — Uči i predaj bez predrasuda">
-  <meta property="og:description" content="AI te spaja sa mentorom po znanju, osobinama i energiji — identitet se otkriva tek kad oboje prihvatite.">
+  <meta property="og:description" content="Spajamo te sa mentorom po znanju, stilu učenja i cilju — identitet se otkriva tek kad oboje prihvatite.">
   <meta property="og:type" content="website">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -27,9 +27,9 @@
         <button type="button" data-mode="mentor"><i data-lucide="rocket"></i>Mentor</button>
       </div>
       <nav class="nav-links" aria-label="Glavna navigacija">
-        <a href="/" class="active">Početna</a>
-        <a href="/istrazi">Istraži / Tabla</a>
-        <a href="/grupe">Grupe</a>
+        <a href="/" class="active"><i data-lucide="house"></i><span>Početna</span></a>
+        <a href="/istrazi"><i data-lucide="compass"></i><span>Istraži</span></a>
+        <a href="/grupe"><i data-lucide="users"></i><span>Grupe</span></a>
         <a href="/nalog" data-nalog>Prijava</a>
       </nav>
     </div>
@@ -40,12 +40,23 @@
     <section class="w hero">
       <div class="hero-text">
         <p class="eye">Za srednjoškolce i studente</p>
-        <h1>Uči i predaj bez predrasuda. <span class="steel">AI te spaja po znanju, osobinama i energiji.</span></h1>
+        <h1>Uči i predaj bez predrasuda. <span class="steel">Mentora biraš po znanju i stilu, ne po imenu.</span></h1>
         <p class="lead">Učenik iz Čačka i studentkinja iz Beograda mogu da budu savršen par za učenje. Ovde se to vidi pre imena.</p>
         <div class="hero-btns">
           <a href="/anketa" class="btn btn-primary btn-lg">Započni besplatno <i data-lucide="arrow-right"></i></a>
           <a href="/istrazi" class="btn btn-outline btn-lg">Pogledaj mentore</a>
         </div>
+
+        <figure class="card item example mt-24" aria-label="Primer kartice mentora">
+          <div class="who">
+            <svg viewBox="0 0 48 48" aria-hidden="true" class="avatar"><defs><linearGradient id="ex" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="oklch(0.62 0.12 230)"/><stop offset="1" stop-color="oklch(0.42 0.1 290)"/></linearGradient></defs><rect width="48" height="48" fill="url(#ex)"/><circle cx="16" cy="18" r="15" fill="white" opacity="0.22"/><circle cx="34" cy="38" r="10" fill="white" opacity="0.14"/></svg>
+            <div class="who-text"><h3><i data-lucide="lock" class="muted"></i>Mentor M-7F3K</h3><p class="muted xs">Ime se otkriva kad oboje prihvatite</p></div>
+          </div>
+          <div class="chips chips-tight mt-16"><span class="cat-badge"><i data-lucide="code" class="c-it"></i>IT</span><span class="tag">Python</span><span class="tag">React</span></div>
+          <p class="why mt-12"><i data-lucide="circle-check"></i><span><strong>Poklapa se:</strong> Tvoja oblast · Praktični zadaci</span></p>
+          <div class="stats"><span class="stat"><i data-lucide="trophy" class="c-success"></i>240 · Iskusni mentor</span><span class="stat"><i data-lucide="star" class="c-star"></i>4.8 (12)</span><span class="verified"><i data-lucide="badge-check"></i>Položena provera znanja</span></div>
+          <figcaption class="xxs muted mt-12">Primer: ovako izgleda mentor dok ne prihvatite jedno drugo.</figcaption>
+        </figure>
       </div>
 
       <div class="hero-steps">
@@ -102,10 +113,10 @@
         <h2 id="sta-dobijas">Jedna platforma, četiri načina da napreduješ</h2>
       </div>
       <ul class="tiles tiles-4 features">
-        <li><i data-lucide="eye-off"></i><h3>Blind AI Matching</h3><p>Uparivanje po znanju i načinu učenja, a ne po tome iz koje si škole ili grada.</p></li>
+        <li><i data-lucide="eye-off"></i><h3>Anonimno uparivanje</h3><p>Uparivanje po znanju i načinu učenja, a ne po tome iz koje si škole ili grada.</p></li>
         <li><i data-lucide="sparkles"></i><h3>Skill &amp; Vibe profil</h3><p>Tri kratka pitanja o oblastima, nivou i stilu — i dobijaš profil koji mentori razumeju.</p></li>
         <li><i data-lucide="radio"></i><h3>Signali</h3><p>Opiši gde si zapeo. Signal ide na tablu mentora koji predaju baš tu oblast.</p></li>
-        <li><i data-lucide="users"></i><h3>AI grupne radionice</h3><p>Četiri do šest učenika sličnog nivoa i stila sa jednim mentorom.</p></li>
+        <li><i data-lucide="users"></i><h3>Grupne radionice</h3><p>Nekoliko učenika sličnog nivoa i stila sa jednim mentorom.</p></li>
       </ul>
     </section>
 

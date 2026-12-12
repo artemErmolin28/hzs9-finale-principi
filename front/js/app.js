@@ -92,8 +92,22 @@ async function refresh() {
 async function start(render) {
   pageRender = render;
   document.querySelectorAll("[data-mode]").forEach((b) => b.addEventListener("click", () => setMode(b.dataset.mode)));
+  showLoading();
   await loadMe().catch(() => {});
   await refresh();
+}
+
+// Sive kostur-kartice dok stižu podaci; besplatni server na Render-u zna da spava, pa posle par sekundi to i kažemo.
+function showLoading() {
+  const app = document.getElementById("app");
+  if (!app || app.children.length) return;
+  app.innerHTML = `<div class="stack-lg" aria-busy="true">
+    <div class="sk sk-title"></div>
+    <p class="wake muted small" role="status" hidden>${ic("loader")}Server se budi posle pauze, ovo traje do pola minuta…</p>
+    <ul class="cards cards-3">${'<li class="card item sk-card"><div class="sk sk-line"></div><div class="sk sk-line w60"></div><div class="sk sk-block"></div></li>'.repeat(3)}</ul>
+  </div>`;
+  lucide.createIcons();
+  setTimeout(() => app.querySelector(".wake")?.removeAttribute("hidden"), 3000);
 }
 
 function renderNav() {
@@ -109,13 +123,13 @@ function renderNav() {
     adm = document.createElement("a");
     adm.href = "/admin";
     adm.dataset.adminLink = "";
-    adm.textContent = "Admin";
+    adm.innerHTML = `${ic("shield")}<span>Admin</span>`;
     if (location.pathname.replace(/\.html$/, "").endsWith("/admin")) adm.className = "active";
     link.before(adm);
   }
   if (!je_mod()) adm?.remove();
   if (!link) return;
-  link.innerHTML = me ? `<span class="nav-av" data-uloga="${me.uloga}">${esc(inicijali(me.ime))}</span>` : `${ic("log-in")}Prijava`;
+  link.innerHTML = me ? `<span class="nav-av" data-uloga="${me.uloga}">${esc(inicijali(me.ime))}</span>` : `${ic("log-in")}<span>Prijava</span>`;
   link.classList.toggle("nav-av-link", !!me);
   if (me) link.setAttribute("aria-label", `Moj nalog: ${me.ime}`);
   else link.removeAttribute("aria-label");
@@ -211,7 +225,7 @@ const verifiedBadge = (v) =>
     ? `<span class="verified">${ic("badge-check")}Položena provera znanja</span>`
     : `<span class="verified">${ic("file-check-2")}Proveren sertifikat</span>`;
 
-const reasonChips = (reasons) => reasons.map((r) => `<span class="match">${ic("check")}${r}</span>`).join("");
+const reasonLine = (reasons) => (reasons.length ? `<p class="why mt-12">${ic("circle-check")}<span><strong>Poklapa se:</strong> ${reasons.map(esc).join(" · ")}</span></p>` : "");
 
 const tagSpan = (t) => `<span class="tag">${esc(t)}</span>`;
 
@@ -222,16 +236,20 @@ const ratingText = (st) => (st.prosek === null ? `<span class="muted xs">${st.br
 
 const fmtDate = (iso) => new Date(iso).toLocaleString("sr-Latn-RS", { weekday: "short", day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" });
 
-// Apstraktni geometrijski avatar iz teksta (šifre) — nikad prava slika.
+// Apstraktni avatar iz šifre: gradijent i dva mekana oblika — nikad prava slika ni inicijali.
 function geoAvatar(code, cls = "") {
   const seed = [...String(code)].reduce((s, ch) => s * 31 + ch.charCodeAt(0), 7) >>> 0;
-  const shapes = [
-    `<circle cx="18" cy="24" r="12" class="f-denim"/><rect x="24" y="12" width="16" height="24" class="f-bg" opacity="0.9"/>`,
-    `<polygon points="0,48 24,8 48,48" class="f-denim"/><circle cx="34" cy="14" r="7" class="f-bg"/>`,
-    `<rect x="8" y="8" width="20" height="20" class="f-bg" opacity="0.9"/><rect x="20" y="20" width="20" height="20" class="f-denim"/>`,
-    `<path d="M0 48 A48 48 0 0 1 48 0 L48 48 Z" class="f-denim"/><circle cx="15" cy="15" r="6" class="f-bg"/>`,
-  ][seed % 4];
-  return `<svg viewBox="0 0 48 48" aria-hidden="true" class="avatar ${cls}"><rect width="48" height="48" class="${seed % 2 === 0 ? "f-primary" : "f-steel"}"/>${shapes}</svg>`;
+  const h1 = seed % 360;
+  const h2 = (h1 + 40 + (seed >> 9) % 80) % 360;
+  const x = 10 + (seed >> 3) % 28;
+  const y = 10 + (seed >> 6) % 28;
+  const id = "g" + seed.toString(36);
+  return `<svg viewBox="0 0 48 48" aria-hidden="true" class="avatar ${cls}">
+    <defs><linearGradient id="${id}" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="oklch(0.62 0.12 ${h1})"/><stop offset="1" stop-color="oklch(0.42 0.1 ${h2})"/></linearGradient></defs>
+    <rect width="48" height="48" fill="url(#${id})"/>
+    <circle cx="${x}" cy="${y}" r="${12 + (seed % 7)}" fill="white" opacity="0.22"/>
+    <circle cx="${48 - y}" cy="${48 - x / 2}" r="${8 + ((seed >> 4) % 6)}" fill="white" opacity="0.14"/>
+  </svg>`;
 }
 
 // ---------- Modal (prozor) ----------

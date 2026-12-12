@@ -59,7 +59,7 @@ function profileCard() {
         <div><h3 class="kicker">Oblasti</h3><div class="chips mt-8">${categories.map(catBadge).join("")}${subtags.map(tagSpan).join("")}</div></div>
         <div class="grid-2">
           <div><h3 class="kicker">Nivo</h3><p class="display-strong mt-4">${levelLabel(level)}</p></div>
-          <div><h3 class="kicker">Preporučen format</h3><p class="display-strong mt-4">${styles.includes("grupa") ? "AI grupna radionica" : "Mentorstvo 1 na 1"}</p></div>
+          <div><h3 class="kicker">Preporučen format</h3><p class="display-strong mt-4">${styles.includes("grupa") ? "Grupna radionica" : "Mentorstvo 1 na 1"}</p></div>
         </div>
         <div><h3 class="kicker">Stil učenja</h3><div class="chips mt-8">${styles.map((s) => tagSpan(styleLabel(s))).join("")}</div></div>
         ${goal.trim() ? `<div><h3 class="kicker">Cilj</h3><p class="small mt-4">„${esc(goal.trim())}“</p></div>` : ""}

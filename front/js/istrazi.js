@@ -78,18 +78,18 @@ function mentorCard(k, mojaMentorstva, f) {
   return `<article class="card item">
     <div class="who who-3">
       ${geoAvatar(k.anon_code)}
-      <div class="who-text"><h3>${ic("lock", "muted")}Mentor ${esc(k.anon_code)}</h3><p class="muted xs">Identitet skriven do obostranog prihvatanja</p></div>
+      <div class="who-text"><h3>${ic("lock", "muted")}Mentor ${esc(k.anon_code)}</h3><p class="muted xs">Ime se otkriva kad oboje prihvatite</p></div>
       ${reportBtn(k.anon_code, "kartica mentora")}
     </div>
-    <div class="chips mt-16">${predaje.map((v) => catBadge(v.oblast.slug)).join("")}${reasonChips(matchReasons(k, me))}</div>
+    <div class="chips chips-tight mt-16">${predaje.map((v) => catBadge(v.oblast.slug)).join("")}${predaje.flatMap((v) => (v.teme ? v.teme.split(", ") : [])).map(tagSpan).join("")}</div>
+    ${reasonLine(matchReasons(k, me))}
     ${k.profil?.ciljevi ? `<p class="small mt-12">${esc(k.profil.ciljevi)}</p>` : ""}
-    <div class="chips chips-tight mt-12">${predaje.flatMap((v) => (v.teme ? v.teme.split(", ") : [])).map(tagSpan).join("")}</div>
-    <p class="muted xs mt-8">${predaje.map((v) => `${v.oblast.naziv}: ${levelLabel(v.nivo)}`).join(" · ")}${k.profil ? ` — ${k.profil.stil.split(",").map(styleLabel).join(", ")}` : ""}</p>
+    <p class="muted xs mt-8">${predaje.map((v) => `${levelLabel(v.nivo)}`).join(" · ")}${k.profil ? ` · ${k.profil.stil.split(",").map(styleLabel).join(", ")}` : ""}</p>
     <div class="stats">
-      <span class="stat">${ic("trophy", "c-success")}${st.poeni} poena · ${st.nivo}</span>
+      <span class="stat" title="Poeni od rada mentora">${ic("trophy", "c-success")}${st.poeni} · ${st.nivo}</span>
       <span class="stat">${ratingText(st)}</span>
+      ${predaje.filter((v) => v.verifikacija === "potvrdjena").map(verifiedBadge).join("")}
     </div>
-    <div class="chips chips-tight mt-8">${predaje.filter((v) => v.verifikacija === "potvrdjena").map(verifiedBadge).join("")}</div>
     <div class="item-foot" aria-live="polite">${action}</div>
   </article>`;
 }
@@ -133,7 +133,7 @@ async function studentDashboard() {
 
     ${moja.length ? `<section aria-labelledby="moja-m" class="stack">
       <h2 id="moja-m" class="h-xl">Moja mentorstva</h2>
-      <ul class="cards cards-3">${moja.map((m) => `<li>${mentorstvoCard(m)}</li>`).join("")}</ul>
+      <ul class="cards cards-3 cards-top">${moja.map((m) => `<li>${mentorstvoCard(m)}</li>`).join("")}</ul>
     </section>` : ""}
 
     ${otvoreni.length ? `<section aria-label="Tvoji signali" class="card pad">
@@ -142,12 +142,12 @@ async function studentDashboard() {
         <button type="button" class="btn btn-ghost btn-sm" data-cancel="${s.id}">${ic("x")}Otkaži</button></li>`).join("")}</ul>
     </section>` : ""}
 
-    <section aria-label="Filteri mentora" class="card pad">
-      <div class="row-between mb-12">
-        <h2 class="small strong icon-text">${ic("sliders-horizontal")}Filteri</h2>
+    <details class="card pad filters-box" ${innerWidth >= 768 ? "open" : ""}>
+      <summary class="row-between">
+        <span class="small strong icon-text">${ic("sliders-horizontal")}Filteri${Object.keys(f).length ? ` <span class="count">${Object.keys(f).length}</span>` : ""}</span>
         ${Object.keys(f).length ? `<button type="button" class="btn btn-ghost btn-sm" data-a="reset">Poništi filtere</button>` : ""}
-      </div>
-      <div class="filters">
+      </summary>
+      <div class="filters mt-12">
         ${selects.map((s) => `<div>
           <label for="f-${s.key}" class="label-sm">${s.label}</label>
           <select id="f-${s.key}" class="field" data-filter="${s.key}">
@@ -156,7 +156,7 @@ async function studentDashboard() {
           </select>
         </div>`).join("")}
       </div>
-    </section>
+    </details>
 
     <div class="row-between">
       <p class="muted small" role="status">Prikazano mentora: <span class="mono strong fg">${visible.length}</span></p>
@@ -206,21 +206,9 @@ async function mentorDashboard() {
       </div>
     </section>
 
-    <section class="card pad" aria-labelledby="poeni-naslov">
-      <h2 id="poeni-naslov" class="small strong icon-text mb-8">${ic("trophy")}Kako dobijaš poene</h2>
-      <p class="muted xs mb-8">Poeni dolaze od tvog rada. Ocene učenika su posebno — vidi se prosek zvezdica i ne menja poene.</p>
-      <ul class="points-table">
-        <li><span>Održan čas 1 na 1</span><strong>+${P.cas}</strong></li>
-        <li><span>Svaki učenik na tvojoj održanoj radionici</span><strong>+${P.ucenik_na_radionici}</strong></li>
-        <li><span>Potvrđena oblast (mini-test ili sertifikat)</span><strong>+${P.provera}</strong></li>
-        <li><span>Signal prihvaćen za manje od 24 h</span><strong>+${P.brz_odgovor}</strong></li>
-      </ul>
-      ${st.istorija.length ? `<h3 class="kicker mt-16 mb-8">Tvoji poeni</h3><ul class="points-table">${st.istorija.map((e) => `<li><span>${esc(e.tekst)}</span><strong>+${e.poeni}</strong></li>`).join("")}</ul>` : ""}
-    </section>
-
     ${moja.length ? `<section aria-labelledby="moja-m" class="stack">
       <h2 id="moja-m" class="h-xl">Moji učenici</h2>
-      <ul class="cards cards-3">${moja.map((m) => `<li>${mentorstvoCard(m)}</li>`).join("")}</ul>
+      <ul class="cards cards-3 cards-top">${moja.map((m) => `<li>${mentorstvoCard(m)}</li>`).join("")}</ul>
     </section>` : ""}
 
     <section aria-labelledby="signali-naslov" class="stack">
@@ -242,6 +230,20 @@ async function mentorDashboard() {
                 ${je_mod() ? `<button type="button" class="btn btn-ghost btn-sm" data-ukloni-sig="${s.id}">${ic("trash-2")}Ukloni (moderator)</button>` : ""}</div>
             </article></li>`).join("")}</ul>`}
     </section>
+
+    <details class="card pad">
+      <summary class="small strong icon-text">${ic("trophy")}Kako dobijaš poene i tvoja istorija</summary>
+      <div class="mt-12">
+      <p class="muted xs mb-8">Poeni dolaze od tvog rada. Ocene učenika su posebno — vidi se prosek zvezdica i ne menja poene.</p>
+      <ul class="points-table">
+        <li><span>Održan čas 1 na 1</span><strong>+${P.cas}</strong></li>
+        <li><span>Svaki učenik na tvojoj održanoj radionici</span><strong>+${P.ucenik_na_radionici}</strong></li>
+        <li><span>Potvrđena oblast (mini-test ili sertifikat)</span><strong>+${P.provera}</strong></li>
+        <li><span>Signal prihvaćen za manje od 24 h</span><strong>+${P.brz_odgovor}</strong></li>
+      </ul>
+      ${st.istorija.length ? `<h3 class="kicker mt-16 mb-8">Tvoji poeni</h3><ul class="points-table">${st.istorija.map((e) => `<li><span>${esc(e.tekst)}</span><strong>+${e.poeni}</strong></li>`).join("")}</ul>` : ""}
+      </div>
+    </details>
 
   </div>`;
 }
@@ -321,7 +323,6 @@ function openSignal() {
 
 // ---------- Crtanje i klikovi ----------
 async function render() {
-  app.innerHTML = `<p class="muted small">Učitavanje…</p>`;
   app.innerHTML = mode() === "mentor" ? await mentorDashboard() : await studentDashboard();
 }
 

@@ -25,13 +25,17 @@ function workshopCard(w) {
   return `<article class="card item ${w.moja ? "own" : ""}">
     <div class="row-between">
       ${catBadge(w.oblast.slug)}
-      <span class="row-actions"><span class="stat">${ic("users", "muted")}${w.broj_ucesnika}/${w.max_ucesnika} mesta</span>${w.moja ? "" : reportBtn(w.mentor_code, "radionica: " + w.naslov)}</span>
+      ${w.moja ? "" : reportBtn(w.mentor_code, "radionica: " + w.naslov)}
     </div>
     <h2 class="h-lg mt-12">${esc(w.naslov)}</h2>
     ${w.opis ? `<p class="muted small mt-4">${esc(w.opis)}</p>` : ""}
+    <div class="seats mt-12" title="${w.broj_ucesnika} od ${w.max_ucesnika} mesta">
+      <span class="xs muted icon-text">${ic("users")}${full ? "Popunjeno" : `Slobodno ${w.max_ucesnika - w.broj_ucesnika} od ${w.max_ucesnika} mesta`}</span>
+      <span class="bar" role="presentation"><span style="width:${Math.round((100 * w.broj_ucesnika) / w.max_ucesnika)}%"></span></span>
+    </div>
     <dl class="meta">
       <div class="icon-text">${ic("presentation", "muted")}<dt class="sr-only">Mentor</dt><dd>${w.moja ? "Ti" : `Mentor ${esc(w.mentor_code)}`} · ${levelLabel(w.nivo)}</dd></div>
-      <div class="icon-text">${ic("calendar", "muted")}<dt class="sr-only">Termin</dt><dd class="mono xs">${fmtDate(w.vreme)} · ${w.trajanje_min} min</dd></div>
+      <div class="icon-text">${ic("calendar", "muted")}<dt class="sr-only">Termin</dt><dd class="xs">${fmtDate(w.vreme)} · ${w.trajanje_min} min</dd></div>
     </dl>
     <div class="item-foot stack-sm" aria-live="polite">${actions}
       ${je_mod() && !w.moja && w.status !== "odrzana" ? `<button type="button" class="btn btn-ghost btn-sm" data-ukloni="${w.id}">${ic("trash-2")}Otkaži radionicu (moderator)</button>` : ""}</div>
@@ -45,8 +49,8 @@ async function render() {
   app.innerHTML = `<div class="stack-lg">
     <div class="page-head">
       <div>
-        ${label("Grupe po nivou i stilu učenja", "users")}
-        <h1 class="page-title mt-8">Grupne radionice</h1>
+        <p class="eye">Grupe</p>
+        <h1 class="page-title mt-4">Grupne radionice</h1>
         <p class="muted small mt-4 measure">Nekoliko učenika sličnog nivoa, jedan mentor, jedan termin.</p>
       </div>
       ${mode() === "mentor" ? `<button type="button" class="btn btn-primary" data-a="new">${ic("plus")}Zakaži grupnu radionicu</button>` : ""}

@@ -49,8 +49,14 @@ async function pregled() {
     ["Korisnika", s.korisnika], ["Mentora", s.mentora], ["Aktivnih mentorstava", s.aktivnih_mentorstava], ["Otvorenih signala", s.otvorenih_signala],
     ["Radionica", s.radionica], ["Ocena", s.ocena], ["Otvorenih prijava", s.otvorenih_prijava], ["Sertifikata na proveri", s.sertifikata_na_proveri], ["Banovanih", s.banovanih],
   ];
-  return `<dl class="admin-stats">${polja.map(([l, v]) => `<div><dt>${l}</dt><dd>${v}</dd></div>`).join("")}</dl>
-    ${s.otvorenih_prijava || s.sertifikata_na_proveri ? `<p class="info-box mt-16 small">Čeka te: ${[s.otvorenih_prijava && `${s.otvorenih_prijava} prijava`, s.sertifikata_na_proveri && `${s.sertifikata_na_proveri} sertifikata`].filter(Boolean).join(" i ")}.</p>` : ""}`;
+  const hitno = [
+    ["prijave", "Otvorene prijave", s.otvorenih_prijava, "flag"],
+    ["sertifikati", "Sertifikati na proveri", s.sertifikata_na_proveri, "file-check-2"],
+  ];
+  return `<div class="admin-todo">${hitno.map(([t, l, v, i]) => `<button type="button" class="admin-todo-item ${v ? "hot" : ""}" data-tab="${t}">
+      ${ic(i)}<span><strong>${v}</strong>${l}</span>${v ? ic("arrow-right") : `<span class="xs muted">sve rešeno</span>`}
+    </button>`).join("")}</div>
+    <dl class="admin-stats mt-16">${polja.filter(([l]) => !["Otvorenih prijava", "Sertifikata na proveri"].includes(l)).map(([l, v]) => `<div><dt>${l}</dt><dd>${v}</dd></div>`).join("")}</dl>`;
 }
 
 async function korisnici() {
