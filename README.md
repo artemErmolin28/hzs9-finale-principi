@@ -10,6 +10,7 @@ Platforma za srednjoškolce i studente: AI spaja učenika i mentora po znanju, o
 - [Promenljive okruženja](#promenljive-okruženja)
 - [API](#api)
 - [Model podataka](#model-podataka)
+- [Objava](#objava)
 
 ---
 
@@ -39,13 +40,17 @@ hzs9-finale-principi/
 │   └── js/
 │       └── pocetna.js          # ikonice na početnoj
 │
-└── back/                       # FastAPI backend
-    ├── main.py                 # aplikacija i sve rute
-    ├── models.py               # SQLAlchemy modeli (tabele)
-    ├── schemas.py              # Pydantic šeme (ulaz i izlaz API-ja)
-    ├── database.py             # konekcija na bazu
-    ├── requirements.txt
-    └── .env.example            # primer podešavanja
+├── back/                       # FastAPI backend
+│   ├── main.py                 # aplikacija i sve rute
+│   ├── models.py               # SQLAlchemy modeli (tabele)
+│   ├── schemas.py              # Pydantic šeme (ulaz i izlaz API-ja)
+│   ├── database.py             # konekcija na bazu
+│   ├── requirements.txt
+│   └── .env.example            # primer podešavanja
+│
+├── .github/workflows/
+│   └── budi-server.yml         # ping backenda na 5 min da Render ne zaspi
+└── render.yaml                 # Render Blueprint: baza + backend
 ```
 
 ---
@@ -107,7 +112,7 @@ Otvori **http://localhost:3000**. Backend prihvata zahteve sa `localhost`-a na b
 | Promenljiva | Primer | Opis |
 |---|---|---|
 | `DATABASE_URL` | `postgresql://postgres:postgres@localhost:5432/mentorstvo` | adresa PostgreSQL baze |
-| `CORS_ORIGINS` | `https://mentorstvo.rs` | domeni koji smeju da zovu API, odvojeni zarezom (localhost je uvek dozvoljen) |
+| `CORS_ORIGINS` | `https://www.mentorhub.website` | domeni koji smeju da zovu API, odvojeni zarezom (localhost je uvek dozvoljen) |
 | `DEV` | `1` | `/docs` je dostupan samo uz `DEV=1` |
 
 ---
@@ -172,3 +177,22 @@ erDiagram
 Ime, email, grad, škola i kontakt se nikad ne vraćaju u javnim spiskovima. Drugoj strani se prikazuju tek kad oboje prihvate mentorstvo.
 
 Brisanje naloga kaskadno briše sesije, veštine, profil, signale, mentorstva i prijave na radionice (`ON DELETE CASCADE`).
+
+---
+
+## Objava
+
+| Deo | Gde | Kako |
+|---|---|---|
+| Frontend | Loopia, **www.mentorhub.website** | `.github/workflows/deploy-front.yml` šalje `front/` preko FTP-a |
+| Backend i baza | Render, region Frankfurt | [`render.yaml`](render.yaml): PostgreSQL baza i web servis, povezani preko `DATABASE_URL` |
+
+Baza i backend su namerno na istom mestu: povezuju se preko interne mreže Render-a, bez kašnjenja kroz internet.
+
+### Backend i baza → Render
+
+Prvo podešavanje: **Render → New → Blueprint → izaberi repozitorijum → Apply**. Render pravi bazu `mentorhub-db` i servis `mentorhub-api` i sam upisuje `DATABASE_URL`. Posle toga svaki push na granu iz `render.yaml` (`branch`) automatski objavljuje novu verziju.
+
+Ako Render dodeli drugu adresu od `https://mentorhub-api.onrender.com`, upiši je kao promenljivu `API_URL` u **GitHub → Settings → Secrets and variables → Actions → Variables**. Zakazani ping (`budi-server.yml`) radi tek kad je na grani `main`.
+
+> **Napomena o besplatnom planu:** backend se uspavljuje posle 15 minuta bez posetilaca, pa prvi zahtev posle toga traje do ~50 s (ping to sprečava). Besplatna baza na Renderu traje 30 dana od pravljenja.
