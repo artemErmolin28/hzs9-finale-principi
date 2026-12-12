@@ -63,7 +63,6 @@ function profileCard() {
         </div>
         <div><h3 class="kicker">Stil učenja</h3><div class="chips mt-8">${styles.map((s) => tagSpan(styleLabel(s))).join("")}</div></div>
         ${goal.trim() ? `<div><h3 class="kicker">Cilj</h3><p class="small mt-4">„${esc(goal.trim())}“</p></div>` : ""}
-        ${demoNote("Demonstracioni profil generisan na osnovu tvojih odgovora (simulacija AI analize)")}
       </div>
     </article>
     <div class="survey-nav end-actions">
@@ -77,8 +76,7 @@ function render() {
   const done = step > TOTAL;
   const canNext = (step === 1 && categories.length > 0) || (step === 2 && level !== null) || (step === 3 && styles.length > 0);
   app.innerHTML = `
-    ${demoNote("Simulirana registracija — nalog se ne kreira, odgovori ostaju samo u ovom prikazu")}
-    ${done ? "" : `<div class="mt-20">
+    ${done ? "" : `<div>
       <p class="mono small strong" aria-live="polite">Korak ${step} od ${TOTAL}</p>
       <div class="progress" role="progressbar" aria-label="Napredak ankete" aria-valuemin="1" aria-valuemax="${TOTAL}" aria-valuenow="${step}">
         ${[1, 2, 3].map((n) => `<span class="${n <= step ? "on" : ""}"></span>`).join("")}

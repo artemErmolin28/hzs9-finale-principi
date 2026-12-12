@@ -23,21 +23,27 @@ function setFilter(key, value) {
 // ---------- Mod Učenik ----------
 function mentorCard(m) {
   const status = state.requests[m.id];
-  const unlocked = status === "accepted" || status === "rated";
+  const unlocked = status && status !== "pending";
+  const st = mentorStats(m);
+  const myRating = state.ratings.find((r) => r.mentorId === m.id && r.workshopId === undefined);
+  const reasons = matchReasons(m, state.profile);
+
   let actions = "";
   if (!status)
     actions = `<div class="card-btns">
       <button type="button" class="btn btn-outline" data-skip="${m.id}">${ic("x")}Preskoči</button>
       <button type="button" class="btn btn-primary" data-request="${m.id}">${ic("check")}Zatraži mentorstvo</button>
     </div>`;
-  if (status === "pending")
-    actions = `<p class="info-box">Zahtev poslat. Čeka se odgovor mentora…<span class="mono xxs muted block mt-4">Demo simulacija uparivanja</span></p>`;
+  if (status === "pending") actions = `<p class="info-box">Zahtev poslat. Čeka se odgovor mentora…</p>`;
   if (status === "accepted")
     actions = `<div class="stack-sm">
-      <p class="ok-box ok-strong">Obostrano prihvaćeno — kontakt otključan (demo)</p>
-      <button type="button" class="btn btn-primary btn-block" data-rate="${m.id}">Simuliraj završetak sesije</button>
+      <p class="ok-box ok-strong">Mentor je prihvatio — dogovorite prvi čas.</p>
+      <button type="button" class="btn btn-primary btn-block" data-held="${m.id}">${ic("calendar-check")}Čas je održan</button>
     </div>`;
-  if (status === "rated") actions = `<p class="info-box">Sesija završena i ocenjena u demo prikazu.</p>`;
+  if (status === "done")
+    actions = `<button type="button" class="btn btn-primary btn-block" data-rate="${m.id}">${ic("star")}Oceni mentora</button>`;
+  if (status === "rated")
+    actions = `<p class="info-box">Tvoja ocena: <span class="c-star">${starsText(myRating.stars)}</span>${myRating.comment ? `<span class="block muted small mt-4">„${esc(myRating.comment)}“</span>` : ""}</p>`;
 
   return `<article class="card item">
     <div class="who">
@@ -48,15 +54,15 @@ function mentorCard(m) {
           : `<h3>${ic("lock", "muted")}Mentor #${m.id}</h3><p class="muted xs">Identitet skriven do obostranog prihvatanja</p>`}
       </div>
     </div>
-    <div class="chips mt-16">${matchPill(matchPercent(m, state.profile))}${catBadge(m.category)}</div>
+    <div class="chips mt-16">${catBadge(m.category)}${reasonChips(reasons)}</div>
     <p class="small mt-12">${m.why}</p>
     <div class="chips chips-tight mt-12">${m.subtags.map(tagSpan).join("")}</div>
     <p class="muted xs mt-8">${m.levels.map(levelLabel).join(" · ")} — ${m.styles.map(styleLabel).join(", ")}</p>
     <div class="stats">
-      <span class="stat">${ic("trophy", "c-success")}${m.score} pts</span>
-      <span class="stat">${ic("star", "c-star")}${m.rating.toFixed(1)}</span>
-      ${m.badges.map(verifiedBadge).join("")}
+      <span class="stat" title="${st.level}">${ic("trophy", "c-success")}${st.points} poena · ${st.level}</span>
+      <span class="stat">${ic("star", "c-star")}${st.count >= MIN_OCENA_ZA_PROSEK ? `${st.avg.toFixed(1)} <span class="muted xs">(${st.count})</span>` : `<span class="muted xs">premalo ocena</span>`}</span>
     </div>
+    <div class="chips chips-tight mt-8">${m.badges.map(verifiedBadge).join("")}</div>
     <div class="item-foot" aria-live="polite">${actions}</div>
   </article>`;
 }
@@ -64,9 +70,10 @@ function mentorCard(m) {
 function studentDashboard() {
   const f = getFilters();
   const subtags = f.kat ? getCategory(f.kat)?.subtags ?? [] : CATEGORIES.flatMap((c) => c.subtags);
+  // Prvo oni sa najviše razloga za poklapanje, pa po poenima.
   const visible = filterMentors(MENTORS, f)
     .filter((m) => !state.skipped.includes(m.id))
-    .sort((a, b) => matchPercent(b, state.profile) - matchPercent(a, state.profile));
+    .sort((a, b) => matchReasons(b, state.profile).length - matchReasons(a, state.profile).length || mentorStats(b).points - mentorStats(a).points);
   const own = state.signals.filter((s) => s.own);
   const selects = [
     { key: "kat", label: "Kategorija", options: CATEGORIES.map((c) => [c.id, c.label]) },
@@ -86,7 +93,7 @@ function studentDashboard() {
     </div>
 
     ${state.profile ? "" : `<div class="card notice">
-      <p class="small">Procenat podudaranja je trenutno opšti. Popuni anketu od 3 koraka da ga prilagodiš sebi.</p>
+      <p class="small">Popuni anketu od 3 koraka i videćeš zašto ti koji mentor odgovara.</p>
       <a href="anketa.html" class="btn btn-outline">Popuni anketu</a>
     </div>`}
 
@@ -108,8 +115,8 @@ function studentDashboard() {
 
     ${own.length ? `<section aria-label="Tvoji signali" class="card pad">
       <h2 class="small strong icon-text mb-8">${ic("radio")}Tvoji poslati signali</h2>
-      <ul class="stack-sm">${own.map((s) => `<li class="chips small">${catBadge(s.category)}${tagSpan(s.tag)}<span class="muted">${esc(s.text)}</span></li>`).join("")}</ul>
-      ${demoNote("Signal je dodat u lokalnu tablu — vidi ga u Modu Mentor", "mt-12")}
+      <ul class="stack-sm">${own.map((s) => `<li class="chips small">${catBadge(s.category)}${tagSpan(s.tag)}<span class="muted">${esc(s.text)}</span>
+        <button type="button" class="btn btn-ghost btn-sm" data-delsignal="${s.id}">${ic("trash-2")}Obriši</button></li>`).join("")}</ul>
     </section>` : ""}
 
     <div class="row-between">
@@ -124,8 +131,39 @@ function studentDashboard() {
 }
 
 // ---------- Mod Mentor ----------
+function signalCard(s) {
+  const status = state.signalStatus[s.id];
+  const verified = state.mentorBadges.some((b) => b.category === s.category);
+  let actions;
+  if (s.own) actions = `<p class="info-box">Ovo je tvoj signal iz Moda Učenik.</p>`;
+  else if (status === "done") actions = `<p class="ok-box ok-strong icon-text">${ic("check")}Čas održan · +${POENI.sesija} poena</p>`;
+  else if (status === "accepted")
+    actions = `<div class="stack-sm">
+      <p class="ok-box ok-strong icon-text">${ic("check")}Prihvaćen — dogovorite termin</p>
+      <button type="button" class="btn btn-primary btn-block" data-sdone="${s.id}">${ic("calendar-check")}Čas je održan</button>
+    </div>`;
+  else if (!verified)
+    actions = `<button type="button" class="btn btn-outline btn-block" data-a="verify">${ic("lock")}Položi proveru za ${getCategory(s.category).label} da prihvatiš</button>`;
+  else actions = `<button type="button" class="btn btn-primary" data-accept="${s.id}">${ic("check")}Prihvati signal</button>`;
+
+  return `<article class="card item ${s.own ? "own" : ""}">
+    <div class="who">
+      ${geoAvatar(s.id + 1, "avatar-sm")}
+      <div class="who-text"><h3 class="truncate">${esc(s.code)}</h3><p class="muted xs truncate">${esc(s.meta)}</p></div>
+    </div>
+    <p class="small mt-12">${esc(s.text)}</p>
+    <div class="chips chips-tight mt-12">${catBadge(s.category)}${tagSpan(s.tag)}${tagSpan(levelLabel(s.level))}${tagSpan(styleLabel(s.style))}${verified && !s.own ? reasonChips(["Tvoja oblast"]) : ""}</div>
+    <div class="item-foot" aria-live="polite">${actions}</div>
+  </article>`;
+}
+
 function mentorDashboard() {
-  const verified = state.mentorBadges.length > 0;
+  const events = myMentorEvents();
+  const points = events.reduce((s, e) => s + e.pts, 0);
+  const next = NIVOI.slice().reverse().find((n) => n.min > points);
+  const sessions = Object.values(state.signalStatus).filter((x) => x === "done").length;
+  const sorted = [...state.signals].sort((a, b) => state.mentorBadges.some((x) => x.category === b.category) - state.mentorBadges.some((x) => x.category === a.category));
+
   return `<div class="stack-lg">
     <div>
       <p class="eye">Mod Mentor</p>
@@ -136,43 +174,37 @@ function mentorDashboard() {
     <section aria-label="Status mentora" class="pro">
       <div class="pro-top">
         <div class="stack-sm">
-          <p class="pro-pill">${ic("shield-check")}Pro Mentor</p>
-          <p class="small" role="status">Status verifikacije: <strong>${verified ? "Verifikovan (demo)" : "Verifikacija nije završena"}</strong></p>
-          <div class="chips">${state.mentorBadges.map((b) => `<span class="pro-badge">${getCategory(b.category)?.label}${verifiedBadge(b.kind)}</span>`).join("")}</div>
+          <p class="pro-pill">${ic("shield-check")}${nivo(points)}</p>
+          <p class="small" role="status">Potvrđene oblasti: <strong>${state.mentorBadges.length ? state.mentorBadges.map((b) => getCategory(b.category).label).join(", ") : "još nijedna"}</strong></p>
+          ${state.certificates.length ? `<p class="xs">Sertifikata na proveri: ${state.certificates.length}</p>` : ""}
         </div>
         <dl class="pro-stats">
-          <div><dt>Mentor Score</dt><dd>${ic("trophy", "c-success-light")}1,250 pts</dd></div>
-          <div><dt>Prosečna ocena</dt><dd>${ic("star", "c-star")}4.95</dd></div>
-          <div class="span-2"><dt>Pohvale učenika</dt><dd class="chips chips-tight">${["Strpljiv", "Odlični primeri"].map((p) => `<span class="pro-tag">${p}</span>`).join("")}</dd></div>
+          <div><dt>Poeni</dt><dd>${ic("trophy", "c-success-light")}${points}</dd></div>
+          <div><dt>Održani časovi</dt><dd>${ic("calendar-check")}${sessions}</dd></div>
+          <div><dt>Prosečna ocena</dt><dd class="small-dd">${ic("star", "c-star")}još nema ocena</dd></div>
         </dl>
       </div>
       <div class="pro-foot">
-        <p class="mono xxs">Simulirani podaci — bodovi i rang su demo prikaz</p>
-        <button type="button" class="btn btn-outline" data-a="verify">${ic("plus")}Verifikuj novu kategoriju</button>
+        <p class="xs">${next ? `Sledeći nivo: ${next.naziv} na ${next.min} poena` : "Najviši nivo"}</p>
+        <button type="button" class="btn btn-outline" data-a="verify">${ic("plus")}Potvrdi novu oblast</button>
       </div>
     </section>
 
-    <section aria-labelledby="signali-naslov" class="stack">
-      <div class="page-head">
-        <h2 id="signali-naslov" class="h-xl">Signali učenika</h2>
-        ${demoNote("Primeri signala — prihvatanje menja samo status u ovom prikazu")}
-      </div>
-      <ul class="cards cards-2">
-        ${state.signals.map((s) => `<li><article class="card item ${s.own ? "own" : ""}">
-          <div class="who who-3">
-            ${geoAvatar(s.id + 1, "avatar-sm")}
-            <div class="who-text"><h3 class="truncate">${esc(s.code)}</h3><p class="muted xs truncate">${esc(s.meta)}</p></div>
-            ${matchPill(s.match)}
-          </div>
-          <p class="small mt-12">${esc(s.text)}</p>
-          <div class="chips chips-tight mt-12">${catBadge(s.category)}${tagSpan(s.tag)}${tagSpan(levelLabel(s.level))}${tagSpan(styleLabel(s.style))}</div>
-          <div class="item-foot" aria-live="polite">
-            ${state.acceptedSignals.includes(s.id)
-              ? `<p class="ok-box ok-strong icon-text">${ic("check")}Prihvaćen — čeka se potvrda učenika (demo)</p>`
-              : `<button type="button" class="btn btn-primary" data-accept="${s.id}">${ic("check")}Prihvati signal (Demo)</button>`}
-          </div>
-        </article></li>`).join("")}
+    <section class="card pad" aria-labelledby="poeni-naslov">
+      <h2 id="poeni-naslov" class="small strong icon-text mb-8">${ic("trophy")}Kako dobijaš poene</h2>
+      <ul class="points-table">
+        <li><span>Održan čas 1 na 1</span><strong>+${POENI.sesija}</strong></li>
+        <li><span>Učenik na tvojoj radionici</span><strong>+${POENI.radionicaPoUceniku}</strong></li>
+        <li><span>Ocena 5★ / 4★ / 3★ / 2★ / 1★</span><strong>${[5, 4, 3, 2, 1].map((n) => (POENI.ocena[n] > 0 ? "+" : "") + POENI.ocena[n]).join(" / ")}</strong></li>
+        <li><span>Pohvala uz ocenu</span><strong>+${POENI.pohvala}</strong></li>
+        <li><span>Položena provera znanja (po oblasti)</span><strong>+${POENI.proveraZnanja}</strong></li>
       </ul>
+      ${events.length ? `<h3 class="kicker mt-16 mb-8">Tvoji poeni</h3><ul class="points-table">${events.map((e) => `<li><span>${esc(e.text)}</span><strong>+${e.pts}</strong></li>`).join("")}</ul>` : ""}
+    </section>
+
+    <section aria-labelledby="signali-naslov" class="stack">
+      <h2 id="signali-naslov" class="h-xl">Signali učenika</h2>
+      <ul class="cards cards-2">${sorted.map((s) => `<li>${signalCard(s)}</li>`).join("")}</ul>
     </section>
   </div>`;
 }
@@ -195,7 +227,7 @@ function openSignal() {
     <div class="stack">
       <div>
         <label for="sig-text" class="label">Šta ti treba?</label>
-        <textarea id="sig-text" rows="4" class="field" placeholder="npr. Zaglavio sam sa rekurzijom u C++ pred takmičenje"></textarea>
+        <textarea id="sig-text" rows="4" class="field" maxlength="500" placeholder="npr. Zaglavio sam sa rekurzijom u C++ pred takmičenje"></textarea>
       </div>
       <div class="grid-2">
         <div><label for="sig-level" class="label">Tvoj nivo</label>
@@ -205,12 +237,11 @@ function openSignal() {
       </div>
     </div>
     <aside class="suggest">
-      ${aiLabel("Demo predlozi tagova")}
+      ${label("Predlozi tagova", "tags")}
       <div id="sug"></div>
-      ${demoNote("Lokalni demonstracioni predlozi — tekst se nikome ne šalje")}
     </aside>
     <div class="span-2">
-      <button type="submit" class="btn btn-primary btn-block wrap" id="sig-send">${ic("radio")}Pošalji signal (Demo simulacija — zahtev se dodaje u lokalnu tablu)</button>
+      <button type="submit" class="btn btn-primary btn-block" id="sig-send">${ic("radio")}Pošalji signal</button>
     </div>
   </form>`;
 
@@ -222,7 +253,7 @@ function openSignal() {
     const found = suggestTags(text);
     const list = found.length ? found : FALLBACK;
     sug.innerHTML = `
-      <p class="muted xs mb-8">${found.length ? "Prepoznato iz tvog opisa. Klikni na predlog da ga izabereš." : "Počni da kucaš — ili izaberi neki od čestih predloga."}</p>
+      <p class="muted xs mb-8">${found.length ? "Prepoznato iz ključnih reči u tvom opisu. Klikni na predlog da ga izabereš." : "Počni da kucaš — ili izaberi neki od čestih predloga."}</p>
       <div class="chips-col">${list.map((s) => `<button type="button" class="chip ${picked?.tag === s.tag ? "on" : ""}" aria-pressed="${picked?.tag === s.tag}" data-cat="${s.category}" data-tag="${s.tag}">${ic("plus")}${getCategory(s.category).label} · ${s.tag}</button>`).join("")}</div>
       ${picked ? `<p class="muted xs chips mt-8">Izabrano: ${catBadge(picked.category)}</p>` : ""}`;
     send.disabled = !picked || !text.trim();
@@ -245,7 +276,7 @@ function openSignal() {
     e.preventDefault();
     if (!picked || !text.trim()) return;
     state.nextId += 1;
-    state.signals.unshift({ id: state.nextId, code: "Tvoj signal", meta: "Demo profil — poslato iz Moda Učenik", text: text.trim(), category: picked.category, tag: picked.tag, level, style, match: 88, own: true });
+    state.signals.unshift({ id: state.nextId, code: "Tvoj signal", meta: "Poslato iz Moda Učenik", text: text.trim(), category: picked.category, tag: picked.tag, level, style, own: true });
     save();
     m.close();
   });
@@ -272,18 +303,22 @@ app.addEventListener("click", (e) => {
   if (d.request) {
     const id = Number(d.request);
     state.requests[id] = "pending";
-    // Umesto pravog mentora: druga strana "prihvati" posle kratke pauze.
+    // shortcut: primer-mentori nemaju nalog pa "prihvate" sami posle pauze; sa back/ prihvata pravi mentor.
     setTimeout(() => {
+      if (state.requests[id] !== "pending") return;
       state.requests[id] = "accepted";
       save();
       refresh();
     }, 1400);
   }
+  if (d.held) state.requests[Number(d.held)] = "done";
   if (d.rate) {
     const m = MENTORS.find((x) => x.id === Number(d.rate));
-    return openRating({ title: m.realName, subtitle: `mentorstvo 1 na 1 · ${m.subtags[0] ?? ""}`, mentorId: m.id });
+    return openRating({ title: m.realName, subtitle: `čas 1 na 1 · ${m.subtags[0] ?? ""}`, mentorId: m.id });
   }
-  if (d.accept && !state.acceptedSignals.includes(Number(d.accept))) state.acceptedSignals.push(Number(d.accept));
+  if (d.delsignal) state.signals = state.signals.filter((s) => s.id !== Number(d.delsignal));
+  if (d.accept) state.signalStatus[Number(d.accept)] = "accepted";
+  if (d.sdone) state.signalStatus[Number(d.sdone)] = "done";
   save();
   refresh();
 });
