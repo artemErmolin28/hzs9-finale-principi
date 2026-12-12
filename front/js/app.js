@@ -70,7 +70,7 @@ async function setMode(m) {
   if (me) me = await api("/auth/ja/mod", { method: "PUT", body: { mod: m } }).catch(() => ({ ...me, mod: m }));
   const page = location.pathname.split("/").pop().replace(/\.html$/, "");
   // Mod menja table, pa posetioca vodimo na jednu od njih.
-  if (!["signali", "grupe", "kursevi"].includes(page)) location.href = "/signali";
+  if (!["signali", "grupe", "kursevi", "anketa"].includes(page)) location.href = "/signali";
   else refresh();
 }
 

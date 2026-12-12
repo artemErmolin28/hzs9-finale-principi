@@ -15,14 +15,25 @@ const imePolja = (ime = "", prezime = "") => `<div class="grid-2">
 </div>`;
 const godinePolje = (v = "") => `<div><label for="godine" class="label">Koliko imaš godina?</label><input id="godine" name="godine" type="number" inputmode="numeric" class="field" required min="10" max="99" value="${esc(v)}"></div>`;
 
+// Grad i škola: obično polje + padajući meni sa predlozima iz mesta.js (upis ostaje slobodan).
+const predlogPolje = (name, label, max, value = "") => `<div class="predlog-wrap">
+  <label for="${name}" class="label">${label}</label>
+  <input id="${name}" name="${name}" class="field" maxlength="${max}" value="${esc(value)}" autocomplete="off"
+    role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="${name}-lista" data-predlog="${name}">
+  <ul id="${name}-lista" class="predlozi" role="listbox" hidden></ul>
+</div>`;
+
 // Posle prijave: pošalji anketu popunjenu pre prijave (ako je ima) i idi na tablu.
 async function afterLogin() {
   const pending = sessionStorage.getItem("mentorstvo2-anketa");
   if (pending) {
     const a = JSON.parse(pending);
-    // veštine koje već predaješ ostaju (anketa zamenjuje sve veštine)
-    a.vestine.push(...me.vestine.filter((v) => v.uloga === "predaje").map((v) => ({ oblast: v.oblast.slug, uloga: "predaje", nivo: v.nivo, teme: v.teme })));
+    const uloga = a.vestine[0]?.uloga ?? "uci";
+    // veštine druge uloge ostaju (anketa zamenjuje sve veštine)
+    a.vestine.push(...me.vestine.filter((v) => v.uloga !== uloga).map((v) => ({ oblast: v.oblast.slug, uloga: v.uloga, nivo: v.nivo, teme: v.teme })));
     me = await api("/anketa", { method: "PUT", body: a });
+    // anketa popunjena kao mentor: novi nalog odmah ulazi u Mod Mentor
+    if (uloga === "predaje" && me.mod !== "mentor") me = await api("/auth/ja/mod", { method: "PUT", body: { mod: "mentor" } });
     sessionStorage.removeItem("mentorstvo2-anketa");
   }
   location.href = "/signali";
@@ -40,8 +51,8 @@ function loginForm() {
       <div><label for="password" class="label">Lozinka</label><input id="password" name="password" type="password" class="field" required ${tab === "registracija" ? 'minlength="8"' : ""} maxlength="200" autocomplete="${tab === "registracija" ? "new-password" : "current-password"}">
         ${tab === "registracija" ? `<p class="muted xs mt-4">Najmanje 8 znakova.</p>` : ""}</div>
       ${tab === "registracija" ? `<div class="grid-2">
-        <div><label for="grad" class="label">Grad (opciono)</label><input id="grad" name="grad" class="field" maxlength="80"></div>
-        <div><label for="skola" class="label">Škola / fakultet (opciono)</label><input id="skola" name="skola" class="field" maxlength="160"></div>
+        ${predlogPolje("grad", "Grad (opciono)", 80)}
+        ${predlogPolje("skola", "Škola / fakultet (opciono)", 160)}
       </div>
       <div><label for="kontakt" class="label">Kontakt za mentorstvo (opciono)</label><input id="kontakt" name="kontakt" class="field" maxlength="160" placeholder="telefon, Discord, Instagram…">
         <p class="muted xs mt-4">Ime, godine, škola, grad i kontakt vidi samo druga strana, i to tek kad oboje prihvatite mentorstvo.</p></div>` : ""}
@@ -63,8 +74,8 @@ function profile() {
         <div class="grid-2">
           <div><label class="label">Email</label><input class="field" value="${esc(me.email)}" disabled></div>
           ${godinePolje(me.godine ?? "")}
-          <div><label for="grad" class="label">Grad</label><input id="grad" name="grad" class="field" maxlength="80" value="${esc(me.grad)}"></div>
-          <div><label for="skola" class="label">Škola / fakultet</label><input id="skola" name="skola" class="field" maxlength="160" value="${esc(me.skola)}"></div>
+          ${predlogPolje("grad", "Grad", 80, me.grad ?? "")}
+          ${predlogPolje("skola", "Škola / fakultet", 160, me.skola ?? "")}
         </div>
         <div><label for="kontakt" class="label">Kontakt za mentorstvo</label><input id="kontakt" name="kontakt" class="field" maxlength="160" value="${esc(me.kontakt)}" placeholder="telefon, Discord, Instagram…"></div>
         <button type="submit" class="btn btn-primary">Sačuvaj</button>
@@ -164,3 +175,67 @@ app.addEventListener("submit", async (e) => {
 });
 
 start(render);
+
+// ---------- Padajući meni za grad i školu ----------
+function zatvoriPredloge(input) {
+  const ul = document.getElementById(input.getAttribute("aria-controls"));
+  ul.hidden = true;
+  ul.innerHTML = "";
+  input.setAttribute("aria-expanded", "false");
+  input.removeAttribute("aria-activedescendant");
+}
+
+function pokaziPredloge(input) {
+  const ul = document.getElementById(input.getAttribute("aria-controls"));
+  const skola = input.dataset.predlog === "skola";
+  const lista = predlozi(skola ? SKOLE : GRADOVI, input.value, skola);
+  if (!lista.length) return zatvoriPredloge(input);
+  ul.innerHTML = lista.map((x, i) => `<li id="${ul.id}-${i}" role="option" aria-selected="false">${esc(x)}</li>`).join("");
+  ul.hidden = false;
+  input.setAttribute("aria-expanded", "true");
+  input.removeAttribute("aria-activedescendant");
+}
+
+function izaberiPredlog(input, li) {
+  input.value = li.textContent;
+  zatvoriPredloge(input);
+}
+
+app.addEventListener("input", (e) => {
+  if (e.target.dataset.predlog) pokaziPredloge(e.target);
+});
+
+app.addEventListener("keydown", (e) => {
+  const input = e.target;
+  if (!input.dataset?.predlog) return;
+  const ul = document.getElementById(input.getAttribute("aria-controls"));
+  const opcije = [...ul.children];
+  if (e.key === "Escape" && !ul.hidden) {
+    e.preventDefault();
+    return zatvoriPredloge(input);
+  }
+  if (!opcije.length) return;
+  const i = opcije.findIndex((li) => li.getAttribute("aria-selected") === "true");
+  if (e.key === "Enter" && i >= 0) {
+    e.preventDefault(); // Enter bira predlog umesto da pošalje formu
+    return izaberiPredlog(input, opcije[i]);
+  }
+  if (e.key !== "ArrowDown" && e.key !== "ArrowUp") return;
+  e.preventDefault();
+  const n = (i + (e.key === "ArrowDown" ? 1 : -1) + opcije.length + (i < 0 && e.key === "ArrowUp" ? 1 : 0)) % opcije.length;
+  opcije.forEach((li, j) => li.setAttribute("aria-selected", String(j === n)));
+  input.setAttribute("aria-activedescendant", opcije[n].id);
+  opcije[n].scrollIntoView({ block: "nearest" });
+});
+
+// pointerdown + preventDefault: klik na predlog ne skida fokus sa polja pre izbora
+app.addEventListener("pointerdown", (e) => {
+  const li = e.target.closest(".predlozi li");
+  if (!li) return;
+  e.preventDefault();
+  izaberiPredlog(li.closest(".predlog-wrap").querySelector("input"), li);
+});
+
+app.addEventListener("focusout", (e) => {
+  if (e.target.dataset?.predlog) zatvoriPredloge(e.target);
+});

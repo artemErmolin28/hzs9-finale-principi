@@ -10,11 +10,13 @@ let styles = [];
 
 const toggle = (list, item) => (list.includes(item) ? list.filter((x) => x !== item) : [...list, item]);
 const app = document.getElementById("app");
+// Mod Mentor: anketa beleži šta predaješ; Mod Učenik: šta učiš.
+const mentor = () => mode() === "mentor";
 
 function stepOne() {
   const tags = CATEGORIES.filter((c) => categories.includes(c.id)).flatMap((c) => c.subtags);
   return `<section>
-    <h1 class="page-title">Šta želiš da učiš ili predaješ?</h1>
+    <h1 class="page-title">${mentor() ? "Šta želiš da predaješ?" : "Šta želiš da učiš?"}</h1>
     <p class="muted small mt-4">Izaberi jednu ili više oblasti.</p>
     <div class="pick-grid pick-4">
       ${CATEGORIES.map((c) => `<button type="button" class="pick ${categories.includes(c.id) ? "on" : ""}" aria-pressed="${categories.includes(c.id)}" data-cat="${c.id}">${ic(c.icon, "icon-lg c-" + c.id)}<span class="pick-title">${c.label}</span></button>`).join("")}
@@ -28,7 +30,7 @@ function stepOne() {
 
 function stepTwo() {
   return `<section>
-    <h1 class="page-title">Gde si sada i šta ti je cilj?</h1>
+    <h1 class="page-title">${mentor() ? "Koliko dobro znaš i šta ti je cilj?" : "Gde si sada i šta ti je cilj?"}</h1>
     <div class="pick-grid pick-3">
       ${LEVELS.map((l) => `<button type="button" class="pick ${level === l.id ? "on" : ""}" aria-pressed="${level === l.id}" data-level="${l.id}">${ic(l.icon, "icon-lg c-primary")}<span class="pick-title">${l.label}</span><span class="muted xs">${l.hint}</span></button>`).join("")}
     </div>
@@ -42,7 +44,7 @@ function stepTwo() {
 
 function stepThree() {
   return `<section>
-    <h1 class="page-title">Kako najlakše učiš?</h1>
+    <h1 class="page-title">${mentor() ? "Kako najradije objašnjavaš?" : "Kako najlakše učiš?"}</h1>
     <p class="muted small mt-4">Izaberi sve što važi za tebe.</p>
     <div class="chips mt-20">
       ${STYLES.map((s) => `<button type="button" class="chip chip-lg ${styles.includes(s.id) ? "on" : ""}" aria-pressed="${styles.includes(s.id)}" data-style="${s.id}">${ic(s.icon)}${s.label}</button>`).join("")}
@@ -54,14 +56,14 @@ function profileCard() {
   return `<section>
     <h1 class="page-title">Tvoj profil je spreman</h1>
     <article class="card profile mt-20">
-      <header class="profile-head">${ic("clipboard-list", "c-primary")}<h2>Profil učenja</h2></header>
+      <header class="profile-head">${ic("clipboard-list", "c-primary")}<h2>${mentor() ? "Profil mentora" : "Profil učenja"}</h2></header>
       <div class="profile-body">
         <div><h3 class="kicker">Oblasti</h3><div class="chips mt-8">${categories.map(catBadge).join("")}${subtags.map(tagSpan).join("")}</div></div>
         <div class="grid-2">
           <div><h3 class="kicker">Nivo</h3><p class="display-strong mt-4">${levelLabel(level)}</p></div>
           <div><h3 class="kicker">Preporučen format</h3><p class="display-strong mt-4">${styles.includes("grupa") ? "Radionica u maloj grupi" : "Mentorstvo 1 na 1"}</p></div>
         </div>
-        <div><h3 class="kicker">Stil učenja</h3><div class="chips mt-8">${styles.map((s) => tagSpan(styleLabel(s))).join("")}</div></div>
+        <div><h3 class="kicker">${mentor() ? "Stil rada" : "Stil učenja"}</h3><div class="chips mt-8">${styles.map((s) => tagSpan(styleLabel(s))).join("")}</div></div>
         ${goal.trim() ? `<div><h3 class="kicker">Cilj</h3><p class="small mt-4">„${esc(goal.trim())}“</p></div>` : ""}
       </div>
     </article>
@@ -107,8 +109,9 @@ app.addEventListener("click", (e) => {
   if (d.a === "next") step++;
   if (d.a === "edit") step = TOTAL;
   if (d.a === "enter") {
+    const uloga = mentor() ? "predaje" : "uci";
     const anketa = {
-      vestine: categories.map((c) => ({ oblast: c, uloga: "uci", nivo: level, teme: subtags.filter((t) => getCategory(c).subtags.includes(t)).join(", ") })),
+      vestine: categories.map((c) => ({ oblast: c, uloga, nivo: level, teme: subtags.filter((t) => getCategory(c).subtags.includes(t)).join(", ") })),
       profil: { stilovi: styles, ciljevi: goal.trim() },
     };
     if (!me) {
@@ -117,8 +120,8 @@ app.addEventListener("click", (e) => {
       location.href = "/nalog?tab=registracija";
       return;
     }
-    // veštine koje već predaješ ostaju (anketa zamenjuje sve veštine)
-    anketa.vestine.push(...me.vestine.filter((v) => v.uloga === "predaje").map((v) => ({ oblast: v.oblast.slug, uloga: "predaje", nivo: v.nivo, teme: v.teme })));
+    // veštine druge uloge ostaju (anketa zamenjuje sve veštine)
+    anketa.vestine.push(...me.vestine.filter((v) => v.uloga !== uloga).map((v) => ({ oblast: v.oblast.slug, uloga: v.uloga, nivo: v.nivo, teme: v.teme })));
     return act(async () => {
       me = await api("/anketa", { method: "PUT", body: anketa });
       location.href = "/signali";
