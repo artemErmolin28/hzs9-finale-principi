@@ -3,7 +3,9 @@
 
 const app = document.getElementById("app");
 let filter = "sve"; // sve | za-tebe | moji
-let oblastFilter = "";
+// oblast može da stigne iz adrese, npr. /kursevi?oblast=it (pločice na početnoj)
+let oblastFilter = new URLSearchParams(location.search).get("oblast") ?? "";
+if (!CATEGORIES.some((c) => c.id === oblastFilter)) oblastFilter = "";
 
 function courseCard(k) {
   let actions;
@@ -177,6 +179,9 @@ function openCourseForm() {
 app.addEventListener("change", (e) => {
   if (e.target.dataset.in === "oblast") {
     oblastFilter = e.target.value;
+    const u = new URL(location.href);
+    oblastFilter ? u.searchParams.set("oblast", oblastFilter) : u.searchParams.delete("oblast");
+    history.replaceState(null, "", u);
     refresh();
   }
 });

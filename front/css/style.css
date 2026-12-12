@@ -175,7 +175,11 @@ textarea.field { resize: vertical; }
 .tiles-4 { grid-template-columns: repeat(4, 1fr); }
 .band { border-top: 1px solid var(--border); border-bottom: 1px solid var(--border); background: var(--card); padding: 32px 0; }
 .band-title { margin-bottom: 16px; font-family: var(--font-sans); font-size: 14px; font-weight: 600; letter-spacing: 0; }
-.cat { display: flex; align-items: center; gap: 12px; padding: 16px; }
+.cat { display: flex; align-items: center; gap: 12px; padding: 16px; height: 100%; transition: background 0.15s; }
+a.cat:hover, a.cat:focus-visible { background: var(--secondary); }
+.cat > div { flex: 1; }
+.cat .cat-go { width: 16px; height: 16px; color: var(--muted-fg); opacity: 0; transform: translateX(-4px); transition: opacity 0.15s, transform 0.15s; }
+a.cat:hover .cat-go, a.cat:focus-visible .cat-go { opacity: 1; transform: none; }
 .cat svg.lucide { width: 20px; height: 20px; }
 .cat > div { min-width: 0; }
 .cat strong { display: block; font-family: var(--font-display); font-weight: 700; }
