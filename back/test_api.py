@@ -42,6 +42,7 @@ ok(c.post("/auth/registracija", json={"email": "spam@x.rs", "password": "lozinka
 ok(c.post("/auth/registracija", json={"email": "spam@x.rs", "password": "lozinka123", "ime": "Spam", "godine": 20}), 429)
 assert "token" in ok(c.post("/auth/prijava", json={"email": "novi@x.rs", "password": "lozinka456"}))
 M, mj = reg("mentor@x.rs", "Mila")
+M_code = mj["anon_code"]
 U, uj = reg("ucenik@x.rs", "Uros")
 A, aj = reg("admin@x.rs", "Admin")
 assert aj["uloga"] == "admin" and mj["uloga"] == "korisnik"
@@ -122,6 +123,7 @@ ok(c.post(f"/mentorstva/{mid}/poruke", headers=M, json={"tekst": "Ćao! Vidimo s
 ok(c.post(f"/mentorstva/{mid}/poruke", headers=M, json={"tekst": "Ponesi laptop."}))
 ok(c.post(f"/mentorstva/{mid}/poruke", headers=M, json={"tekst": ""}), 422)
 obv = ok(c.get("/obavestenja", headers=U)); assert sum(o["tip"] == "poruka" and not o["procitano"] for o in obv["stavke"]) == 1, obv
+assert any(o["tip"] == "poruka" and M_code in o["tekst"] for o in obv["stavke"]) and not any("Mila" in o["tekst"] for o in obv["stavke"]), obv   # bez imena u obaveštenju
 por = ok(c.get(f"/mentorstva/{mid}/poruke", headers=U))
 assert [p["tekst"] for p in por] == ["Termini mi ne odgovaraju: mogu samo vikendom", "Ćao! Vidimo se u subotu.", "Ponesi laptop."] and por[0]["moja"] and not por[1]["moja"], por
 obv = ok(c.get("/obavestenja", headers=U)); assert not any(o["tip"] == "poruka" and not o["procitano"] for o in obv["stavke"])

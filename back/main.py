@@ -1051,7 +1051,7 @@ def send_poruka(id: int, data: schemas.PorukaIn, user: models.User = Depends(cur
     drugi = druga_strana(m, user)
     # jedno nepročitano obaveštenje po razgovoru, ne po svakoj poruci
     if not db.query(models.Obavestenje).filter_by(user_id=drugi.id, mentorstvo_id=m.id, tip="poruka", procitano=False).first():
-        obavesti(db, drugi.id, "poruka", f"Nova poruka od {user.ime.split()[0]} ({m.oblast.naziv}).", m.id)
+        obavesti(db, drugi.id, "poruka", f"Nova poruka od {user.anon_code} ({m.oblast.naziv}).", m.id)   # šifra, ne ime: mentorstvo još nije otključano za identitet
     db.commit()
     return schemas.PorukaOut(id=p.id, tekst=p.tekst, moja=True, created_at=p.created_at)
 
