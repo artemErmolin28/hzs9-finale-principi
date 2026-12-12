@@ -254,7 +254,7 @@ function prviKoraci(kljuc, stavke) {
 const imaZakazan = (m) => m.status === "zavrseno" || m.termini.some((t) => ["potvrdjen", "odrzan"].includes(t.status));
 
 // ---------- Mod Učenik ----------
-// Jedan signal kao red u listi: Učenik | Šta uči (iz ankete) | Signal | akcija. Ime se ne prikazuje.
+// Jedan signal kao red u listi: Učenik | Zna (veštine iz ankete) | Signal sa oznakama | akcija. Ime se ne prikazuje.
 function signalRow(s, { ja = false, akcija = "" } = {}) {
   const tekst = s.opis?.trim() || s.naslov;
   const status = s.status === "preuzet" ? `<span class="sig-status">${ic("circle-check")}Mentor je prihvatio — potvrdi gore u „Moja mentorstva“</span>` : "";
@@ -264,20 +264,20 @@ function signalRow(s, { ja = false, akcija = "" } = {}) {
       <div><p class="strong small">${ja ? "Ti" : "Učenik"} <span class="muted">${esc(s.autor_code)}</span></p><p class="muted xs">${fmtDate(s.created_at)}</p></div>
     </div>
     <div class="sig-skills">
-      <p class="sig-lbl">Šta uči</p>
-      ${s.autor_vestine?.length ? `<p class="sig-tags">${s.autor_vestine.map((v) => `<span>${esc(v)}</span>`).join("")}</p>` : `<p class="muted xs">još nije popunio anketu</p>`}
+      <p class="sig-lbl">Zna</p>
+      ${s.autor_vestine?.length ? `<p class="sig-tags">${s.autor_vestine.map((v) => `<span>${esc(v)}</span>`).join("")}</p>` : `<p class="muted xs">još nije naveo veštine</p>`}
     </div>
     <div class="sig-body">
       <p class="sig-lbl">Signal</p>
       <p class="sig-text">${esc(tekst)}</p>
-      <p class="sig-meta">${catBadge(s.oblast.slug)}${s.opis?.trim() ? `<span>${esc(s.naslov)}</span>` : ""}<span>${levelLabel(s.nivo)}</span></p>
+      <p class="sig-meta">${catBadge(s.oblast.slug)}${s.teme?.length ? s.teme.map((x) => `<span class="sig-oznaka">#${esc(x)}</span>`).join("") : s.opis?.trim() && s.naslov !== tekst ? `<span>${esc(s.naslov)}</span>` : ""}<span>${levelLabel(s.nivo)}</span></p>
       ${status}
     </div>
     <div class="sig-act">${akcija}</div>
   </li>`;
 }
 
-const sigHead = `<li class="sig-row sig-head" aria-hidden="true"><span>Učenik</span><span>Šta uči</span><span>Signal</span><span></span></li>`;
+const sigHead = `<li class="sig-row sig-head" aria-hidden="true"><span>Učenik</span><span>Zna</span><span>Signal</span><span></span></li>`;
 
 async function studentDashboard() {
   const [mentorstva, signali] = await Promise.all([me ? api("/mentorstva") : [], me ? api("/signali/moji") : []]);
@@ -289,14 +289,14 @@ async function studentDashboard() {
       <div>
         <p class="eye">Učenik</p>
         <h1 class="page-title mt-4">Signali</h1>
-        <p class="muted small mt-4 measure">Napiši šta želiš da naučiš ili gde si zapeo. Signal vide mentori koji su potvrdili tu oblast — bez tvog imena. Ime se otkriva tek kad oboje prihvatite.</p>
+        <p class="muted small mt-4 measure">Izaberi oznake i napiši šta želiš da naučiš. Signal vide mentori koji su potvrdili tu oblast i znaju te teme — bez tvog imena. Ime se otkriva tek kad oboje prihvatite.</p>
       </div>
       <button type="button" class="btn btn-primary" data-a="signal">${ic("plus")}Pošalji signal</button>
     </div>
 
     ${!me ? loginNeeded("slanje signala") : prviKoraci("ucenik", [
-      { gotovo: !!me.profil, naslov: "Popuni anketu", opis: "Tri pitanja — mentori uz signal vide šta učiš.", akcija: `<a href="/anketa" class="btn btn-outline btn-sm">Anketa</a>` },
-      { gotovo: signali.length > 0 || moja.length > 0, naslov: "Pošalji signal", opis: "Napiši šta želiš da naučiš ili gde si zapeo.", akcija: `<button type="button" class="btn btn-outline btn-sm" data-a="signal">Signal</button>` },
+      { gotovo: !!me.profil, naslov: "Popuni anketu", opis: "Tri pitanja o tome šta već znaš — mentor to vidi uz signal.", akcija: `<a href="/anketa" class="btn btn-outline btn-sm">Anketa</a>` },
+      { gotovo: signali.length > 0 || moja.length > 0, naslov: "Pošalji signal", opis: "Izaberi oznake i napiši šta želiš da naučiš.", akcija: `<button type="button" class="btn btn-outline btn-sm" data-a="signal">Signal</button>` },
       { gotovo: moja.some(imaZakazan), naslov: "Dogovori prvi čas", opis: "Kad mentor prihvati, predložiće termine — ti izabereš.", akcija: "" },
     ])}
 
@@ -400,77 +400,83 @@ async function mentorDashboard() {
 }
 
 // ---------- Prozor: Pošalji signal ----------
-const FALLBACK = [
-  { category: "it", tag: "C++ i algoritmi" },
-  { category: "nauka", tag: "Priprema za prijemni iz matematike" },
-  { category: "dizajn", tag: "UI/UX u Figmi" },
-];
-
+// Učenik bira oblast i oznake (uže teme) — po njima signal stiže mentoru koji to zna — i piše šta mu treba.
 function openSignal() {
   if (mode() !== "ucenik") return flash("Signal šalješ u režimu Učenik — prebaci se u vrhu stranice.", true);
+  let oblast = "";
+  let oznake = [];
   let text = "";
-  let picked = null;
-  let level = me.vestine.find((v) => v.uloga === "uci")?.nivo ?? "pocetni";
-  const m = openModal({ title: "Pošalji signal", description: "Opiši oblast ili problem. Mentori vide signal bez tvog imena.", wide: true, onClose: refresh });
+  let level = me.vestine.find((v) => v.uloga === "zna")?.nivo ?? "pocetni";
+  const m = openModal({ title: "Pošalji signal", description: "Izaberi oznake i napiši šta želiš da naučiš. Mentori vide signal bez tvog imena.", wide: true, onClose: refresh });
+  const toggle = (arr, v) => (arr.includes(v) ? arr.filter((x) => x !== v) : [...arr, v]);
 
-  m.body.innerHTML = `<form class="signal-form">
-    <div class="stack">
-      <div>
-        <label for="sig-text" class="label">Šta ti treba?</label>
-        <textarea id="sig-text" rows="4" class="field" maxlength="2000" placeholder="npr. Zaglavio sam sa rekurzijom u C++ pred takmičenje"></textarea>
-      </div>
-      <div><label for="sig-level" class="label">Tvoj nivo</label>
+  m.body.innerHTML = `<form class="stack">
+    <fieldset><legend class="label">1. Oblast</legend>
+      <div class="chips mt-8" data-box="oblasti"></div></fieldset>
+    <fieldset data-box="oznake-wrap" hidden><legend class="label">2. Oznake — po njima te nalazi pravi mentor</legend>
+      <div class="chips mt-8" data-box="oznake"></div></fieldset>
+    <div><label for="sig-text" class="label">3. Šta želiš da naučiš?</label>
+      <textarea id="sig-text" rows="3" class="field" maxlength="2000" placeholder="npr. Znam HTML i JavaScript, želim da naučim backend u Pythonu"></textarea>
+      <p class="muted xs mt-4" data-box="predlog"></p></div>
+    <div class="grid-2">
+      <div><label for="sig-level" class="label">Tvoj nivo u toj oblasti</label>
         <select id="sig-level" class="field">${LEVELS.map((l) => `<option value="${l.id}" ${l.id === level ? "selected" : ""}>${l.label}</option>`).join("")}</select></div>
     </div>
-    <aside class="suggest">
-      ${label("Predlozi tagova", "tags")}
-      <div id="sug"></div>
-    </aside>
-    <div class="span-2">
-      <button type="submit" class="btn btn-primary btn-block" id="sig-send">${ic("radio")}Pošalji signal</button>
-    </div>
+    <div class="sig-preview" data-box="preview"></div>
+    <button type="submit" class="btn btn-primary btn-block" id="sig-send">${ic("radio")}Pošalji signal</button>
   </form>`;
-
-  const sug = m.body.querySelector("#sug");
+  const box = (k) => m.body.querySelector(`[data-box="${k}"]`);
   const send = m.body.querySelector("#sig-send");
 
-  // Crta samo predloge, da kucanje u polju ne izgubi fokus.
-  function drawSuggestions() {
-    const found = suggestTags(text);
-    const list = found.length ? found : FALLBACK;
-    sug.innerHTML = `
-      <p class="muted xs mb-8">${found.length ? "Prepoznato iz ključnih reči u tvom opisu. Klikni na predlog da ga izabereš." : "Počni da kucaš — ili izaberi neki od čestih predloga."}</p>
-      <div class="chips-col">${list.map((s, i) => `<button type="button" class="chip ${picked?.tag === s.tag ? "on" : ""}" aria-pressed="${picked?.tag === s.tag}" data-i="${i}">${ic("plus")}${getCategory(s.category).label} · ${s.tag}</button>`).join("")}</div>`;
-    sug.dataset.list = JSON.stringify(list);
-    send.disabled = !picked || !text.trim();
+  function draw() {
+    box("oblasti").innerHTML = CATEGORIES.map((c) => `<button type="button" class="chip ${oblast === c.id ? "on" : ""}" aria-pressed="${oblast === c.id}" data-oblast="${c.id}">${ic(c.icon)}${c.label}</button>`).join("");
+    box("oznake-wrap").hidden = !oblast;
+    box("oznake").innerHTML = oblast ? getCategory(oblast).subtags.map((t) => `<button type="button" class="chip ${oznake.includes(t) ? "on" : ""}" aria-pressed="${oznake.includes(t)}" data-oznaka="${esc(t)}">#${esc(t)}</button>`).join("") : "";
+    // predlog iz teksta: ako prepoznamo temu, ponudimo je jednim klikom
+    const pred = oznake.length ? null : suggestTags(text)[0];
+    box("predlog").innerHTML = pred ? `Predlog: <button type="button" class="btn btn-ghost btn-sm" data-predlog="${pred.category}|${esc(pred.tag)}">${ic("plus")}${getCategory(pred.category).label} · #${esc(pred.tag)}</button>` : "";
+    box("preview").innerHTML = oblast
+      ? `<p class="muted xs">Signal vide mentori koji su potvrdili oblast <strong>${getCategory(oblast).label}</strong>${oznake.length ? ` i znaju ${oznake.map((x) => "#" + esc(x)).join(", ")} (ili nisu suzili teme)` : ""}.</p>`
+      : `<p class="muted xs">Prvo izaberi oblast.</p>`;
+    send.disabled = !oblast || (!oznake.length && !text.trim());
     m.draw();
   }
 
+  m.body.addEventListener("click", (e) => {
+    const b = e.target.closest("button");
+    if (!b || b.type === "submit") return;
+    if (b.dataset.oblast) {
+      if (oblast !== b.dataset.oblast) oznake = [];
+      oblast = b.dataset.oblast;
+    }
+    if (b.dataset.oznaka) oznake = toggle(oznake, b.dataset.oznaka);
+    if (b.dataset.predlog) {
+      const [c, tag] = b.dataset.predlog.split("|");
+      if (oblast !== c) oznake = [];
+      oblast = c;
+      if (!oznake.includes(tag)) oznake = [...oznake, tag];
+    }
+    draw();
+  });
   m.body.querySelector("#sig-text").addEventListener("input", (e) => {
     text = e.target.value;
-    drawSuggestions();
+    draw();
   });
   m.body.querySelector("#sig-level").addEventListener("change", (e) => (level = e.target.value));
-  sug.addEventListener("click", (e) => {
-    const b = e.target.closest("button");
-    if (!b) return;
-    picked = JSON.parse(sug.dataset.list)[Number(b.dataset.i)];
-    drawSuggestions();
-  });
   m.body.querySelector("form").addEventListener("submit", async (e) => {
     e.preventDefault();
-    if (!picked || !text.trim()) return;
+    if (send.disabled) return;
     send.disabled = true;
     try {
-      await api("/signali", { method: "POST", body: { oblast: picked.category, naslov: picked.tag, opis: text.trim(), nivo: level } });
-      flash("Signal je poslat mentorima te oblasti");
+      await api("/signali", { method: "POST", body: { oblast, teme: oznake, opis: text.trim(), nivo: level } });
+      flash("Signal je poslat mentorima koji znaju te teme");
       m.close();
     } catch (err) {
       flash(err.message, true);
       send.disabled = false;
     }
   });
-  drawSuggestions();
+  draw();
 }
 
 // ---------- Crtanje i klikovi ----------

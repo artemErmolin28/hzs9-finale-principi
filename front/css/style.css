@@ -781,3 +781,5 @@ details > summary { cursor: pointer; }
   .sig-lbl { display: block; }
   .sig-act { justify-content: flex-start; }
 }
+.sig-oznaka { font-weight: 600; color: var(--accent); }
+.sig-preview { padding: 10px 12px; border-radius: 10px; background: color-mix(in oklch, var(--accent) 7%, transparent); }

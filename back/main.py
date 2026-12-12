@@ -55,6 +55,7 @@ with engine.begin() as conn:
         conn.execute(text("ALTER TABLE obavestenja ADD COLUMN IF NOT EXISTS mentorstvo_id integer REFERENCES mentorstva(id) ON DELETE CASCADE"))
         conn.execute(text("ALTER TABLE kursevi ADD COLUMN IF NOT EXISTS vodic text NOT NULL DEFAULT ''"))
         conn.execute(text("ALTER TABLE radionice ADD COLUMN IF NOT EXISTS uputstvo text NOT NULL DEFAULT ''"))
+        conn.execute(text("ALTER TABLE signali ADD COLUMN IF NOT EXISTS teme varchar(255) NOT NULL DEFAULT ''"))
     # sesije starije od 30 dana ne važe — počisti ih
     conn.execute(text("DELETE FROM sesije WHERE created_at < :g"), {"g": sad() - SESIJA_TRAJE})
 
@@ -386,9 +387,9 @@ def list_oblasti(db: Session = Depends(get_db)):
 # ---------- anketa (Skill & Vibe profil) ----------
 def sazetak(data: schemas.AnketaIn) -> str:
     # TODO: AI sažetak; za sada šablon
-    uci = [v.oblast for v in data.vestine if v.uloga == "uci"]
+    zna = [v.oblast for v in data.vestine if v.uloga == "zna"]
     predaje_ = [v.oblast for v in data.vestine if v.uloga == "predaje"]
-    delovi = ([f"Uči: {', '.join(uci)}"] if uci else []) + ([f"Predaje: {', '.join(predaje_)}"] if predaje_ else [])
+    delovi = ([f"Zna: {', '.join(zna)}"] if zna else []) + ([f"Predaje: {', '.join(predaje_)}"] if predaje_ else [])
     p = data.profil
     delovi.append(f"Stil: {', '.join(p.stilovi)}, tempo: {p.tempo}, energija: {p.energija}")
     return ". ".join(delovi) + "."
@@ -705,16 +706,28 @@ def public_stats(db: Session = Depends(get_db)):
 
 # ---------- signali ----------
 def vestine_ucenika(u: models.User) -> list[str]:
-    """Iz ankete: uže teme koje učenik uči, a za oblast bez tema sam naziv oblasti."""
+    """Iz ankete: šta učenik već zna — uže teme, a za oblast bez tema sam naziv oblasti."""
     out = []
     for v in u.vestine:
-        if v.uloga == "uci":
+        if v.uloga == "zna":
             out += [x.strip() for x in v.teme.split(",") if x.strip()] or [v.oblast.naziv]
     return list(dict.fromkeys(out))
 
+def teme_mentora(mentor: models.User, oblast_id: int) -> set[str]:
+    """Uže teme koje mentor predaje ili zna u toj oblasti (iz ankete i potvrde), mala slova."""
+    return {t.lower() for v in mentor.vestine if v.oblast_id == oblast_id and v.uloga in ("predaje", "zna")
+            for t in lista(v.teme)}
+
+def signal_za_mentora(s: models.Signal, mentor: models.User | None) -> bool:
+    """Signal ide mentoru te oblasti; ako i signal i mentor imaju uže teme, bar jedna mora da se poklopi."""
+    if mentor is None:
+        return False
+    oznake, moje = {t.lower() for t in lista(s.teme)}, teme_mentora(mentor, s.oblast_id)
+    return not oznake or not moje or bool(oznake & moje)
+
 def signal_out(s: models.Signal) -> schemas.SignalOut:
     return schemas.SignalOut(id=s.id, oblast=s.oblast, naslov=s.naslov, opis=s.opis, nivo=s.nivo,
-                             status=s.status, created_at=s.created_at, autor_code=s.autor.anon_code,
+                             status=s.status, created_at=s.created_at, autor_code=s.autor.anon_code, teme=lista(s.teme),
                              autor_vestine=vestine_ucenika(s.autor))
 
 @app.post("/signali", response_model=schemas.SignalOut)
@@ -722,8 +735,20 @@ def create_signal(data: schemas.SignalIn, user: models.User = Depends(current_us
     if user.mod != "ucenik":
         raise HTTPException(403, "Signal šalješ u režimu Učenik (prekidač u vrhu stranice)")
     o = oblast_po_slugu(db, data.oblast)
-    s = models.Signal(user_id=user.id, oblast_id=o.id, naslov=data.naslov, opis=data.opis, nivo=data.nivo)
+    naslov = data.naslov.strip() or ", ".join(data.teme) or data.opis.strip()[:80] or o.naziv
+    if not data.opis.strip() and not data.teme and not data.naslov.strip():
+        raise HTTPException(422, "Izaberi bar jednu oznaku ili napiši šta ti treba")
+    s = models.Signal(user_id=user.id, oblast_id=o.id, naslov=naslov[:160], opis=data.opis.strip(), nivo=data.nivo,
+                      teme=", ".join(data.teme))
     db.add(s)
+    db.flush()
+    # mentori koji su potvrdili ovu oblast i čije se teme poklapaju dobiju obaveštenje
+    for v in db.query(models.Vestina).join(models.User, models.Vestina.user_id == models.User.id) \
+               .filter(models.Vestina.oblast_id == o.id, models.Vestina.uloga == "predaje",
+                       models.Vestina.verifikacija == "potvrdjena", models.User.id != user.id, nije_banovan()):
+        if signal_za_mentora(s, db.get(models.User, v.user_id)):
+            db.add(models.Obavestenje(user_id=v.user_id, tip="signal",
+                                      tekst=f"Novi signal iz oblasti {o.naziv}: {naslov}"[:300]))
     db.commit()
     return signal_out(s)
 
@@ -742,7 +767,7 @@ def signal_board(user: models.User = Depends(current_user), db: Session = Depend
     q = db.query(S).join(models.User, S.user_id == models.User.id) \
           .filter(S.status == "otvoren", S.oblast_id.in_(oblasti), S.user_id != user.id, nije_banovan()) \
           .order_by(S.created_at.desc())
-    return [signal_out(s) for s in q] if oblasti else []
+    return [signal_out(s) for s in q if signal_za_mentora(s, user)] if oblasti else []
 
 @app.post("/signali/{id}/otkazi", response_model=schemas.SignalOut)
 def cancel_signal(id: int, user: models.User = Depends(current_user), db: Session = Depends(get_db)):
@@ -1111,20 +1136,32 @@ def rate_workshop(id: int, data: schemas.OcenaIn, user: models.User = Depends(cu
 # Mentor objavi kurs; učenici kojima se anketa poklapa dobijaju obaveštenje (zvonce u meniju).
 lista = lambda s: [x.strip() for x in (s or "").split(",") if x.strip()]
 
+def interesovanja(ucenik: models.User, oblast_id: int) -> tuple[list[tuple[str, str]], bool]:
+    """Šta učenik želi da uči u oblasti: oznake i nivo iz njegovih signala (i starih 'uci' zapisa ankete).
+    Vraća ([(tema, nivo)], ima_li_interes_za_celu_oblast)."""
+    db = object_session(ucenik)
+    izvori = [(v.teme, v.nivo) for v in ucenik.vestine if v.uloga == "uci" and v.oblast_id == oblast_id]
+    izvori += [(s.teme, s.nivo) for s in db.query(models.Signal).filter(
+        models.Signal.user_id == ucenik.id, models.Signal.oblast_id == oblast_id,
+        models.Signal.status.in_(("otvoren", "preuzet")))]
+    teme = [(t, nivo) for teme_, nivo in izvori for t in lista(teme_)]
+    return teme, bool(izvori) and any(not lista(teme_) for teme_, _ in izvori)
+
 def poklapanje(k: models.Kurs, ucenik: models.User) -> list[str]:
-    """Zašto se kurs poklapa sa anketom učenika. Prazna lista = ne poklapa se.
-    Uslov: učenik uči tu oblast, i ako i kurs i anketa imaju uže teme — bar jedna je ista."""
-    v = next((v for v in ucenik.vestine if v.uloga == "uci" and v.oblast_id == k.oblast_id), None)
-    if v is None or ucenik.id == k.mentor_id:
+    """Zašto se kurs poklapa sa onim što učenik želi da uči (oznake iz njegovih signala). Prazna lista = ne poklapa se.
+    Uslov: učenik je tražio tu oblast, i ako i kurs i signal imaju oznake — bar jedna je ista."""
+    if ucenik.id == k.mentor_id:
         return []
-    kurs_teme, moje = lista(k.teme), {t.lower() for t in lista(v.teme)}
-    if kurs_teme and moje:
-        razlozi = [t for t in kurs_teme if t.lower() in moje]
-        if not razlozi:
-            return []
-    else:
+    teme, cela_oblast = interesovanja(ucenik, k.oblast_id)
+    if not teme and not cela_oblast:
+        return []
+    kurs_teme, moje = lista(k.teme), {t.lower() for t, _ in teme}
+    razlozi = [t for t in kurs_teme if t.lower() in moje]
+    if not razlozi:
+        if kurs_teme and moje and not cela_oblast:
+            return []          # i kurs i učenik imaju oznake, ali nijedna nije ista
         razlozi = [k.oblast.naziv]
-    if v.nivo == k.nivo:
+    if k.nivo in {n for _, n in teme}:
         razlozi.append("tvoj nivo")
     if ucenik.profil and set(lista(k.stilovi)) & set(lista(ucenik.profil.stil)):
         razlozi.append("tvoj stil učenja")
@@ -1176,10 +1213,11 @@ def create_kurs(data: schemas.KursIn, user: models.User = Depends(current_user),
                     trajanje=data.trajanje.strip(), link=(data.link or "").strip() or None, vodic=data.vodic.strip())
     db.add(k)
     db.flush()
-    # ko uči ovu oblast (iz ankete) → proveri poklapanje i pošalji obaveštenje
-    kandidati = (db.query(models.User).join(models.Vestina, models.Vestina.user_id == models.User.id)
-                 .filter(models.Vestina.oblast_id == o.id, models.Vestina.uloga == "uci",
-                         models.User.id != user.id, models.User.verifikovan.is_(True), nije_banovan()).distinct())
+    # ko je tražio ovu oblast (signal ili stara anketa) → proveri poklapanje i pošalji obaveštenje
+    ids = {i for (i,) in db.query(models.Signal.user_id).filter(models.Signal.oblast_id == o.id, models.Signal.status.in_(("otvoren", "preuzet")))}
+    ids |= {i for (i,) in db.query(models.Vestina.user_id).filter(models.Vestina.oblast_id == o.id, models.Vestina.uloga == "uci")}
+    kandidati = db.query(models.User).filter(models.User.id.in_(ids), models.User.id != user.id,
+                                             models.User.verifikovan.is_(True), nije_banovan())
     broj = 0
     for u in kandidati:
         razlozi = poklapanje(k, u)
