@@ -56,7 +56,7 @@ function setSession(data) {
 async function logout() {
   await api("/auth/odjava", { method: "POST" }).catch(() => {});
   localStorage.removeItem(TOKEN_KEY);
-  location.href = "index.html";
+  location.href = "/";
 }
 
 // ---------- Mod Učenik / Mentor ----------
@@ -66,9 +66,9 @@ const mode = () => me?.mod ?? localStorage.getItem(MODE_KEY) ?? "ucenik";
 async function setMode(m) {
   localStorage.setItem(MODE_KEY, m);
   if (me) me = await api("/auth/ja/mod", { method: "PUT", body: { mod: m } }).catch(() => ({ ...me, mod: m }));
-  const page = location.pathname.split("/").pop();
+  const page = location.pathname.split("/").pop().replace(/\.html$/, "");
   // Mod menja table, pa posetioca vodimo na jednu od njih.
-  if (page !== "istrazi.html" && page !== "grupe.html") location.href = "istrazi.html";
+  if (page !== "istrazi" && page !== "grupe") location.href = "/istrazi";
   else refresh();
 }
 
@@ -129,7 +129,7 @@ async function act(fn, okMsg) {
 
 const loginNeeded = (what) => `<div class="card notice">
   <p class="small">Za ${what} treba ti nalog. Registracija traje pola minuta.</p>
-  <a href="nalog.html" class="btn btn-primary">${ic("log-in")}Prijava / registracija</a>
+  <a href="/nalog" class="btn btn-primary">${ic("log-in")}Prijava / registracija</a>
 </div>`;
 
 // ---------- HTML pomoćnici ----------

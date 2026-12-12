@@ -113,14 +113,14 @@ app.addEventListener("click", (e) => {
     if (!me) {
       // bez naloga: anketa čeka u ovom tabu i šalje se odmah posle registracije
       sessionStorage.setItem("mentorstvo2-anketa", JSON.stringify(anketa));
-      location.href = "nalog.html?tab=registracija";
+      location.href = "/nalog?tab=registracija";
       return;
     }
     // veštine koje već predaješ ostaju (anketa zamenjuje sve veštine)
     anketa.vestine.push(...me.vestine.filter((v) => v.uloga === "predaje").map((v) => ({ oblast: v.oblast.slug, uloga: "predaje", nivo: v.nivo, teme: v.teme })));
     return act(async () => {
       me = await api("/anketa", { method: "PUT", body: anketa });
-      location.href = "istrazi.html";
+      location.href = "/istrazi";
     });
   }
   refresh();

@@ -113,11 +113,10 @@ Brzo probanje bez PostgreSQL-a: `DATABASE_URL=sqlite:///lokalno.db uvicorn main:
 U drugom terminalu:
 
 ```bash
-cd front
-python3 -m http.server 3000
+npx serve front -l 3000
 ```
 
-Otvori **http://localhost:3000**. Backend prihvata zahteve sa `localhost`-a na bilo kom portu.
+Otvori **http://localhost:3000**. Sajt koristi adrese bez `.html` (`/nalog`, `/istrazi`); na Loopia to radi `front/.htaccess`, a lokalno `serve`. Običan `python3 -m http.server` ne zna za njih, pa tamo otvaraj `/nalog.html`. Backend prihvata zahteve sa `localhost`-a na bilo kom portu.
 
 ---
 

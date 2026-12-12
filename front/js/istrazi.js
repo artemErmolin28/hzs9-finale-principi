@@ -5,7 +5,7 @@ const FILTER_KEYS = ["kat", "tag", "nivo", "stil"];
 const SKIP_KEY = "mentorstvo2-preskoceni";
 const skipped = () => JSON.parse(localStorage.getItem(SKIP_KEY) || "[]");
 
-// Filteri žive u adresi (npr. istrazi.html?kat=it), pa link može da se podeli.
+// Filteri žive u adresi (npr. /istrazi?kat=it), pa link može da se podeli.
 function getFilters() {
   const p = new URLSearchParams(location.search);
   const f = {};
@@ -126,7 +126,7 @@ async function studentDashboard() {
 
     ${!me ? loginNeeded("slanje signala i traženje mentora") : me.profil ? "" : `<div class="card notice">
       <p class="small">Popuni anketu od 3 koraka i videćeš zašto ti koji mentor odgovara.</p>
-      <a href="anketa.html" class="btn btn-outline">Popuni anketu</a>
+      <a href="/anketa" class="btn btn-outline">Popuni anketu</a>
     </div>`}
 
     ${moja.length ? `<section aria-labelledby="moja-m" class="stack">
@@ -337,7 +337,7 @@ app.addEventListener("click", async (e) => {
   const b = e.target.closest("button");
   if (!b) return;
   const d = b.dataset;
-  if (d.a === "signal") return me ? openSignal() : (location.href = "nalog.html");
+  if (d.a === "signal") return me ? openSignal() : (location.href = "/nalog");
   if (d.a === "verify") return openVerification();
   if (d.a === "reset") {
     history.replaceState(null, "", location.pathname);
@@ -352,7 +352,7 @@ app.addEventListener("click", async (e) => {
     return refresh();
   }
   if (d.request) {
-    if (!me) return (location.href = "nalog.html");
+    if (!me) return (location.href = "/nalog");
     return act(() => api("/mentorstva", { method: "POST", body: { mentor_code: d.request, oblast: d.oblast } }), "Zahtev je poslat mentoru");
   }
   if (d.m === "oceni") {

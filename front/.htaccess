@@ -13,3 +13,16 @@ DirectoryIndex index.html
 </IfModule>
 
 # www.mentorhub.website je glavna adresa; preusmeravanje bez-www → www radi sama Loopia.
+
+# Lepe adrese: /nalog umesto /nalog.html.
+<IfModule mod_rewrite.c>
+  RewriteEngine On
+  # stare adrese sa .html → bez .html (upit ?kat=… ostaje); THE_REQUEST da se ne vrti u krug
+  RewriteCond %{THE_REQUEST} \s/+index\.html[\s?]
+  RewriteRule ^ / [R=301,L]
+  RewriteCond %{THE_REQUEST} \s/+([a-z]+)\.html[\s?]
+  RewriteRule ^ /%1 [R=301,L]
+  # /nalog → nalog.html (samo ako taj fajl postoji)
+  RewriteCond %{REQUEST_FILENAME}.html -f
+  RewriteRule ^([a-z]+)$ $1.html [L]
+</IfModule>

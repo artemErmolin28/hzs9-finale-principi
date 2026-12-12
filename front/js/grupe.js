@@ -113,8 +113,8 @@ app.addEventListener("click", (e) => {
   const b = e.target.closest("button");
   if (!b) return;
   const d = b.dataset;
-  if (d.a === "new") return me ? openWorkshopForm() : (location.href = "nalog.html");
-  if (d.join) return me ? act(() => api(`/radionice/${d.join}/prijava`, { method: "POST" }), "Prijavljen si na radionicu") : (location.href = "nalog.html");
+  if (d.a === "new") return me ? openWorkshopForm() : (location.href = "/nalog");
+  if (d.join) return me ? act(() => api(`/radionice/${d.join}/prijava`, { method: "POST" }), "Prijavljen si na radionicu") : (location.href = "/nalog");
   if (d.leave) return act(() => api(`/radionice/${d.leave}/prijava`, { method: "DELETE" }), "Odjavljen si");
   if (d.wdone) return act(() => api(`/radionice/${d.wdone}/odrzana`, { method: "POST" }), "Radionica je označena kao održana");
   if (d.rate) {

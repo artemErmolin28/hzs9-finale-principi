@@ -25,7 +25,7 @@ async function afterLogin() {
     me = await api("/anketa", { method: "PUT", body: a });
     sessionStorage.removeItem("mentorstvo2-anketa");
   }
-  location.href = "istrazi.html";
+  location.href = "/istrazi";
 }
 
 function loginForm() {
@@ -73,7 +73,7 @@ function profile() {
     <div class="card pad">
       <h2 class="small strong mb-8">Moje oblasti</h2>
       ${v.length ? `<div class="chips">${v.map((x) => `${catBadge(x.oblast.slug)}<span class="tag">${x.uloga === "uci" ? "učim" : "predajem"} · ${levelLabel(x.nivo)}${x.uloga === "predaje" ? ` · ${{ potvrdjena: "potvrđeno", ceka: "na proveri", odbijena: "odbijeno", nema: "nije potvrđeno" }[x.verifikacija]}` : ""}</span>`).join("")}</div>` : `<p class="muted small">Još nemaš oblasti.</p>`}
-      <a href="anketa.html" class="btn btn-outline mt-16">${ic("list-checks")}${me.profil ? "Ponovo popuni anketu" : "Popuni anketu"}</a>
+      <a href="/anketa" class="btn btn-outline mt-16">${ic("list-checks")}${me.profil ? "Ponovo popuni anketu" : "Popuni anketu"}</a>
     </div>
     <div class="row-actions">
       <button type="button" class="btn btn-outline" data-a="logout">${ic("log-out")}Odjavi se</button>
@@ -127,7 +127,7 @@ app.addEventListener("click", async (e) => {
   if (b.dataset.a === "delete" && confirm("Sigurno brišeš nalog? Brišu se i tvoji signali, mentorstva i ocene.")) {
     await act(() => api("/auth/ja", { method: "DELETE" }));
     localStorage.removeItem(TOKEN_KEY);
-    location.href = "index.html";
+    location.href = "/";
   }
 });
 
