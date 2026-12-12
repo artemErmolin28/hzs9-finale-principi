@@ -8,8 +8,8 @@
   --secondary: oklch(0.93 0.014 264);
   --muted-fg: oklch(0.504 0.057 259.6);
   --border: oklch(0.3 0.03 60 / 16%);
-  --accent: oklch(0.66 0.17 42);
-  --accent-soft: oklch(0.9 0.07 70);
+  --accent: oklch(0.56 0.1 195);
+  --accent-soft: oklch(0.86 0.08 190);
   --input: oklch(0.196 0 0 / 24%);
   --ink: oklch(0.196 0 0);
   --ink-fg: oklch(0.955 0 0);
@@ -380,7 +380,7 @@ fieldset { border: 0; }
 /* Naglašena reč u naslovu: boja akcenta + ručno nacrtana linija ispod */
 .hl { position: relative; display: inline-block; font-weight: 800; color: var(--accent); white-space: nowrap; }
 .hl::after { content: ""; position: absolute; left: -2%; right: -2%; bottom: -0.08em; height: 0.28em;
-  background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 200 20' preserveAspectRatio='none'%3E%3Cpath d='M3 14 C 40 4, 80 18, 120 9 S 180 6, 197 11' fill='none' stroke='%23e0703a' stroke-width='4' stroke-linecap='round'/%3E%3C/svg%3E") no-repeat center / 100% 100%;
+  background: currentColor; -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 200 20' preserveAspectRatio='none'%3E%3Cpath d='M3 14 C 40 4, 80 18, 120 9 S 180 6, 197 11' fill='none' stroke='black' stroke-width='4' stroke-linecap='round'/%3E%3C/svg%3E") no-repeat center / 100% 100%; mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 200 20' preserveAspectRatio='none'%3E%3Cpath d='M3 14 C 40 4, 80 18, 120 9 S 180 6, 197 11' fill='none' stroke='black' stroke-width='4' stroke-linecap='round'/%3E%3C/svg%3E") no-repeat center / 100% 100%;
   transform-origin: left; animation: crtaj 0.9s 0.3s cubic-bezier(.6,0,.2,1) both; }
 @keyframes crtaj { from { transform: scaleX(0); } to { transform: scaleX(1); } }
 
