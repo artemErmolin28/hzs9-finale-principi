@@ -1,0 +1,123 @@
+// Anketa u 3 koraka → Skill & Vibe profil.
+
+const TOTAL = 3;
+let step = 1;
+let categories = [];
+let subtags = [];
+let level = null;
+let goal = "";
+let styles = [];
+
+const toggle = (list, item) => (list.includes(item) ? list.filter((x) => x !== item) : [...list, item]);
+const app = document.getElementById("app");
+
+function stepOne() {
+  const tags = CATEGORIES.filter((c) => categories.includes(c.id)).flatMap((c) => c.subtags);
+  return `<section>
+    <h1 class="page-title">Šta želiš da učiš ili predaješ?</h1>
+    <p class="muted small mt-4">Izaberi jednu ili više oblasti.</p>
+    <div class="pick-grid pick-4">
+      ${CATEGORIES.map((c) => `<button type="button" class="pick ${categories.includes(c.id) ? "on" : ""}" aria-pressed="${categories.includes(c.id)}" data-cat="${c.id}">${ic(c.icon, "icon-lg c-" + c.id)}<span class="pick-title">${c.label}</span></button>`).join("")}
+    </div>
+    ${categories.length ? `<div class="mt-24">
+      <h2 class="small strong">Uže oblasti (opciono)</h2>
+      <div class="chips mt-8">${tags.map((t) => `<button type="button" class="chip ${subtags.includes(t) ? "on" : ""}" aria-pressed="${subtags.includes(t)}" data-sub="${t}">${t}</button>`).join("")}</div>
+    </div>` : ""}
+  </section>`;
+}
+
+function stepTwo() {
+  return `<section>
+    <h1 class="page-title">Gde si sada i šta ti je cilj?</h1>
+    <div class="pick-grid pick-3">
+      ${LEVELS.map((l) => `<button type="button" class="pick ${level === l.id ? "on" : ""}" aria-pressed="${level === l.id}" data-level="${l.id}">${ic(l.icon, "icon-lg c-primary")}<span class="pick-title">${l.label}</span><span class="muted xs">${l.hint}</span></button>`).join("")}
+    </div>
+    <div class="mt-24">
+      <label for="goal" class="label strong">Tvoj cilj (opciono)</label>
+      <input id="goal" class="field" placeholder="Napiši svojim rečima ili klikni na primer ispod" value="${esc(goal)}">
+      <div class="chips mt-8">${GOAL_EXAMPLES.map((g) => `<button type="button" class="chip" data-goal="${g}">„${g}“</button>`).join("")}</div>
+    </div>
+  </section>`;
+}
+
+function stepThree() {
+  return `<section>
+    <h1 class="page-title">Kako najlakše učiš?</h1>
+    <p class="muted small mt-4">Izaberi sve što važi za tebe.</p>
+    <div class="chips mt-20">
+      ${STYLES.map((s) => `<button type="button" class="chip chip-lg ${styles.includes(s.id) ? "on" : ""}" aria-pressed="${styles.includes(s.id)}" data-style="${s.id}">${ic(s.icon)}${s.label}</button>`).join("")}
+    </div>
+  </section>`;
+}
+
+function profileCard() {
+  return `<section>
+    <h1 class="page-title">Tvoj profil je spreman</h1>
+    <article class="card profile mt-20">
+      <header class="profile-head">${ic("sparkles", "c-ai")}<h2>Skill &amp; Vibe Profil</h2></header>
+      <div class="profile-body">
+        <div><h3 class="kicker">Oblasti</h3><div class="chips mt-8">${categories.map(catBadge).join("")}${subtags.map(tagSpan).join("")}</div></div>
+        <div class="grid-2">
+          <div><h3 class="kicker">Nivo</h3><p class="display-strong mt-4">${levelLabel(level)}</p></div>
+          <div><h3 class="kicker">Preporučen format</h3><p class="display-strong mt-4">${styles.includes("grupa") ? "AI grupna radionica" : "Mentorstvo 1 na 1"}</p></div>
+        </div>
+        <div><h3 class="kicker">Stil učenja</h3><div class="chips mt-8">${styles.map((s) => tagSpan(styleLabel(s))).join("")}</div></div>
+        ${goal.trim() ? `<div><h3 class="kicker">Cilj</h3><p class="small mt-4">„${esc(goal.trim())}“</p></div>` : ""}
+        ${demoNote("Demonstracioni profil generisan na osnovu tvojih odgovora (simulacija AI analize)")}
+      </div>
+    </article>
+    <div class="survey-nav end-actions">
+      <button type="button" class="btn btn-outline" data-a="edit">${ic("arrow-left")}Izmeni odgovore</button>
+      <button type="button" class="btn btn-primary" data-a="enter">Uđi u Dashboard${ic("arrow-right")}</button>
+    </div>
+  </section>`;
+}
+
+function render() {
+  const done = step > TOTAL;
+  const canNext = (step === 1 && categories.length > 0) || (step === 2 && level !== null) || (step === 3 && styles.length > 0);
+  app.innerHTML = `
+    ${demoNote("Simulirana registracija — nalog se ne kreira, odgovori ostaju samo u ovom prikazu")}
+    ${done ? "" : `<div class="mt-20">
+      <p class="mono small strong" aria-live="polite">Korak ${step} od ${TOTAL}</p>
+      <div class="progress" role="progressbar" aria-label="Napredak ankete" aria-valuemin="1" aria-valuemax="${TOTAL}" aria-valuenow="${step}">
+        ${[1, 2, 3].map((n) => `<span class="${n <= step ? "on" : ""}"></span>`).join("")}
+      </div>
+    </div>`}
+    <div class="survey-step mt-24">${[stepOne, stepTwo, stepThree, profileCard][step - 1]()}</div>
+    ${done ? "" : `<div class="survey-nav">
+      <button type="button" class="btn btn-outline" data-a="back" ${step === 1 ? "disabled" : ""}>${ic("arrow-left")}Nazad</button>
+      <button type="button" class="btn btn-primary" data-a="next" ${canNext ? "" : "disabled"}>${step === TOTAL ? "Prikaži moj profil" : "Dalje"}${ic("arrow-right")}</button>
+    </div>`}`;
+}
+
+app.addEventListener("click", (e) => {
+  const b = e.target.closest("button");
+  if (!b) return;
+  const d = b.dataset;
+  if (d.cat) {
+    categories = toggle(categories, d.cat);
+    const allowed = CATEGORIES.filter((c) => categories.includes(c.id)).flatMap((c) => c.subtags);
+    subtags = subtags.filter((t) => allowed.includes(t));
+  }
+  if (d.sub) subtags = toggle(subtags, d.sub);
+  if (d.level) level = d.level;
+  if (d.goal) goal = d.goal;
+  if (d.style) styles = toggle(styles, d.style);
+  if (d.a === "back") step--;
+  if (d.a === "next") step++;
+  if (d.a === "edit") step = TOTAL;
+  if (d.a === "enter") {
+    state.profile = { categories, subtags, level, goal: goal.trim(), styles };
+    save();
+    location.href = "istrazi.html";
+    return;
+  }
+  refresh();
+});
+
+app.addEventListener("input", (e) => {
+  if (e.target.id === "goal") goal = e.target.value;
+});
+
+start(render);

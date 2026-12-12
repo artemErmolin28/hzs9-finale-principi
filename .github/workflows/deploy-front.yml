@@ -1,0 +1,59 @@
+# Na svaki push na granu frontend (ili main) koji menja front/ šalje folder front/ na Loopia hosting preko FTP-a.
+# Potrebne tajne (Settings → Secrets and variables → Actions → Secrets):
+#   FTP_SERVER, FTP_USERNAME, FTP_PASSWORD
+# Opcione promenljive (ista stranica → Variables):
+#   FTP_DIR       folder na serveru, podrazumevano mentorhub.website/public_html/
+#   FTP_PROTOCOL  ftps ili ftp, podrazumevano ftps (šifrovano)
+
+name: Objava frontenda na Loopiu
+
+on:
+  push:
+    branches: [frontend, main]
+    paths:
+      - "front/**"
+      - ".github/workflows/deploy-front.yml"
+  workflow_dispatch:
+
+concurrency:
+  group: deploy-front
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    env:
+      IMA_TAJNE: ${{ secrets.FTP_SERVER != '' }}
+    steps:
+      - name: Provera tajni
+        if: env.IMA_TAJNE != 'true'
+        run: echo "::warning::FTP tajne nisu podešene, objava je preskočena. Dodaj FTP_SERVER, FTP_USERNAME i FTP_PASSWORD."
+
+      - uses: actions/checkout@v4
+        if: env.IMA_TAJNE == 'true'
+
+      # Svaka objava dobija novu oznaku u linkovima ka CSS/JS, pa browser ne koristi staru, keširanu verziju.
+      - name: Oznaka verzije za CSS i JS
+        if: env.IMA_TAJNE == 'true'
+        run: sed -i -E "s#(href=\"css/[^\"]+\.css|src=\"js/[^\"]+\.js)\"#\1?v=${GITHUB_SHA::7}\"#g" front/*.html
+
+      # Prvo CSS/JS/slike, pa HTML: nova stranica nikad ne traži skriptu koje još nema.
+      - name: Slanje front/ na Loopiu
+        if: env.IMA_TAJNE == 'true'
+        env:
+          FTP_SERVER: ${{ secrets.FTP_SERVER }}
+          FTP_USERNAME: ${{ secrets.FTP_USERNAME }}
+          LFTP_PASSWORD: ${{ secrets.FTP_PASSWORD }}
+          FTP_DIR: ${{ vars.FTP_DIR || 'mentorhub.website/public_html/' }}
+          FTP_SSL: ${{ vars.FTP_PROTOCOL == 'ftp' && 'false' || 'true' }}
+        run: |
+          sudo apt-get update -qq && sudo apt-get install -y -qq lftp > /dev/null
+          lftp --env-password -u "$FTP_USERNAME" "$FTP_SERVER" -e "
+            set ftp:ssl-force $FTP_SSL;
+            set ftp:ssl-protect-data $FTP_SSL;
+            set net:max-retries 3;
+            set net:timeout 30;
+            mirror --reverse --verbose --parallel=1 --exclude-glob *.html --exclude-glob .htaccess ./front/ $FTP_DIR;
+            mirror --reverse --verbose --parallel=1 --exclude-glob .htaccess ./front/ $FTP_DIR;
+            put -O $FTP_DIR ./front/.htaccess;
+            bye"
