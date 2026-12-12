@@ -56,7 +56,7 @@
           <a href="/anketa" class="btn btn-primary btn-lg">Započni besplatno <i data-lucide="arrow-right"></i></a>
           <a href="/signali" class="btn btn-outline btn-lg">Pošalji signal</a>
         </div>
-        <dl class="brojke" data-brojke hidden></dl>
+        <p class="uzivo" data-brojke hidden></p>
       </div>
 
       <div class="hero-steps">
@@ -171,14 +171,23 @@
   <script src="js/data.js"></script>
   <script src="js/app.js"></script>
   <script>
-    // brojevi sa servera ispod dugmadi; ako server spava ili su svi nula, traka ostaje skrivena
+    // jedna „uživo“ rečenica ispod dugmadi; ako server spava ili su svi nula, ostaje skrivena
+    // srpska množina: 1 / 2–4 / 5+ (21 kao 1, 12–14 kao 5+)
+    const oblik = (n, [jedan, dva, pet]) => (n % 10 === 1 && n % 100 !== 11 ? jedan : n % 10 >= 2 && n % 10 <= 4 && (n % 100 < 12 || n % 100 > 14) ? dva : pet);
     start(async () => {
       const el = document.querySelector("[data-brojke]");
       if (!el.hidden) return;
       const b = await api("/javno/statistika").catch(() => null);
-      const stavke = b ? [[b.mentora, "mentora", "mentor"], [b.kurseva, "kurseva", "kurs"], [b.casova, "održanih časova", "održan čas"], [b.radionica, "radionica", "radionica"]].filter(([n]) => n > 0) : [];
+      const stavke = b ? [
+        [b.signala, ["otvoren signal", "otvorena signala", "otvorenih signala"], "/signali"],
+        [b.mentora, ["mentor", "mentora", "mentora"]],
+        [b.kurseva, ["kurs", "kursa", "kurseva"], "/kursevi"],
+        [b.radionica, ["radionica", "radionice", "radionica"], "/grupe"],
+        [b.casova, ["održan čas", "održana časa", "održanih časova"]],
+      ].filter(([n]) => n > 0).slice(0, 3) : [];   // najviše tri broja — jedna mirna rečenica
       if (!stavke.length) return;
-      el.innerHTML = stavke.map(([n, vise, jedan]) => `<div><dt>${n === 1 ? jedan : vise}</dt><dd>${n}</dd></div>`).join("");
+      el.innerHTML = `<span class="uzivo-dot" aria-hidden="true"></span><span class="uzivo-lbl">Sada na MentorHubu</span>` +
+        stavke.map(([n, f, href]) => { const t = `<b>${n}</b> ${oblik(n, f)}`; return href ? `<a class="uzivo-st" href="${href}">${t}</a>` : `<span class="uzivo-st">${t}</span>`; }).join("");
       el.hidden = false;
     });
   </script>
