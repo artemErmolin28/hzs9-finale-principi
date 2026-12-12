@@ -1,11 +1,11 @@
-// Istraži / Tabla: za učenika mentori i moja mentorstva, za mentora tabla signala i zahtevi.
+// Signali: za učenika mentori i moja mentorstva, za mentora tabla signala i zahtevi.
 
 const app = document.getElementById("app");
 const FILTER_KEYS = ["kat", "tag", "nivo", "stil"];
 const SKIP_KEY = "mentorstvo2-preskoceni";
 const skipped = () => JSON.parse(localStorage.getItem(SKIP_KEY) || "[]");
 
-// Filteri žive u adresi (npr. /istrazi?kat=it), pa link može da se podeli.
+// Filteri žive u adresi (npr. /signali?kat=it), pa link može da se podeli.
 function getFilters() {
   const p = new URLSearchParams(location.search);
   const f = {};
@@ -273,7 +273,6 @@ function mentorCard(k, mojaMentorstva, f) {
     </div>
     <div class="chips chips-tight mt-16">${predaje.map((v) => catBadge(v.oblast.slug)).join("")}${predaje.flatMap((v) => (v.teme ? v.teme.split(", ") : [])).map(tagSpan).join("")}</div>
     ${reasonLine(matchReasons(k, me))}
-    ${k.profil?.ciljevi ? `<p class="small mt-12">${esc(k.profil.ciljevi)}</p>` : ""}
     <p class="muted xs mt-8">${predaje.map((v) => `${levelLabel(v.nivo)}`).join(" · ")}${k.profil ? ` · ${k.profil.stil.split(",").map(styleLabel).join(", ")}` : ""}</p>
     <div class="stats">
       <span class="stat" title="Poeni od rada mentora">${ic("trophy", "c-success")}${st.poeni} · ${st.nivo}</span>
@@ -310,8 +309,8 @@ async function studentDashboard() {
     <div class="page-head">
       <div>
         <p class="eye">Učenik</p>
-        <h1 class="page-title mt-4">Mentori za tebe</h1>
-        <p class="muted small mt-4 measure">Vidiš znanje, stil i rezultate — ne ime, školu ni lice. Identitet se otključava tek kad oboje prihvatite.</p>
+        <h1 class="page-title mt-4">Signali</h1>
+        <p class="muted small mt-4 measure">Opiši gde si zapeo. Signal stiže bez tvog imena mentorima koji su potvrdili tu oblast — ili sam izaberi mentora ispod.</p>
       </div>
       <button type="button" class="btn btn-primary" data-a="signal">${ic("plus")}Pošalji Signal</button>
     </div>
@@ -327,13 +326,17 @@ async function studentDashboard() {
       <ul class="cards cards-3 cards-top">${moja.map((m) => `<li>${mentorstvoCard(m)}</li>`).join("")}</ul>
     </section>` : ""}
 
-    ${otvoreni.length ? `<section aria-label="Tvoji signali" class="card pad">
-      <h2 class="small strong icon-text mb-8">${ic("radio")}Tvoji otvoreni signali</h2>
-      <ul class="stack-sm">${otvoreni.map((s) => `<li class="chips small">${catBadge(s.oblast.slug)}${tagSpan(s.naslov)}<span class="muted">${esc(s.opis)}</span>
-        <button type="button" class="btn btn-ghost btn-sm" data-cancel="${s.id}">${ic("x")}Otkaži</button></li>`).join("")}</ul>
+    ${me ? `<section aria-labelledby="moji-sig" class="card pad plain">
+      <h2 id="moji-sig" class="small strong icon-text mb-8">${ic("radio")}Tvoji otvoreni signali</h2>
+      ${otvoreni.length
+        ? `<ul class="stack-sm">${otvoreni.map((s) => `<li class="chips small">${catBadge(s.oblast.slug)}${tagSpan(s.naslov)}<span class="muted">${esc(s.opis)}</span>
+            <button type="button" class="btn btn-ghost btn-sm" data-cancel="${s.id}">${ic("x")}Otkaži</button></li>`).join("")}</ul>`
+        : `<p class="muted small">Nemaš otvorenih signala. Kad mentor prihvati signal, pojaviće se gore u „Moja mentorstva“.</p>`}
     </section>` : ""}
 
-    <details class="card pad filters-box" ${innerWidth >= 768 ? "open" : ""}>
+    <h2 class="h-xl">Mentori za tebe</h2>
+
+    <details class="card pad plain filters-box" ${innerWidth >= 768 ? "open" : ""}>
       <summary class="row-between">
         <span class="small strong icon-text">${ic("sliders-horizontal")}Filteri${Object.keys(f).length ? ` <span class="count">${Object.keys(f).length}</span>` : ""}</span>
         ${Object.keys(f).length ? `<button type="button" class="btn btn-ghost btn-sm" data-a="reset">Poništi filtere</button>` : ""}
@@ -362,7 +365,7 @@ async function studentDashboard() {
 
 // ---------- Mod Mentor ----------
 async function mentorDashboard() {
-  if (!me) return `<div class="stack-lg"><div><p class="eye">Mentor</p><h1 class="page-title mt-4">Mentorska tabla</h1></div>${loginNeeded("mentorsku tablu")}</div>`;
+  if (!me) return `<div class="stack-lg"><div><p class="eye">Mentor</p><h1 class="page-title mt-4">Signali učenika</h1></div>${loginNeeded("pregled signala")}</div>`;
   me = await api("/auth/ja");
   const [tabla, mentorstva, pravila, kursevi, radionice] = await Promise.all([
     api("/signali/tabla"), api("/mentorstva"), api("/poeni"), api("/kursevi").catch(() => []), api("/radionice").catch(() => []),
@@ -379,8 +382,8 @@ async function mentorDashboard() {
   return `<div class="stack-lg">
     <div>
       <p class="eye">Mentor</p>
-      <h1 class="page-title mt-4">Mentorska tabla</h1>
-      <p class="muted small mt-4 measure">Signali učenika stižu bez imena. Vidiš samo signale iz oblasti koje predaješ.</p>
+      <h1 class="page-title mt-4">Signali učenika</h1>
+      <p class="muted small mt-4 measure">Signale šalju učenici, bez imena. Vidiš i prihvataš samo signale iz oblasti koje si potvrdio${potvrdjene.length ? `: <strong>${potvrdjene.map((v) => esc(v.oblast.naziv)).join(", ")}</strong>` : ""}.</p>
     </div>
 
     ${prviKoraci("mentor", [
@@ -388,6 +391,26 @@ async function mentorDashboard() {
       { gotovo: moja.some((m) => m.status !== "ceka"), naslov: "Prihvati prvog učenika", opis: "Signali učenika su ispod.", akcija: `<a href="#signali-naslov" class="btn btn-outline btn-sm">Signali</a>` },
       { gotovo: kursevi.some((k) => k.moj) || radionice.some((r) => r.moja), naslov: "Objavi kurs ili zakaži radionicu", opis: "Učenici sa istim temama dobijaju obaveštenje.", akcija: `<a href="/kursevi" class="btn btn-outline btn-sm">Kursevi</a>` },
     ])}
+
+    <section aria-labelledby="signali-naslov" class="stack">
+      <h2 id="signali-naslov" class="h-xl">Otvoreni signali u tvojim oblastima</h2>
+      ${!potvrdjene.length
+        ? `<div class="card empty"><p class="strong">Prvo potvrdi oblast koju predaješ.</p><p class="muted small mt-4">Signali stižu samo iz oblasti koje si potvrdio mini-testom ili sertifikatom.</p><button type="button" class="btn btn-primary mt-16" data-a="verify">Potvrdi oblast</button></div>`
+        : !tabla.length
+          ? `<div class="card empty"><p class="strong">Trenutno nema otvorenih signala u tvojim oblastima.</p></div>`
+          : `<ul class="cards cards-2">${tabla.map((s) => `<li><article class="card item">
+              <div class="who who-3">
+                ${geoAvatar(s.autor_code, "avatar-sm")}
+                <div class="who-text"><h3>Učenik ${esc(s.autor_code)}</h3><p class="muted xs">${fmtDate(s.created_at)}</p></div>
+                ${reportBtn(s.autor_code, "signal: " + s.naslov)}
+              </div>
+              <p class="small strong mt-12">${esc(s.naslov)}</p>
+              ${s.opis ? `<p class="small mt-4">${esc(s.opis)}</p>` : ""}
+              <div class="chips chips-tight mt-12">${catBadge(s.oblast.slug)}${tagSpan(levelLabel(s.nivo))}</div>
+              <div class="item-foot row-actions"><button type="button" class="btn btn-primary" data-accept="${s.id}">${ic("check")}Prihvati signal</button>
+                ${je_mod() ? `<button type="button" class="btn btn-ghost btn-sm" data-ukloni-sig="${s.id}">${ic("trash-2")}Ukloni (moderator)</button>` : ""}</div>
+            </article></li>`).join("")}</ul>`}
+    </section>
 
     <section aria-label="Status mentora" class="pro">
       <div class="pro-top">
@@ -416,25 +439,6 @@ async function mentorDashboard() {
       <ul class="cards cards-3 cards-top">${moja.map((m) => `<li>${mentorstvoCard(m)}</li>`).join("")}</ul>
     </section>` : ""}
 
-    <section aria-labelledby="signali-naslov" class="stack">
-      <h2 id="signali-naslov" class="h-xl">Signali učenika</h2>
-      ${!predaje.length
-        ? `<div class="card empty"><p class="strong">Prvo potvrdi oblast koju predaješ.</p><p class="muted small mt-4">Signali stižu samo iz oblasti koje predaješ.</p><button type="button" class="btn btn-primary mt-16" data-a="verify">Potvrdi oblast</button></div>`
-        : !tabla.length
-          ? `<div class="card empty"><p class="strong">Trenutno nema otvorenih signala u tvojim oblastima.</p></div>`
-          : `<ul class="cards cards-2">${tabla.map((s) => `<li><article class="card item">
-              <div class="who who-3">
-                ${geoAvatar(s.autor_code, "avatar-sm")}
-                <div class="who-text"><h3>Učenik ${esc(s.autor_code)}</h3><p class="muted xs">${fmtDate(s.created_at)}</p></div>
-                ${reportBtn(s.autor_code, "signal: " + s.naslov)}
-              </div>
-              <p class="small strong mt-12">${esc(s.naslov)}</p>
-              ${s.opis ? `<p class="small mt-4">${esc(s.opis)}</p>` : ""}
-              <div class="chips chips-tight mt-12">${catBadge(s.oblast.slug)}${tagSpan(levelLabel(s.nivo))}</div>
-              <div class="item-foot row-actions"><button type="button" class="btn btn-primary" data-accept="${s.id}">${ic("check")}Prihvati signal</button>
-                ${je_mod() ? `<button type="button" class="btn btn-ghost btn-sm" data-ukloni-sig="${s.id}">${ic("trash-2")}Ukloni (moderator)</button>` : ""}</div>
-            </article></li>`).join("")}</ul>`}
-    </section>
 
     <details class="card pad">
       <summary class="small strong icon-text">${ic("trophy")}Kako dobijaš poene i tvoja istorija</summary>
@@ -461,6 +465,7 @@ const FALLBACK = [
 ];
 
 function openSignal() {
+  if (mode() !== "ucenik") return flash("Signal šalješ u režimu Učenik — prebaci se u vrhu stranice.", true);
   let text = "";
   let picked = null;
   let level = me.vestine.find((v) => v.uloga === "uci")?.nivo ?? "pocetni";
@@ -528,7 +533,7 @@ function openSignal() {
 
 // ---------- Crtanje i klikovi ----------
 async function render() {
-  // iz obaveštenja: /istrazi#m-12 (ili #m-12-poruke) → prava uloga, istakni karticu, otvori razgovor
+  // iz obaveštenja: /signali#m-12 (ili #m-12-poruke) → prava uloga, istakni karticu, otvori razgovor
   const h = location.hash.match(/^#m-(\d+)(-poruke)?$/);
   if (h && me) {
     const cilj = (await api("/mentorstva").catch(() => [])).find((x) => x.id === Number(h[1]));

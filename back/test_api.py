@@ -66,7 +66,18 @@ kart = ok(c.get("/mentori?oblast=it", headers=U)); assert len(kart) == 1 and kar
 code = kart[0]["anon_code"]
 # signal → mentor prihvata (brz odgovor) → učenik prihvata → završeno → ocena
 sig = ok(c.post("/signali", headers=U, json={"oblast": "it", "naslov": "C++ i algoritmi", "opis": "rekurzija", "nivo": "pocetni"}))
+# tabla i prihvatanje samo u modu Mentor; slanje signala samo u modu Učenik
+assert ok(c.get("/signali/tabla", headers=M)) == []                 # Mila je još u modu Učenik
+ok(c.post(f"/signali/{sig['id']}/prihvati", headers=M), 403)
+ok(c.put("/auth/ja/mod", headers=M, json={"mod": "mentor"}))
+ok(c.post("/signali", headers=M, json={"oblast": "it", "naslov": "Mentor ne šalje", "nivo": "pocetni"}), 403)
 assert [s["id"] for s in ok(c.get("/signali/tabla", headers=M))] == [sig["id"]]
+# signal iz oblasti koju mentor nije potvrdio: ne vidi ga i ne može da ga prihvati
+ok(c.put("/anketa", headers=M, json={"vestine": [{"oblast": "it", "uloga": "predaje", "nivo": "napredni"}, {"oblast": "dizajn", "uloga": "predaje", "nivo": "srednji"}, {"oblast": "sport", "uloga": "predaje", "nivo": "srednji"}], "profil": {"stilovi": ["korak"]}}))
+sig_sport = ok(c.post("/signali", headers=U, json={"oblast": "sport", "naslov": "Kondicija", "nivo": "pocetni"}))
+assert sig_sport["id"] not in [s["id"] for s in ok(c.get("/signali/tabla", headers=M))]
+ok(c.post(f"/signali/{sig_sport['id']}/prihvati", headers=M), 403)
+ok(c.post(f"/signali/{sig_sport['id']}/otkazi", headers=U))
 ms = ok(c.post(f"/signali/{sig['id']}/prihvati", headers=M))
 ok(c.post(f"/mentorstva/{ms['id']}/ocena", headers=U, json={"zvezdice": 5}), 409)
 r = ok(c.post(f"/mentorstva/{ms['id']}/prihvati", headers=U)); assert r["otkljucano"] and r["druga_strana"]["ime"] == "Mila" and r["druga_strana"]["godine"] == 17

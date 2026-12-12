@@ -5,7 +5,7 @@ const code = new URLSearchParams(location.search).get("code") ?? "";
 
 async function render() {
   if (!/^M-[A-Z0-9]{2,10}$/.test(code)) {
-    app.innerHTML = `<div class="card empty"><p class="strong">Mentor nije pronađen.</p><a href="/istrazi" class="btn btn-outline mt-16">Nazad na mentore</a></div>`;
+    app.innerHTML = `<div class="card empty"><p class="strong">Mentor nije pronađen.</p><a href="/signali" class="btn btn-outline mt-16">Nazad na mentore</a></div>`;
     return;
   }
   const [p, mentorstva] = await Promise.all([api("/mentori/" + encodeURIComponent(code)), me ? api("/mentorstva").catch(() => []) : []]);
@@ -17,7 +17,7 @@ async function render() {
   const stilovi = p.profil?.stil ? p.profil.stil.split(",").filter(Boolean).map(styleLabel) : [];
 
   app.innerHTML = `<div class="stack-lg">
-    <a href="/istrazi" class="btn btn-ghost btn-sm back-link">${ic("arrow-left")}Svi mentori</a>
+    <a href="/signali" class="btn btn-ghost btn-sm back-link">${ic("arrow-left")}Svi mentori</a>
 
     <section class="card pad profil-head">
       <div class="who who-3">
@@ -47,7 +47,7 @@ async function render() {
             ${v.teme ? `<div class="chips chips-tight mt-8">${v.teme.split(", ").map(tagSpan).join("")}</div>` : ""}
             ${v.verifikacija === "potvrdjena" ? `<div class="mt-8">${verifiedBadge(v)}</div>` : ""}
             ${ja ? "" : `<div class="mt-12">${m
-              ? `<p class="info-box small">${m.status === "aktivno" ? `Mentorstvo je aktivno — <a href="/istrazi#m-${m.id}">otvori</a>` : "Zahtev je poslat. Čeka se odgovor."}</p>`
+              ? `<p class="info-box small">${m.status === "aktivno" ? `Mentorstvo je aktivno — <a href="/signali#m-${m.id}">otvori</a>` : "Zahtev je poslat. Čeka se odgovor."}</p>`
               : `<button type="button" class="btn btn-primary btn-sm" data-zatrazi="${v.oblast.slug}">${ic("send")}Zatraži mentorstvo — ${esc(v.oblast.naziv)}</button>`}</div>`}
           </li>`;
         }).join("")}</ul>

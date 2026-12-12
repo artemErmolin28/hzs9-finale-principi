@@ -25,7 +25,7 @@ async function afterLogin() {
     me = await api("/anketa", { method: "PUT", body: a });
     sessionStorage.removeItem("mentorstvo2-anketa");
   }
-  location.href = "/istrazi";
+  location.href = "/signali";
 }
 
 function loginForm() {
