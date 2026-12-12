@@ -296,7 +296,7 @@ function signalRow(s, { ja = false, akcija = "" } = {}) {
 const sigHead = `<li class="sig-row sig-head" aria-hidden="true"><span>Učenik</span><span>Zna</span><span>Signal</span><span></span></li>`;
 
 async function studentDashboard() {
-  const [mentorstva, signali, arhiva] = await Promise.all([me ? api("/mentorstva") : [], me ? api("/signali/moji") : [], arhivaBroj()]);
+  const [mentorstva, signali] = await Promise.all([me ? api("/mentorstva") : [], me ? api("/signali/moji") : []]);
   const moja = mentorstva.filter((m) => m.moja_uloga === "ucenik");
   const aktivni = signali.filter((s) => s.status === "otvoren" || s.status === "preuzet");
 
@@ -307,7 +307,7 @@ async function studentDashboard() {
         <h1 class="page-title mt-4">Signali</h1>
         <p class="muted small mt-4 measure">Izaberi oznake i napiši šta želiš da naučiš. Signal vide mentori koji su potvrdili tu oblast i znaju te teme — bez tvog imena. Ime se otkriva tek kad oboje prihvatite.</p>
       </div>
-      <div class="card-btns">${arhivaDugme(arhiva)}<button type="button" class="btn btn-primary" data-a="signal">${ic("plus")}Pošalji signal</button></div>
+      <div class="card-btns">${arhivaDugme()}<button type="button" class="btn btn-primary" data-a="signal">${ic("plus")}Pošalji signal</button></div>
     </div>
 
     ${!me ? loginNeeded("slanje signala") : prviKoraci("ucenik", [
@@ -334,8 +334,8 @@ async function studentDashboard() {
 async function mentorDashboard() {
   if (!me) return `<div class="stack-lg"><div><p class="eye">Mentor</p><h1 class="page-title mt-4">Signali učenika</h1></div>${loginNeeded("pregled signala")}</div>`;
   me = await api("/auth/ja");
-  const [tabla, mentorstva, pravila, kursevi, radionice, arhiva] = await Promise.all([
-    api("/signali/tabla"), api("/mentorstva"), api("/poeni"), api("/kursevi").catch(() => []), api("/radionice").catch(() => []), arhivaBroj(),
+  const [tabla, mentorstva, pravila, kursevi, radionice] = await Promise.all([
+    api("/signali/tabla"), api("/mentorstva"), api("/poeni"), api("/kursevi").catch(() => []), api("/radionice").catch(() => []),
   ]);
   const moja = mentorstva.filter((m) => m.moja_uloga === "mentor" && m.status !== "odbijeno");
   const st = me.statistika;
@@ -353,7 +353,7 @@ async function mentorDashboard() {
         <h1 class="page-title mt-4">Signali učenika</h1>
         <p class="muted small mt-4 measure">Signale šalju učenici, bez imena. Vidiš i prihvataš samo signale iz oblasti koje si potvrdio${potvrdjene.length ? `: <strong>${potvrdjene.map((v) => esc(v.oblast.naziv)).join(", ")}</strong>` : ""}.</p>
       </div>
-      ${arhivaDugme(arhiva)}
+      ${arhivaDugme()}
     </div>
 
     ${prviKoraci("mentor", [
@@ -534,8 +534,7 @@ function openSignal() {
 }
 
 // ---------- Arhiva signala: rešeni signali pod šiframa (baza znanja) ----------
-const arhivaBroj = () => (me ? api("/arhiva").then((r) => r.ukupno).catch(() => null) : Promise.resolve(null));
-const arhivaDugme = (broj) => (me ? `<button type="button" class="btn btn-outline" data-a="arhiva">${ic("archive")}Arhiva signala${broj ? ` <span class="count" aria-label="${broj} rešenih">${broj}</span>` : ""}</button>` : "");
+const arhivaDugme = () => (me ? `<button type="button" class="btn btn-outline" data-a="arhiva">${ic("archive")}Arhiva signala</button>` : "");
 
 function arhivaKartica(a, { ukloni = true } = {}) {
   const ko = (uloga, code) => (code ? `${uloga} ${esc(code)}` : `${uloga} · anonimno`);
@@ -565,14 +564,12 @@ function openArhiva() {
       <label for="arh-o" class="sr-only">Oblast</label>
       <select id="arh-o" class="field"><option value="">Sve oblasti</option>${CATEGORIES.map((c) => `<option value="${c.id}">${c.label}</option>`).join("")}</select>
     </div>
-    <p class="muted xs mt-8" data-broj aria-live="polite"></p>
-    <div class="stack mt-12" data-lista><p class="muted small">Učitavanje…</p></div>`;
+    <div class="stack mt-12" data-lista aria-live="polite"><p class="muted small">Učitavanje…</p></div>`;
   const q = m.body.querySelector("#arh-q"), o = m.body.querySelector("#arh-o");
   async function ucitaj() {
     const ja = ++redni;
     const r = await api(`/arhiva?q=${encodeURIComponent(q.value.trim())}&oblast=${encodeURIComponent(o.value)}`).catch((e) => (flash(e.message, true), null));
     if (!r || ja !== redni) return;
-    m.body.querySelector("[data-broj]").textContent = `Prikazano ${r.stavke.length} od ${r.ukupno} rešenih signala`;
     m.body.querySelector("[data-lista]").innerHTML = r.stavke.length ? r.stavke.map((a) => arhivaKartica(a)).join("")
       : `<p class="muted small">Nema rešenih signala za ovu pretragu. Probaj drugu reč ili sve oblasti.</p>`;
     m.draw();
