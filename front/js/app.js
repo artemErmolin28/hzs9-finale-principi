@@ -117,26 +117,6 @@ function renderNav() {
     b.setAttribute("aria-pressed", on);
   });
   const link = document.querySelector("[data-nalog]");
-  // dugme za svetlu/tamnu temu, odmah pre naloga
-  let tema = document.querySelector("[data-tema]");
-  if (!tema) {
-    tema = document.createElement("button");
-    tema.type = "button";
-    tema.dataset.tema = "";
-    tema.className = "tema-btn";
-    tema.addEventListener("click", () => {
-      const t = document.documentElement.dataset.theme === "dark" ? "light" : "dark";
-      document.documentElement.dataset.theme = t;
-      localStorage.setItem("tema", t);
-      renderNav();
-    });
-    link.before(tema);
-  }
-  const tamna = document.documentElement.dataset.theme === "dark";
-  tema.innerHTML = `${ic(tamna ? "sun" : "moon")}<span>${tamna ? "Svetla" : "Tamna"}</span>`;
-  tema.setAttribute("aria-label", tamna ? "Uključi svetlu temu" : "Uključi tamnu temu");
-  tema.title = tema.getAttribute("aria-label");
-  lucide.createIcons();
   // link ka admin panelu samo za moderatore i admine
   let adm = document.querySelector("[data-admin-link]");
   if (je_mod() && !adm && link) {
@@ -149,11 +129,87 @@ function renderNav() {
   }
   if (!je_mod()) adm?.remove();
   if (!link) return;
-  link.innerHTML = me ? `<span class="nav-av" data-uloga="${me.uloga}">${esc(inicijali(me.ime))}</span>` : `${ic("log-in")}<span>Prijava</span>`;
+  link.innerHTML = me ? `<span class="nav-av" data-uloga="${me.uloga}">${esc(inicijali(me.ime))}</span>` : `${ic("circle-user-round")}<span>Prijava</span>`;
   link.classList.toggle("nav-av-link", !!me);
-  if (me) link.setAttribute("aria-label", `Moj nalog: ${me.ime}`);
-  else link.removeAttribute("aria-label");
+  link.setAttribute("aria-label", me ? `Meni naloga: ${me.ime}` : "Meni: prijava i izgled");
   link.title = me ? `${me.ime} · ${ULOGE[me.uloga]}` : "";
+  renderUserMenu(link);
+}
+
+// ---------- Padajući meni naloga (klik na krug) ----------
+const TEME = [["light", "sun", "Svetla"], ["dark", "moon", "Tamna"], ["", "monitor", "Sistem"]];
+const sistemTema = () => (window.matchMedia && matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light");
+function postaviTemu(t) {
+  if (t) localStorage.setItem("tema", t);
+  else localStorage.removeItem("tema");
+  document.documentElement.dataset.theme = t || sistemTema();
+}
+window.matchMedia?.("(prefers-color-scheme: dark)").addEventListener?.("change", () => {
+  if (!localStorage.getItem("tema")) postaviTemu("");
+});
+
+function renderUserMenu(link) {
+  let menu = document.getElementById("user-menu");
+  if (!menu) {
+    menu = document.createElement("div");
+    menu.id = "user-menu";
+    menu.className = "user-menu";
+    menu.hidden = true;
+    link.setAttribute("aria-haspopup", "true");
+    link.setAttribute("aria-controls", "user-menu");
+    link.closest(".nav-in").append(menu);
+    const zatvori = (fokus) => {
+      menu.hidden = true;
+      link.setAttribute("aria-expanded", "false");
+      if (fokus) link.focus();
+    };
+    link.addEventListener("click", (e) => {
+      e.preventDefault();
+      menu.hidden = !menu.hidden;
+      link.setAttribute("aria-expanded", String(!menu.hidden));
+      if (!menu.hidden) menu.querySelector("a, button")?.focus();
+    });
+    document.addEventListener("click", (e) => {
+      if (!menu.hidden && !menu.contains(e.target) && !link.contains(e.target)) zatvori(false);
+    });
+    document.addEventListener("keydown", (e) => {
+      if (e.key === "Escape" && !menu.hidden) zatvori(true);
+    });
+    menu.addEventListener("click", (e) => {
+      const t = e.target.closest("[data-tema-set]");
+      if (t) {
+        postaviTemu(t.dataset.temaSet);
+        renderUserMenu(link);
+      }
+      if (e.target.closest("[data-odjava]")) logout();
+    });
+  }
+  const izbor = localStorage.getItem("tema") || "";
+  const stavka = (href, ikona, tekst, cls = "") => `<a href="${href}" class="um-item ${cls}">${ic(ikona)}<span>${tekst}</span></a>`;
+  menu.innerHTML = `
+    ${me
+      ? `<div class="um-head">
+          <span class="nav-av um-av" data-uloga="${me.uloga}">${esc(inicijali(me.ime))}</span>
+          <div class="um-who"><strong>${esc(me.ime)}</strong><span>${ulogaBadge(me.uloga)}<span class="um-code" title="Tvoja javna šifra — nju vide drugi">${esc(me.anon_code)}</span></span></div>
+        </div>
+        <nav class="um-list" aria-label="Nalog">
+          ${stavka("/nalog", "user-round", "Moj nalog")}
+          ${stavka("/anketa", "clipboard-list", "Moja anketa")}
+          ${je_mod() ? stavka("/admin", "shield-check", "Admin panel") : ""}
+        </nav>`
+      : `<div class="um-head um-guest"><span class="um-av-guest">${ic("user-round")}</span><div class="um-who"><strong>Nisi prijavljen</strong><span class="xs muted">Prijavi se da tražiš ili budeš mentor.</span></div></div>
+        <nav class="um-list" aria-label="Nalog">
+          ${stavka("/nalog", "log-in", "Prijava")}
+          ${stavka("/nalog?tab=registracija", "user-plus", "Napravi nalog")}
+        </nav>`}
+    <div class="um-theme">
+      <p class="um-label">Izgled</p>
+      <div class="um-seg" role="group" aria-label="Tema">
+        ${TEME.map(([v, i, l]) => `<button type="button" data-tema-set="${v}" aria-pressed="${izbor === v}" class="${izbor === v ? "on" : ""}">${ic(i)}${l}</button>`).join("")}
+      </div>
+    </div>
+    ${me ? `<button type="button" class="um-item um-out" data-odjava>${ic("log-out")}<span>Odjavi se</span></button>` : ""}`;
+  lucide.createIcons();
 }
 
 // ---------- Uloge i prijave ----------

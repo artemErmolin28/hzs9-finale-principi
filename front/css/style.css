@@ -475,14 +475,42 @@ details > summary { cursor: pointer; }
 }
 /* tamnoplave površine (status mentora, korak 02) ostaju tamne, samo malo svetlije od pozadine */
 :root[data-theme="dark"] .pro, :root[data-theme="dark"] .step-dark { --primary: oklch(0.31 0.05 219); --primary-fg: oklch(0.95 0 0); border: 1px solid var(--border); }
-.tema-btn { display: inline-flex; align-items: center; justify-content: center; padding: 8px; border-radius: 8px; color: var(--muted-fg); }
-.tema-btn:hover { background: var(--secondary); color: var(--foreground); }
-.tema-btn span { display: none; }
+
+/* ---------- Padajući meni naloga ---------- */
+.nav-in { position: relative; }
+.user-menu { position: absolute; top: calc(100% + 6px); right: 16px; z-index: 60; width: 292px; padding: 8px; border: 1px solid var(--border); border-radius: 18px; background: var(--card); box-shadow: 0 24px 48px -12px oklch(0 0 0 / 0.28), 0 2px 6px oklch(0 0 0 / 0.06); transform-origin: top right; animation: um-in 0.16s ease-out; }
+.user-menu[hidden] { display: none; }
+@keyframes um-in { from { opacity: 0; transform: translateY(-6px) scale(0.98); } }
+.um-head { display: flex; align-items: center; gap: 12px; padding: 10px 10px 14px; border-bottom: 1px solid var(--border); }
+.um-av { width: 44px; height: 44px; font-size: 16px; flex-shrink: 0; }
+.um-av-guest { display: inline-flex; align-items: center; justify-content: center; width: 44px; height: 44px; border-radius: 50%; background: var(--secondary); color: var(--muted-fg); flex-shrink: 0; }
+.um-av-guest svg.lucide { width: 22px; height: 22px; }
+.um-who { display: grid; gap: 4px; min-width: 0; }
+.um-who strong { font-family: var(--font-display); font-size: 15px; line-height: 1.2; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.um-who > span { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.um-code { font-family: var(--font-mono); font-size: 11px; color: var(--muted-fg); }
+.um-list { display: grid; gap: 2px; padding: 6px 0; border-bottom: 1px solid var(--border); }
+.um-item { display: flex; align-items: center; gap: 10px; width: 100%; padding: 9px 10px; border-radius: 10px; font-size: 14px; font-weight: 500; color: var(--foreground); text-align: left; }
+.um-item svg.lucide { width: 18px; height: 18px; color: var(--muted-fg); }
+.um-item:hover, .um-item:focus-visible { background: var(--secondary); }
+.um-item:hover svg.lucide { color: var(--foreground); }
+.um-theme { padding: 10px; }
+.um-label { margin-bottom: 8px; font-size: 12px; font-weight: 600; color: var(--muted-fg); }
+.um-seg { display: grid; grid-template-columns: repeat(3, 1fr); gap: 4px; padding: 4px; border-radius: 12px; background: var(--secondary); }
+.um-seg button { display: flex; flex-direction: column; align-items: center; gap: 3px; padding: 8px 4px; border-radius: 9px; font-size: 12px; font-weight: 600; color: var(--muted-fg); transition: background 0.15s, color 0.15s; }
+.um-seg button svg.lucide { width: 18px; height: 18px; }
+.um-seg button:hover { color: var(--foreground); }
+.um-seg button.on { background: var(--card); color: var(--foreground); box-shadow: 0 1px 3px oklch(0 0 0 / 0.15); }
+.um-out { margin-top: 2px; border-top: 1px solid var(--border); border-radius: 0 0 10px 10px; color: oklch(0.58 0.19 27); }
+.um-out svg.lucide { color: currentColor; }
+.um-out:hover { background: color-mix(in srgb, oklch(0.58 0.19 27) 10%, transparent); }
+:root[data-theme="dark"] .um-out { color: oklch(0.72 0.16 27); }
+.nav-links a[data-nalog][aria-expanded="true"] .nav-av { box-shadow: 0 0 0 3px color-mix(in oklch, var(--primary) 35%, transparent); }
 @media (max-width: 639px) {
-  .tema-btn { flex: 1; flex-direction: column; gap: 2px; padding: 6px 2px; border-radius: 10px; font-size: 11px; font-weight: 500; }
-  .tema-btn svg.lucide { width: 20px; height: 20px; }
-  .tema-btn span { display: block; }
+  .user-menu { position: fixed; top: auto; left: 8px; right: 8px; bottom: calc(72px + env(safe-area-inset-bottom)); width: auto; transform-origin: bottom right; }
 }
+@media (prefers-reduced-motion: reduce) { .user-menu { animation: none; } }
+
 /* admin na telefonu: kartice se skroluju, pločice ne guraju stranu u širinu */
 .tabs { overflow-x: auto; }
 .tab { flex-shrink: 0; }
