@@ -545,3 +545,25 @@ details > summary { cursor: pointer; }
 .card.item.istaknut { box-shadow: 0 0 0 3px color-mix(in oklch, var(--primary) 35%, transparent); transition: box-shadow 0.3s; }
 .filter-chips { display: flex; flex-wrap: wrap; gap: 8px; }
 .field-auto { width: auto; min-width: 160px; }
+
+/* ---------- Obaveštenje o kolačićima ---------- */
+#kolacici { position: fixed; left: 16px; bottom: 16px; z-index: 90; width: min(440px, calc(100vw - 32px)); max-height: calc(100dvh - 32px); overflow-y: auto; padding: 18px; border: 1px solid var(--border); border-radius: 18px; background: var(--card); box-shadow: 0 24px 48px -12px oklch(0 0 0 / 0.3), 0 2px 6px oklch(0 0 0 / 0.06); opacity: 0; transform: translateY(16px); transition: opacity 0.25s, transform 0.25s; }
+#kolacici.vidljivo { opacity: 1; transform: none; }
+.kol-head { display: flex; gap: 14px; }
+.kol-ic { display: inline-flex; align-items: center; justify-content: center; width: 40px; height: 40px; flex-shrink: 0; border-radius: 12px; background: color-mix(in srgb, var(--star) 16%, transparent); color: var(--star); }
+.kol-ic svg.lucide { width: 22px; height: 22px; }
+#kolacici h2 { font-size: 16px; font-weight: 700; }
+#kolacici p { margin-top: 4px; font-size: 13px; color: var(--muted-fg); }
+.kol-detalji { display: grid; gap: 8px; margin-top: 14px; padding: 12px; border-radius: 12px; background: var(--background); font-size: 12px; }
+.kol-detalji[hidden] { display: none; }
+.kol-detalji li { display: grid; gap: 1px; }
+.kol-detalji b { font-weight: 600; color: var(--foreground); }
+.kol-detalji span { color: var(--muted-fg); }
+.kol-btns { display: flex; justify-content: flex-end; gap: 8px; margin-top: 14px; }
+.kol-link { padding: 0; font: inherit; color: inherit; text-decoration: underline; text-underline-offset: 3px; }
+.kol-link:hover { color: var(--foreground); }
+@media (max-width: 639px) {
+  #kolacici { left: 8px; right: 8px; width: auto; bottom: calc(72px + env(safe-area-inset-bottom)); max-height: calc(100dvh - 96px); }
+  .kol-btns .btn { flex: 1; }
+}
+@media (prefers-reduced-motion: reduce) { #kolacici { transition: none; } }

@@ -93,6 +93,8 @@ async function start(render) {
   pageRender = render;
   document.querySelectorAll("[data-mode]").forEach((b) => b.addEventListener("click", () => setMode(b.dataset.mode)));
   showLoading();
+  kolaciciUFuteru();
+  if (!procitajKolacic("kolacici")) banerKolacica();
   await loadMe().catch(() => {});
   await loadObavestenja();
   await refresh();
@@ -624,4 +626,71 @@ function openVerification() {
   });
 
   draw();
+}
+
+// ---------- Kolačići (cookies) ----------
+// Sajt koristi samo neophodne kolačiće i localStorage — nema reklama ni praćenja.
+// Da je korisnik video obaveštenje pamti se u kolačiću "kolacici" godinu dana.
+function postaviKolacic(ime, vrednost, dana = 365) {
+  const bezbedno = location.protocol === "https:" ? "; Secure" : "";
+  document.cookie = `${ime}=${encodeURIComponent(vrednost)}; max-age=${dana * 86400}; path=/; SameSite=Lax${bezbedno}`;
+}
+function procitajKolacic(ime) {
+  const par = document.cookie.split("; ").find((c) => c.startsWith(ime + "="));
+  return par ? decodeURIComponent(par.slice(ime.length + 1)) : null;
+}
+
+function banerKolacica(detalji = false) {
+  document.getElementById("kolacici")?.remove();
+  const el = document.createElement("section");
+  el.id = "kolacici";
+  el.setAttribute("aria-label", "Obaveštenje o kolačićima");
+  el.innerHTML = `
+    <div class="kol-head">
+      <span class="kol-ic">${ic("cookie")}</span>
+      <div>
+        <h2>Kolačići</h2>
+        <p>Koristimo samo ono što je neophodno da sajt radi: da ostaneš prijavljen i da zapamtimo tvoja podešavanja. Nema reklama ni praćenja.</p>
+      </div>
+    </div>
+    <ul class="kol-detalji" ${detalji ? "" : "hidden"}>
+      <li><b>kolacici</b><span>kolačić, 1 godina — pamti da si video ovo obaveštenje</span></li>
+      <li><b>prijava</b><span>localStorage — tvoja sesija; briše se kad se odjaviš</span></li>
+      <li><b>tema i uloga</b><span>localStorage — svetla/tamna tema i Učenik/Mentor</span></li>
+      <li><b>preskočeni mentori</b><span>localStorage — da ti ih ne prikazujemo ponovo</span></li>
+      <li><b>anketa</b><span>sessionStorage — nedovršena anketa dok se ne prijaviš; briše se kad zatvoriš karticu</span></li>
+      <li><b>fontovi i ikonice</b><span>učitavaju se sa Google Fonts i unpkg; oni ne postavljaju kolačiće</span></li>
+    </ul>
+    <div class="kol-btns">
+      <button type="button" class="btn btn-ghost" data-k="detalji" aria-expanded="${detalji}">${detalji ? "Sakrij detalje" : "Detalji"}</button>
+      <button type="button" class="btn btn-primary" data-k="ok">Razumem</button>
+    </div>`;
+  el.addEventListener("click", (e) => {
+    const k = e.target.closest("[data-k]")?.dataset.k;
+    if (k === "detalji") {
+      const lista = el.querySelector(".kol-detalji");
+      lista.hidden = !lista.hidden;
+      e.target.textContent = lista.hidden ? "Detalji" : "Sakrij detalje";
+      e.target.setAttribute("aria-expanded", String(!lista.hidden));
+    } else if (k === "ok") {
+      postaviKolacic("kolacici", "prihvaceno");
+      el.classList.remove("vidljivo");
+      setTimeout(() => el.remove(), 250);
+    }
+  });
+  document.body.append(el);
+  lucide.createIcons();
+  setTimeout(() => el.classList.add("vidljivo"), 20);
+}
+
+// Link "Kolačići" u podnožju svake strane — ponovo otvara obaveštenje sa detaljima.
+function kolaciciUFuteru() {
+  const mesto = document.querySelector(".footer-in p");
+  if (!mesto || document.querySelector(".kol-link")) return;
+  const b = document.createElement("button");
+  b.type = "button";
+  b.className = "kol-link";
+  b.textContent = "Kolačići";
+  b.addEventListener("click", () => banerKolacica(true));
+  mesto.append(" · ", b);
 }
