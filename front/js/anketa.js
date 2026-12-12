@@ -84,7 +84,7 @@ function render() {
     </div>`}
     <div class="survey-step mt-24">${[stepOne, stepTwo, stepThree, profileCard][step - 1]()}</div>
     ${done ? "" : `<div class="survey-nav">
-      <button type="button" class="btn btn-outline" data-a="back" ${step === 1 ? "disabled" : ""}>${ic("arrow-left")}Nazad</button>
+      <button type="button" class="btn btn-outline" data-a="back">${ic("arrow-left")}Nazad</button>
       <button type="button" class="btn btn-primary" data-a="next" ${canNext ? "" : "disabled"}>${step === TOTAL ? "Prikaži moj profil" : "Dalje"}${ic("arrow-right")}</button>
     </div>`}`;
 }
@@ -102,6 +102,7 @@ app.addEventListener("click", (e) => {
   if (d.level) level = d.level;
   if (d.goal) goal = d.goal;
   if (d.style) styles = toggle(styles, d.style);
+  if (d.a === "back" && step === 1) return (location.href = "/"); // sa prvog koraka nazad na početnu
   if (d.a === "back") step--;
   if (d.a === "next") step++;
   if (d.a === "edit") step = TOTAL;
