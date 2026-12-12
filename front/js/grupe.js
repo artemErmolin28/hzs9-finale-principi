@@ -2,7 +2,24 @@
 
 const app = document.getElementById("app");
 
+const dan = (iso) => {
+  const d = new Date(iso).toLocaleDateString("sr-Latn-RS", { weekday: "long", day: "numeric", month: "long" });
+  return d[0].toUpperCase() + d.slice(1);
+};
+const sat = (iso) => new Date(iso).toLocaleTimeString("sr-Latn-RS", { hour: "2-digit", minute: "2-digit" });
+
+// Otključano posle prijave (i mentoru): tačan termin + kako se učestvuje.
+const pristup = (w) => `<div class="pristup">
+  <p class="xs muted">Termin</p>
+  <p class="strong icon-text">${ic("calendar-clock")}${dan(w.vreme)} u ${sat(w.vreme)}h <span class="xs muted">(${kadJe(w.vreme)} · ${w.trajanje_min} min)</span></p>
+  <p class="xs muted mt-8">Kako da učestvuješ</p>
+  ${w.link ? `<p class="small icon-text">${ic(/^https?:\/\//.test(w.link) ? "video" : "map-pin")}${/^https?:\/\//.test(w.link) ? `<a href="${esc(w.link)}" target="_blank" rel="noopener noreferrer">Uđi u poziv</a> <span class="xs muted pristup-link">${esc(w.link)}</span>` : esc(w.link)}</p>` : ""}
+  ${w.uputstvo ? `<p class="small pristup-uputstvo">${esc(w.uputstvo)}</p>` : ""}
+  ${!w.link && !w.uputstvo ? `<p class="small muted">Mentor još nije dodao link ni uputstvo.</p>` : ""}
+</div>`;
+
 function workshopCard(w) {
+  const otkljucano = (w.prijavljen || w.moja) && w.status !== "odrzana"; // termin je tada u bloku "pristup"
   const full = w.broj_ucesnika >= w.max_ucesnika;
   let actions;
   if (w.moja)
@@ -17,27 +34,29 @@ function workshopCard(w) {
         ? `<p class="info-box">Ocenio si ovu radionicu. Hvala!</p>`
         : `<button type="button" class="btn btn-primary btn-block" data-rate="${w.id}">${ic("star")}Oceni mentora radionice</button>`;
   else if (w.prijavljen)
-    actions = `<p class="ok-box ok-strong icon-text">${ic("check")}Mesto ti je rezervisano</p>
-      ${w.link ? `<p class="small">${ic("link", "inline-ic")} ${/^https?:\/\//.test(w.link) ? `<a href="${esc(w.link)}" target="_blank" rel="noopener noreferrer">${esc(w.link)}</a>` : esc(w.link)}</p>` : ""}
-      <button type="button" class="btn btn-outline btn-block" data-leave="${w.id}">Odjavi se</button>`;
-  else actions = `<button type="button" class="btn btn-primary btn-block" data-join="${w.id}" ${full ? "disabled" : ""}>${full ? "Popunjeno" : "Pridruži se grupi"}</button>`;
+    actions = `${pristup(w)}
+      <button type="button" class="btn btn-ghost btn-sm" data-leave="${w.id}">Odjavi se sa radionice</button>`;
+  else actions = `<button type="button" class="btn btn-primary btn-block" data-join="${w.id}" ${full ? "disabled" : ""}>${full ? `${ic("lock")}Popunjeno` : `${ic("user-plus")}Prijavi se na radionicu`}</button>
+    <p class="xs muted icon-text">${ic("lock-keyhole", "inline-ic")}Tačno vreme i pristup se otključavaju posle prijave</p>`;
+  if (w.moja && w.status !== "odrzana") actions = pristup(w) + actions;
 
   const kal = (w.prijavljen || w.moja) && w.status !== "odrzana"
     ? gcalBtn({ naslov: `MentorHub radionica — ${w.naslov}`, vreme: w.vreme, minuta: w.trajanje_min, opis: w.opis, mesto: w.link ?? "" }) : "";
   return `<article class="card item ${w.moja ? "own" : ""}" id="r-${w.id}">
     <div class="row-between">
-      ${catBadge(w.oblast.slug)}
+      <div class="chips chips-tight">${catBadge(w.oblast.slug)}${w.prijavljen && w.status !== "odrzana" ? `<span class="prijavljen-bedz">${ic("circle-check")}Prijavljen si</span>` : ""}</div>
       ${w.moja ? "" : reportBtn(w.mentor_code, "radionica: " + w.naslov)}
     </div>
     <h2 class="h-lg mt-12">${esc(w.naslov)}</h2>
     ${w.opis ? `<p class="muted small mt-4">${esc(w.opis)}</p>` : ""}
     <div class="seats mt-12" title="${w.broj_ucesnika} od ${w.max_ucesnika} mesta">
-      <span class="xs muted icon-text">${ic("users")}${full ? "Popunjeno" : `Slobodno ${w.max_ucesnika - w.broj_ucesnika} od ${w.max_ucesnika} mesta`}</span>
-      <span class="bar" role="presentation"><span style="width:${Math.round((100 * w.broj_ucesnika) / w.max_ucesnika)}%"></span></span>
+      <span class="row-between"><span class="xs icon-text"><span class="muted">${ic("users")}</span><strong>${w.broj_ucesnika} / ${w.max_ucesnika}</strong>&nbsp;mesta popunjeno</span>
+        <span class="xs ${full ? "c-danger strong" : "muted"}">${full ? "Popunjeno" : `još ${w.max_ucesnika - w.broj_ucesnika} slobodno`}</span></span>
+      <span class="bar ${full ? "bar-pun" : ""}" role="progressbar" aria-label="Popunjenost" aria-valuemin="0" aria-valuemax="${w.max_ucesnika}" aria-valuenow="${w.broj_ucesnika}"><span style="width:${Math.round((100 * w.broj_ucesnika) / w.max_ucesnika)}%"></span></span>
     </div>
     <dl class="meta">
       <div class="icon-text">${ic("presentation", "muted")}<dt class="sr-only">Mentor</dt><dd>${w.moja ? "Ti" : `<a href="${mentorHref(w.mentor_code)}" class="who-link">Mentor ${esc(w.mentor_code)}</a>`} · ${levelLabel(w.nivo)}</dd></div>
-      <div class="icon-text">${ic("calendar", "muted")}<dt class="sr-only">Termin</dt><dd class="xs">${fmtDate(w.vreme)} · ${w.trajanje_min} min</dd></div>
+      ${otkljucano ? "" : `<div class="icon-text">${ic("calendar", "muted")}<dt class="sr-only">Termin</dt><dd class="xs">${w.status === "odrzana" ? fmtDate(w.vreme) : dan(w.vreme)} · ${w.trajanje_min} min</dd></div>`}
     </dl>
     <div class="item-foot stack-sm" aria-live="polite">${actions}${kal}
       ${je_mod() && !w.moja && w.status !== "odrzana" ? `<button type="button" class="btn btn-ghost btn-sm" data-ukloni="${w.id}">${ic("trash-2")}Otkaži radionicu (moderator)</button>` : ""}</div>
@@ -46,7 +65,9 @@ function workshopCard(w) {
 
 async function render() {
   const radionice = await api("/radionice");
-  const predstojece = radionice.filter((w) => w.status !== "odrzana").sort((a, b) => new Date(a.vreme) - new Date(b.vreme));
+  const sve = radionice.filter((w) => w.status !== "odrzana").sort((a, b) => new Date(a.vreme) - new Date(b.vreme));
+  const moje = sve.filter((w) => w.prijavljen || w.moja);
+  const predstojece = sve.filter((w) => !w.prijavljen && !w.moja);
   const odrzane = radionice.filter((w) => w.status === "odrzana");
   // kalendar: predstojeće grupisane po danu
   const poDanu = new Map();
@@ -64,17 +85,22 @@ async function render() {
       <div>
         <p class="eye">Grupe</p>
         <h1 class="page-title mt-4">Grupne radionice</h1>
-        <p class="muted small mt-4 measure">Nekoliko učenika sličnog nivoa, jedan mentor, jedan termin.</p>
+        <p class="muted small mt-4 measure">Jedan mentor, grupa učenika, jedan termin. Prijavi se i otključaj tačno vreme i link za učešće.</p>
       </div>
-      ${mode() === "mentor" ? `<button type="button" class="btn btn-primary" data-a="new">${ic("plus")}Zakaži grupnu radionicu</button>` : ""}
+      ${mode() === "mentor" ? `<button type="button" class="btn btn-primary" data-a="new">${ic("plus")}Kreiraj radionicu</button>` : ""}
     </div>
     ${me ? "" : loginNeeded("prijavu na radionicu")}
+    ${moje.length ? `<section class="dan moje-radionice" aria-labelledby="moje-r">
+      <h2 id="moje-r" class="h-xl icon-text">${ic("circle-check")}Moje radionice <span class="muted xs">${moje.length}</span></h2>
+      <ul class="cards cards-2">${moje.map((w) => `<li>${workshopCard(w)}</li>`).join("")}</ul>
+    </section>` : ""}
+    ${moje.length && predstojece.length ? `<h2 class="h-xl">Sve radionice</h2>` : ""}
     ${predstojece.length
       ? [...poDanu.values()].map((dan) => `<section class="dan" aria-label="${esc(naslovDana(dan[0]))}">
           <h2 class="dan-naslov">${ic("calendar-days")}${esc(naslovDana(dan[0]))} <span class="muted xs">${dan.length === 1 ? "1 radionica" : dan.length + " radionice"}</span></h2>
           <ul class="cards cards-2">${dan.map((w) => `<li>${workshopCard(w)}</li>`).join("")}</ul>
         </section>`).join("")
-      : `<div class="card empty"><p class="strong">Još nema zakazanih radionica.</p><p class="muted small mt-4">Mentori ih zakazuju kad se prebace na Mentor u vrhu stranice.</p></div>`}
+      : moje.length ? "" : `<div class="card empty"><p class="strong">Još nema zakazanih radionica.</p><p class="muted small mt-4">Mentori ih zakazuju kad se prebace na Mentor u vrhu stranice.</p></div>`}
     ${odrzane.length ? `<details class="card pad"><summary class="small strong icon-text">${ic("history")}Održane radionice (${odrzane.length})</summary>
       <ul class="cards cards-2 mt-12">${odrzane.map((w) => `<li>${workshopCard(w)}</li>`).join("")}</ul></details>` : ""}
   </div>`;
@@ -82,7 +108,7 @@ async function render() {
 
 function openWorkshopForm() {
   const potvrdjene = me.vestine.filter((v) => v.uloga === "predaje" && v.verifikacija === "potvrdjena");
-  const m = openModal({ title: "Zakaži grupnu radionicu", description: "Radionicu vode samo mentori u potvrđenoj oblasti.", onClose: refresh });
+  const m = openModal({ title: "Kreiraj radionicu", description: "Termin i pristupni podaci se prikazuju samo prijavljenim učenicima.", wide: true, onClose: refresh });
   if (!potvrdjene.length) {
     m.body.innerHTML = `<div class="stack"><p class="small">Prvo potvrdi oblast koju predaješ (mini-test ili sertifikat).</p>
       <button type="button" class="btn btn-primary btn-block">Potvrdi oblast</button></div>`;
@@ -96,16 +122,19 @@ function openWorkshopForm() {
   m.body.innerHTML = `<form class="stack">
     <div><label for="w-title" class="label">Naziv radionice</label>
       <input id="w-title" name="naslov" required minlength="3" maxlength="160" class="field" placeholder="npr. Uvod u Python kroz male igre"></div>
-    <div><label for="w-opis" class="label">Opis (opciono)</label><textarea id="w-opis" name="opis" rows="2" maxlength="2000" class="field"></textarea></div>
+    <div><label for="w-opis" class="label">Šta ćemo raditi</label><textarea id="w-opis" name="opis" rows="3" maxlength="2000" class="field" placeholder="npr. Pravimo igru pogađanja brojeva od nule. Za početnike, bez prethodnog znanja."></textarea></div>
     <div class="grid-2">
-      <div><label for="w-cat" class="label">Oblast</label><select id="w-cat" name="oblast" class="field">${opts(potvrdjene.map((v) => [v.oblast.slug, v.oblast.naziv]))}</select></div>
+      <div><label for="w-cat" class="label">Oblast (tvoje potvrđene)</label><select id="w-cat" name="oblast" class="field">${opts(potvrdjene.map((v) => [v.oblast.slug, v.oblast.naziv]))}</select></div>
       <div><label for="w-level" class="label">Nivo grupe</label><select id="w-level" name="nivo" class="field">${opts(LEVELS.map((l) => [l.id, l.label]), "pocetni")}</select></div>
-      <div><label for="w-cap" class="label">Broj mesta</label><select id="w-cap" name="max_ucesnika" class="field">${opts(["4", "5", "6", "8", "10", "12"].map((n) => [n, n]), "6")}</select></div>
+      <div><label for="w-cap" class="label">Maksimalan broj učesnika</label><input id="w-cap" name="max_ucesnika" type="number" min="2" max="50" step="1" value="20" required class="field" inputmode="numeric"></div>
       <div><label for="w-dur" class="label">Trajanje</label><select id="w-dur" name="trajanje_min" class="field">${opts([["45", "45 min"], ["60", "60 min"], ["90", "90 min"], ["120", "120 min"]], "60")}</select></div>
     </div>
-    <div><label for="w-when" class="label">Termin</label><input id="w-when" name="vreme" type="datetime-local" required class="field"></div>
-    <div><label for="w-link" class="label">Link za poziv ili adresa (vide samo prijavljeni)</label><input id="w-link" name="link" maxlength="255" class="field" placeholder="https://meet.google.com/…"></div>
-    <button type="submit" class="btn btn-primary btn-block">Zakaži radionicu</button>
+    <div><label for="w-when" class="label">Datum i vreme održavanja</label><input id="w-when" name="vreme" type="datetime-local" required class="field"></div>
+    <fieldset class="stack-sm"><legend class="label icon-text">${ic("lock-keyhole")}Način učestvovanja — vide samo prijavljeni</legend>
+      <div><label for="w-link" class="label-sm">Link (Google Meet, Zoom, Discord) ili adresa</label><input id="w-link" name="link" maxlength="255" class="field" placeholder="https://meet.google.com/… ili Biblioteka grada, sala 2"></div>
+      <div><label for="w-upu" class="label-sm">Uputstvo za pripremu (opciono)</label><textarea id="w-upu" name="uputstvo" rows="2" maxlength="2000" class="field" placeholder="npr. Instaliraj Python 3 i ponesi slušalice. Uđi 5 minuta ranije."></textarea></div>
+    </fieldset>
+    <button type="submit" class="btn btn-primary btn-block">${ic("calendar-plus")}Kreiraj radionicu</button>
   </form>`;
   m.draw();
 
@@ -117,6 +146,7 @@ function openWorkshopForm() {
       naslov: f.naslov.trim(),
       opis: f.opis.trim(),
       link: f.link.trim() || null,
+      uputstvo: f.uputstvo.trim(),
       max_ucesnika: Number(f.max_ucesnika),
       min_ucesnika: 1,
       trajanje_min: Number(f.trajanje_min),
@@ -137,7 +167,7 @@ app.addEventListener("click", (e) => {
   if (!b) return;
   const d = b.dataset;
   if (d.a === "new") return me ? openWorkshopForm() : (location.href = "/nalog");
-  if (d.join) return me ? act(() => api(`/radionice/${d.join}/prijava`, { method: "POST" }), "Prijavljen si na radionicu") : (location.href = "/nalog");
+  if (d.join) return me ? act(() => api(`/radionice/${d.join}/prijava`, { method: "POST" }), "Prijavljen si! Termin i pristup su otključani.") : (location.href = "/nalog");
   if (d.leave) return act(() => api(`/radionice/${d.leave}/prijava`, { method: "DELETE" }), "Odjavljen si");
   if (d.wdone) return act(() => api(`/radionice/${d.wdone}/odrzana`, { method: "POST" }), "Radionica je označena kao održana");
   if (d.report) return openReport(d.report, d.gde);

@@ -80,7 +80,7 @@ async function render() {
       <ul class="cards cards-2">${p.radionice.map((r) => `<li><a class="card item mini-link" href="/grupe#r-${r.id}">
         <div class="chips chips-tight">${catBadge(r.oblast.slug)}<span class="tag">${levelLabel(r.nivo)}</span></div>
         <h3 class="h-lg mt-8">${esc(r.naslov)}</h3>
-        <p class="small mt-8 icon-text">${ic("calendar", "muted")}${fmtDate(r.vreme)} · ${r.trajanje_min} min</p>
+        <p class="small mt-8 icon-text">${ic("calendar", "muted")}${new Date(r.vreme).toLocaleDateString("sr-Latn-RS", { weekday: "long", day: "numeric", month: "long" })} · ${r.trajanje_min} min</p>
         <p class="xs muted mt-4">Slobodno ${r.max_ucesnika - r.broj_ucesnika} od ${r.max_ucesnika} mesta</p>
       </a></li>`).join("")}</ul>
     </section>` : ""}

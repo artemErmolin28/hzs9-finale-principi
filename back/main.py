@@ -2,7 +2,8 @@ import hashlib, hmac, os, secrets
 from datetime import datetime, timedelta, timezone
 from fastapi import FastAPI, Depends, HTTPException, Request
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import JSONResponse
+from fastapi.responses import JSONResponse, Response
+from urllib.parse import quote
 from fastapi.security import HTTPBearer, HTTPAuthorizationCredentials
 from sqlalchemy import or_, text
 from sqlalchemy.exc import DataError
@@ -52,6 +53,8 @@ with engine.begin() as conn:
         conn.execute(text("ALTER TABLE termini ADD COLUMN IF NOT EXISTS nacin varchar(20) NOT NULL DEFAULT 'online'"))
         conn.execute(text("ALTER TABLE termini ADD COLUMN IF NOT EXISTS mesto varchar(255) NOT NULL DEFAULT ''"))
         conn.execute(text("ALTER TABLE obavestenja ADD COLUMN IF NOT EXISTS mentorstvo_id integer REFERENCES mentorstva(id) ON DELETE CASCADE"))
+        conn.execute(text("ALTER TABLE kursevi ADD COLUMN IF NOT EXISTS vodic text NOT NULL DEFAULT ''"))
+        conn.execute(text("ALTER TABLE radionice ADD COLUMN IF NOT EXISTS uputstvo text NOT NULL DEFAULT ''"))
     # sesije starije od 30 dana ne važe — počisti ih
     conn.execute(text("DELETE FROM sesije WHERE created_at < :g"), {"g": sad() - SESIJA_TRAJE})
 
@@ -1009,7 +1012,7 @@ def radionica_out(r: models.Radionica, ja: models.User | None) -> schemas.Radion
         prijavljen=prijavljen, moja=ja is not None and r.mentor_id == ja.id,
         ocenjeno=ja is not None and object_session(r).query(models.Ocena)
             .filter_by(radionica_id=r.id, ucenik_id=ja.id).first() is not None,
-        link=r.link if vidi_link else None)
+        link=r.link if vidi_link else None, uputstvo=r.uputstvo if vidi_link else None)
 
 @app.get("/radionice", response_model=list[schemas.RadionicaOut])
 def list_radionice(oblast: str | None = None, nivo: schemas.Nivo | None = None,
@@ -1111,10 +1114,14 @@ def poklapanje(k: models.Kurs, ucenik: models.User) -> list[str]:
         razlozi.append("tvoj stil učenja")
     return razlozi
 
-def kurs_out(k: models.Kurs, ja: models.User | None, cls=schemas.KursOut):
+def kurs_out(k: models.Kurs, ja: models.User | None, cls=schemas.KursOut, st: schemas.Statistika | None = None):
     upisan = ja is not None and any(u.user_id == ja.id for u in k.upisani)
     moj = ja is not None and k.mentor_id == ja.id
-    return cls(id=k.id, oblast=k.oblast, naslov=k.naslov, opis=k.opis, nivo=k.nivo, teme=lista(k.teme),
+    st = st or statistika(object_session(k), k.mentor)
+    v = predaje(k.mentor, k.oblast_id)
+    return cls(vodic=k.vodic, fajlovi=k.fajlovi, mentor_poeni=st.poeni, mentor_nivo=st.nivo,
+               potvrdjen=v is not None and v.verifikacija == "potvrdjena",
+               id=k.id, oblast=k.oblast, naslov=k.naslov, opis=k.opis, nivo=k.nivo, teme=lista(k.teme),
                stilovi=lista(k.stilovi), trajanje=k.trajanje, created_at=k.created_at,
                mentor_code=k.mentor.anon_code, broj_upisanih=len(k.upisani), upisan=upisan, moj=moj,
                za_tebe=poklapanje(k, ja) if ja else [], link=k.link if (upisan or moj) else None)
@@ -1134,7 +1141,12 @@ def list_kursevi(oblast: str | None = None, nivo: schemas.Nivo | None = None,
         q = q.filter(K.oblast_id == oblast_po_slugu(db, oblast).id)
     if nivo:
         q = q.filter(K.nivo == nivo)
-    return [kurs_out(k, user) for k in q.order_by(K.created_at.desc(), K.id.desc())]
+    statistike = {}   # jedan izračun poena po mentoru, ne po kursu
+    def st(k):
+        if k.mentor_id not in statistike:
+            statistike[k.mentor_id] = statistika(db, k.mentor)
+        return statistike[k.mentor_id]
+    return [kurs_out(k, user, st=st(k)) for k in q.order_by(K.created_at.desc(), K.id.desc())]
 
 @app.post("/kursevi", response_model=schemas.KursObjavljen)
 def create_kurs(data: schemas.KursIn, user: models.User = Depends(current_user), db: Session = Depends(get_db)):
@@ -1145,7 +1157,7 @@ def create_kurs(data: schemas.KursIn, user: models.User = Depends(current_user),
         raise HTTPException(403, "Kurs objavljuje mentor sa potvrđenom oblašću")
     k = models.Kurs(mentor_id=user.id, oblast_id=o.id, naslov=data.naslov.strip(), opis=data.opis.strip(),
                     nivo=data.nivo, teme=", ".join(data.teme), stilovi=",".join(data.stilovi),
-                    trajanje=data.trajanje.strip(), link=(data.link or "").strip() or None)
+                    trajanje=data.trajanje.strip(), link=(data.link or "").strip() or None, vodic=data.vodic.strip())
     db.add(k)
     db.flush()
     # ko uči ovu oblast (iz ankete) → proveri poklapanje i pošalji obaveštenje
@@ -1195,6 +1207,57 @@ def remove_kurs(id: int, user: models.User = Depends(current_user), db: Session 
     db.query(models.Obavestenje).filter_by(kurs_id=k.id).delete()
     db.commit()
     return {"ok": True}
+
+# ---------- prilozi kursa (samo .pdf i .pptx) ----------
+# Fajl stiže kao sirovo telo zahteva (bez multipart biblioteke); ime ide u ?naziv=.
+MAX_FAJL = 10 * 1024 * 1024
+MAX_FAJLOVA = 5
+POTPIS = {"pdf": b"%PDF", "pptx": b"PK\x03\x04"}    # PDF zaglavlje; PPTX je ZIP
+MIME = {"pdf": "application/pdf", "pptx": "application/vnd.openxmlformats-officedocument.presentationml.presentation"}
+
+@app.post("/kursevi/{id}/fajlovi", response_model=schemas.KursOut)
+async def upload_fajl(id: int, naziv: str, request: Request, user: models.User = Depends(current_user),
+                      db: Session = Depends(get_db)):
+    k = aktivan_kurs(db, id)
+    if k.mentor_id != user.id:
+        raise HTTPException(403, "Priloge dodaje samo mentor koji je objavio kurs")
+    tip = naziv.rsplit(".", 1)[-1].lower() if "." in naziv else ""
+    if tip not in POTPIS:
+        raise HTTPException(422, "Dozvoljeni su samo .pdf i .pptx fajlovi")
+    if len(k.fajlovi) >= MAX_FAJLOVA:
+        raise HTTPException(409, f"Kurs može da ima najviše {MAX_FAJLOVA} priloga")
+    if int(request.headers.get("content-length") or 0) > MAX_FAJL:
+        raise HTTPException(413, "Fajl je veći od 10 MB")
+    sadrzaj = await request.body()
+    if len(sadrzaj) > MAX_FAJL:
+        raise HTTPException(413, "Fajl je veći od 10 MB")
+    if not sadrzaj.startswith(POTPIS[tip]):
+        raise HTTPException(422, f"Fajl nije ispravan .{tip}")
+    ime = os.path.basename(naziv.replace("\\", "/")).strip()[:160] or f"prilog.{tip}"
+    k.fajlovi.append(models.KursFajl(naziv=ime, tip=tip, velicina=len(sadrzaj), sadrzaj=sadrzaj))
+    db.commit()
+    return kurs_out(k, user)
+
+@app.get("/kursevi/fajlovi/{fid}")
+def download_fajl(fid: int, db: Session = Depends(get_db)):
+    f = get_or_404(db, models.KursFajl, fid)
+    aktivan_kurs(db, f.kurs_id)
+    # PDF se otvara u browseru, PPTX se preuzima
+    nacin = "inline" if f.tip == "pdf" else "attachment"
+    return Response(f.sadrzaj, media_type=MIME[f.tip], headers={
+        "Content-Disposition": f"{nacin}; filename*=UTF-8''{quote(f.naziv)}",
+        "X-Content-Type-Options": "nosniff"})
+
+@app.delete("/kursevi/fajlovi/{fid}", response_model=schemas.KursOut)
+def delete_fajl(fid: int, user: models.User = Depends(current_user), db: Session = Depends(get_db)):
+    f = get_or_404(db, models.KursFajl, fid)
+    k = aktivan_kurs(db, f.kurs_id)
+    if k.mentor_id != user.id:
+        raise HTTPException(403, "Prilog briše samo mentor koji je objavio kurs")
+    db.delete(f)
+    db.commit()
+    db.refresh(k)
+    return kurs_out(k, user)
 
 # ---------- obaveštenja ----------
 @app.get("/obavestenja", response_model=schemas.ObavestenjaOut)

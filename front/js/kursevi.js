@@ -6,6 +6,84 @@ let filter = "sve"; // sve | za-tebe | moji
 // oblast može da stigne iz adrese, npr. /kursevi?oblast=it (pločice na početnoj)
 let oblastFilter = new URLSearchParams(location.search).get("oblast") ?? "";
 if (!CATEGORIES.some((c) => c.id === oblastFilter)) oblastFilter = "";
+let pretraga = "";
+let kursevi = [];
+
+// ---------- prilozi: samo .pdf i .pptx do 10 MB (server proverava isto) ----------
+const MAX_MB = 10;
+const tipFajla = (ime) => (/\.pdf$/i.test(ime) ? "pdf" : /\.pptx$/i.test(ime) ? "pptx" : null);
+const fajlIkona = (tip) => ic(tip === "pdf" ? "file-text" : "presentation");
+const velicina = (b) => (b < 1024 * 1024 ? `${Math.max(1, Math.round(b / 1024))} KB` : `${(b / 1024 / 1024).toFixed(1)} MB`);
+const fajlUrl = (f) => `${API}/kursevi/fajlovi/${f.id}`;
+
+// Zona za prevlačenje: zove onFiles sa ispravnim fajlovima, a za ostale vraća razlog odbijanja.
+function dropZona(id) {
+  return `<div class="drop-zona" data-drop tabindex="0" role="button" aria-describedby="${id}-pomoc">
+    <input type="file" id="${id}" accept=".pdf,.pptx,application/pdf,application/vnd.openxmlformats-officedocument.presentationml.presentation" multiple hidden>
+    ${ic("upload")}
+    <p class="small strong">Prevuci fajlove ovde ili <span class="link-like">izaberi sa računara</span></p>
+    <p id="${id}-pomoc" class="xs muted">Samo .pdf i .pptx, do ${MAX_MB} MB po fajlu</p>
+  </div>`;
+}
+function vezajDropZonu(root, onFiles) {
+  const zona = root.querySelector("[data-drop]");
+  const input = zona.querySelector("input");
+  const primi = (lista) => {
+    const dobri = [], losi = [];
+    for (const f of lista) {
+      if (!tipFajla(f.name)) losi.push(`${f.name}: dozvoljeni su samo .pdf i .pptx`);
+      else if (f.size > MAX_MB * 1024 * 1024) losi.push(`${f.name}: veći od ${MAX_MB} MB`);
+      else dobri.push(f);
+    }
+    if (losi.length) flash(losi.join(" · "), true);
+    if (dobri.length) onFiles(dobri);
+  };
+  zona.onclick = () => input.click();
+  zona.onkeydown = (e) => (e.key === "Enter" || e.key === " ") && (e.preventDefault(), input.click());
+  input.onchange = () => (primi([...input.files]), (input.value = ""));
+  zona.ondragover = (e) => (e.preventDefault(), zona.classList.add("nad"));
+  zona.ondragleave = () => zona.classList.remove("nad");
+  zona.ondrop = (e) => {
+    e.preventDefault();
+    zona.classList.remove("nad");
+    primi([...e.dataTransfer.files]);
+  };
+}
+const posalji = (kursId, f) => api(`/kursevi/${kursId}/fajlovi?naziv=${encodeURIComponent(f.name)}`, { method: "POST", body: f });
+
+// Pisani vodič, red po red: "# " = podnaslov, "- " = lista, "1. " = numerisana lista, prazan red = novi pasus.
+function vodicHtml(tekst) {
+  const out = [];
+  let lista = null; // { tag, stavke }
+  let pasus = [];
+  const zatvori = () => {
+    if (lista) out.push(`<${lista.tag}>${lista.stavke.map((x) => `<li>${linkIfHttp(x)}</li>`).join("")}</${lista.tag}>`);
+    if (pasus.length) out.push(`<p>${pasus.map(linkIfHttp).join("<br>")}</p>`);
+    lista = null;
+    pasus = [];
+  };
+  for (const red of tekst.split("\n")) {
+    const t = red.trim();
+    const ul = t.match(/^[-*•]\s+(.*)/), ol = t.match(/^\d+[.)]\s+(.*)/);
+    if (!t) zatvori();
+    else if (/^#+\s/.test(t)) (zatvori(), out.push(`<h3>${esc(t.replace(/^#+\s+/, ""))}</h3>`));
+    else if (ul || ol) {
+      const tag = ul ? "ul" : "ol";
+      if (pasus.length || lista?.tag !== tag) zatvori();
+      lista ??= { tag, stavke: [] };
+      lista.stavke.push((ul || ol)[1]);
+    } else {
+      if (lista) zatvori();
+      pasus.push(t);
+    }
+  }
+  zatvori();
+  return out.join("");
+}
+
+const autor = (k) => `${k.moj ? "Ti" : `<a href="${mentorHref(k.mentor_code)}" class="who-link">Mentor ${esc(k.mentor_code)}</a>`}
+  <span class="xs muted">· ${ic("trophy", "inline-ic")}${k.mentor_poeni} poena · ${esc(k.mentor_nivo)}</span>
+  ${k.potvrdjen ? `<span class="potvrdjen" title="Mentor je potvrdio ovu oblast">${ic("badge-check")}Potvrđen</span>` : ""}`;
 
 function courseCard(k) {
   let actions;
@@ -18,31 +96,45 @@ function courseCard(k) {
       <button type="button" class="btn btn-outline btn-block" data-ispis="${k.id}">Ispiši se</button>`;
   else actions = `<button type="button" class="btn btn-primary btn-block" data-upis="${k.id}">${ic("book-open-check")}Upiši se</button>`;
 
+  const sadrzi = [
+    k.vodic ? `<span class="mat">${ic("scroll-text")}Pisani vodič</span>` : "",
+    k.fajlovi.some((f) => f.tip === "pdf") ? `<span class="mat">${ic("file-text")}PDF</span>` : "",
+    k.fajlovi.some((f) => f.tip === "pptx") ? `<span class="mat">${ic("presentation")}PPTX</span>` : "",
+  ].join("");
   return `<article class="card item ${k.moj ? "own" : ""}" id="kurs-${k.id}">
     <div class="row-between">
       <div class="chips chips-tight">${catBadge(k.oblast.slug)}${k.za_tebe.length ? `<span class="za-tebe">${ic("bell-ring")}Za tebe</span>` : ""}</div>
       ${k.moj ? "" : reportBtn(k.mentor_code, "kurs: " + k.naslov)}
     </div>
-    <h2 class="h-lg mt-12">${esc(k.naslov)}</h2>
+    <h2 class="h-lg mt-12"><button type="button" class="naslov-btn" data-otvori="${k.id}">${esc(k.naslov)}</button></h2>
     ${k.opis ? `<p class="muted small mt-4">${esc(k.opis)}</p>` : ""}
+    ${sadrzi ? `<div class="mat-red mt-12" aria-label="Sadrži">${sadrzi}</div>` : ""}
     ${k.teme.length || k.stilovi.length ? `<div class="chips chips-tight mt-12">${k.teme.map(tagSpan).join("")}${k.stilovi.map((s) => tagSpan(styleLabel(s))).join("")}</div>` : ""}
     ${k.za_tebe.length ? reasonLine(k.za_tebe) : ""}
     <dl class="meta">
-      <div class="icon-text">${ic("presentation", "muted")}<dt class="sr-only">Mentor</dt><dd>${k.moj ? "Ti" : `Mentor ${esc(k.mentor_code)}`} · ${levelLabel(k.nivo)}</dd></div>
+      <div class="icon-text">${ic("user-round", "muted")}<dt class="sr-only">Autor</dt><dd>${autor(k)}</dd></div>
+      <div class="icon-text">${ic("signal", "muted")}<dt class="sr-only">Nivo</dt><dd class="xs">${levelLabel(k.nivo)}</dd></div>
       ${k.trajanje ? `<div class="icon-text">${ic("clock", "muted")}<dt class="sr-only">Trajanje</dt><dd class="xs">${esc(k.trajanje)}</dd></div>` : ""}
       <div class="icon-text">${ic("users", "muted")}<dt class="sr-only">Upisani</dt><dd class="xs">${k.broj_upisanih} upisanih</dd></div>
     </dl>
-    <div class="item-foot stack-sm" aria-live="polite">${actions}
+    <div class="item-foot stack-sm" aria-live="polite">
+      <button type="button" class="btn btn-outline btn-block" data-otvori="${k.id}">${ic("book-open")}Otvori kurs</button>
+      ${actions}
       ${je_mod() && !k.moj ? `<button type="button" class="btn btn-ghost btn-sm" data-ukloni="${k.id}">${ic("trash-2")}Ukloni kurs (moderator)</button>` : ""}</div>
   </article>`;
 }
 
+const pogadja = (k) => {
+  const q = pretraga.trim().toLowerCase();
+  return !q || [k.naslov, k.opis, k.vodic, k.mentor_code, ...k.teme].join(" ").toLowerCase().includes(q);
+};
+
 async function render() {
-  const kursevi = await api("/kursevi" + (oblastFilter ? `?oblast=${oblastFilter}` : ""));
+  kursevi = await api("/kursevi" + (oblastFilter ? `?oblast=${oblastFilter}` : ""));
   const zaTebe = kursevi.filter((k) => k.za_tebe.length);
   const moji = kursevi.filter((k) => k.moj);
   if (filter === "moji" && mode() !== "mentor") filter = "sve";
-  const prikaz = filter === "za-tebe" ? zaTebe : filter === "moji" ? moji : kursevi;
+  const prikaz = (filter === "za-tebe" ? zaTebe : filter === "moji" ? moji : kursevi).filter(pogadja);
   const imaAnketu = me?.vestine.some((v) => v.uloga === "uci");
   const chip = (id, text, n) => `<button type="button" class="chip ${filter === id ? "on" : ""}" data-filter="${id}" aria-pressed="${filter === id}">${text}${n === undefined ? "" : ` <span class="xs">(${n})</span>`}</button>`;
 
@@ -52,16 +144,17 @@ async function render() {
       ? `<p class="strong">Još nema kurseva za tvoje teme.</p><p class="muted small mt-4">Čim mentor objavi kurs koji se poklapa sa tvojom anketom, stiže ti obaveštenje.</p>`
       : `<p class="strong">Popuni anketu da bismo znali šta te zanima.</p><a href="/anketa" class="btn btn-primary mt-16">${ic("list-checks")}Anketa u 3 koraka</a>`;
   else if (filter === "moji") prazno = `<p class="strong">Još nisi objavio nijedan kurs.</p>`;
+  else if (pretraga.trim()) prazno = `<p class="strong">Nema kurseva za „${esc(pretraga.trim())}“.</p><p class="muted small mt-4">Probaj drugu reč ili skini filter oblasti.</p>`;
   else prazno = `<p class="strong">Još nema kurseva${oblastFilter ? " u ovoj oblasti" : ""}.</p><p class="muted small mt-4">Mentori ih objavljuju kad se prebace na Mentor u vrhu stranice.</p>`;
 
   app.innerHTML = `<div class="stack-lg">
     <div class="page-head">
       <div>
         <p class="eye">Kursevi</p>
-        <h1 class="page-title mt-4">Kursevi mentora</h1>
-        <p class="muted small mt-4 measure">Lekcije i materijali koje mentori objavljuju za svoju oblast. Kad se pojavi kurs sa temama iz tvoje ankete, javljamo ti u zvoncetu.</p>
+        <h1 class="page-title mt-4">Kursevi i vodiči</h1>
+        <p class="muted small mt-4 measure">Pisana uputstva „kako se to radi“, PDF materijali i prezentacije mentora. Kad se pojavi kurs sa temama iz tvoje ankete, javljamo ti u zvoncetu.</p>
       </div>
-      ${mode() === "mentor" ? `<button type="button" class="btn btn-primary" data-a="new">${ic("plus")}Objavi kurs</button>` : ""}
+      ${mode() === "mentor" ? `<button type="button" class="btn btn-primary" data-a="new">${ic("plus")}Dodaj kurs ili vodič</button>` : ""}
     </div>
     ${me ? "" : loginNeeded("upis na kurs i obaveštenja")}
     <div class="row-between">
@@ -70,16 +163,80 @@ async function render() {
         ${me ? chip("za-tebe", `${ic("bell-ring")}Za tebe`, zaTebe.length) : ""}
         ${me && mode() === "mentor" ? chip("moji", "Moji kursevi", moji.length) : ""}
       </div>
-      <label class="sr-only" for="k-oblast">Oblast</label>
-      <select id="k-oblast" class="field field-auto" data-in="oblast">
-        <option value="">Sve oblasti</option>
-        ${CATEGORIES.map((c) => `<option value="${c.id}" ${c.id === oblastFilter ? "selected" : ""}>${c.label}</option>`).join("")}
-      </select>
+      <div class="pretraga-red">
+        <label class="sr-only" for="k-trazi">Pretraga kurseva</label>
+        <span class="pretraga">${ic("search")}<input id="k-trazi" type="search" class="field" data-in="trazi" value="${esc(pretraga)}" placeholder="Pretraži kurseve…"></span>
+        <label class="sr-only" for="k-oblast">Oblast</label>
+        <select id="k-oblast" class="field field-auto" data-in="oblast">
+          <option value="">Sve oblasti</option>
+          ${CATEGORIES.map((c) => `<option value="${c.id}" ${c.id === oblastFilter ? "selected" : ""}>${c.label}</option>`).join("")}
+        </select>
+      </div>
     </div>
-    ${prikaz.length
+    <div data-lista>${prikaz.length
       ? `<ul class="cards cards-2">${prikaz.map((k) => `<li>${courseCard(k)}</li>`).join("")}</ul>`
-      : `<div class="card empty">${prazno}</div>`}
+      : `<div class="card empty">${prazno}</div>`}</div>
   </div>`;
+}
+
+// ---------- pregled kursa: pisani vodič + prilozi ----------
+function openKurs(id) {
+  let k = kursevi.find((x) => x.id === id);
+  if (!k) return;
+  const m = openModal({ title: k.naslov, description: `${getCategory(k.oblast.slug)?.label ?? k.oblast.naziv} · ${levelLabel(k.nivo)}`, wide: true, onClose: refresh });
+  const crtaj = () => {
+    m.body.innerHTML = `<div class="stack kurs-pregled">
+      <p class="small icon-text">${autor(k)}</p>
+      ${k.opis ? `<p class="muted">${esc(k.opis)}</p>` : ""}
+      <section aria-labelledby="v-nasl">
+        <h3 id="v-nasl" class="kicker icon-text">${ic("scroll-text")}Kako se to radi</h3>
+        ${k.vodic ? `<div class="vodic mt-8">${vodicHtml(k.vodic)}</div>` : `<p class="muted small mt-8">Mentor još nije napisao vodič za ovaj kurs.</p>`}
+      </section>
+      <section aria-labelledby="f-nasl">
+        <h3 id="f-nasl" class="kicker icon-text">${ic("paperclip")}Materijali</h3>
+        ${k.fajlovi.length ? `<ul class="fajlovi mt-8">${k.fajlovi.map((f) => `<li class="fajl">
+          <span class="fajl-ik fajl-${f.tip}">${fajlIkona(f.tip)}</span>
+          <span class="fajl-ime"><span class="small strong">${esc(f.naziv)}</span><span class="block xs muted">${f.tip.toUpperCase()} · ${velicina(f.velicina)}</span></span>
+          <span class="row-actions">
+            ${f.tip === "pdf" ? `<a class="btn btn-outline btn-sm" href="${fajlUrl(f)}" target="_blank" rel="noopener">${ic("eye")}Pregledaj</a>` : ""}
+            <a class="btn btn-outline btn-sm" href="${fajlUrl(f)}" download="${esc(f.naziv)}">${ic("download")}Preuzmi</a>
+            ${k.moj ? `<button type="button" class="btn btn-ghost btn-sm" data-obrisi-fajl="${f.id}" aria-label="Obriši ${esc(f.naziv)}">${ic("trash-2")}</button>` : ""}
+          </span></li>`).join("")}</ul>` : `<p class="muted small mt-8">Nema PDF ni PPTX priloga.</p>`}
+        ${k.moj && k.fajlovi.length < 5 ? `<div class="mt-12">${dropZona("k-dodaj")}</div>` : ""}
+      </section>
+      ${k.moj ? "" : k.upisan
+        ? `<p class="ok-box ok-strong icon-text">${ic("check")}Upisan si${k.link ? ` · ${linkIfHttp(k.link)}` : ""}</p>`
+        : `<button type="button" class="btn btn-primary btn-block" data-upis-m>${ic("book-open-check")}Upiši se — dobijaš link i obaveštenja</button>`}
+    </div>`;
+    m.draw();
+    if (k.moj && k.fajlovi.length < 5)
+      vezajDropZonu(m.body, async (fajlovi) => {
+        for (const f of fajlovi.slice(0, 5 - k.fajlovi.length)) {
+          try {
+            k = await posalji(k.id, f);
+          } catch (err) {
+            flash(`${f.name}: ${err.message}`, true);
+          }
+        }
+        crtaj();
+      });
+  };
+  m.body.addEventListener("click", async (e) => {
+    const b = e.target.closest("button");
+    if (!b) return;
+    try {
+      if (b.dataset.obrisiFajl) k = await api(`/kursevi/fajlovi/${b.dataset.obrisiFajl}`, { method: "DELETE" });
+      else if ("upisM" in b.dataset) {
+        if (!me) return (location.href = "/nalog");
+        k = await api(`/kursevi/${k.id}/upis`, { method: "POST" });
+        flash("Upisan si na kurs");
+      } else return;
+      crtaj();
+    } catch (err) {
+      flash(err.message, true);
+    }
+  });
+  crtaj();
 }
 
 // Iz obaveštenja se dolazi na /kursevi#kurs-12: skroluj do kursa i kratko ga istakni.
@@ -93,7 +250,7 @@ function istakniIzAdrese() {
 
 function openCourseForm() {
   const potvrdjene = me.vestine.filter((v) => v.uloga === "predaje" && v.verifikacija === "potvrdjena");
-  const m = openModal({ title: "Objavi kurs", description: "Učenici čija se anketa poklapa sa temama kursa dobiće obaveštenje.", wide: true, onClose: refresh });
+  const m = openModal({ title: "Dodaj kurs ili vodič", description: "Napiši uputstvo i/ili dodaj PDF i PPTX. Učenici čija se anketa poklapa sa temama dobiće obaveštenje.", wide: true, onClose: refresh });
   if (!potvrdjene.length) {
     m.body.innerHTML = `<div class="stack"><p class="small">Kurs objavljuju mentori sa potvrđenom oblašću (mini-test ili sertifikat).</p>
       <button type="button" class="btn btn-primary btn-block">Potvrdi oblast</button></div>`;
@@ -106,6 +263,7 @@ function openCourseForm() {
   let oblast = potvrdjene[0].oblast.slug;
   let teme = [];
   let stilovi = [];
+  let prilozi = [];
   const opts = (list, sel) => list.map(([v, l]) => `<option value="${v}" ${v === sel ? "selected" : ""}>${l}</option>`).join("");
   const chipBtn = (attr, val, text, on) => `<button type="button" class="chip ${on ? "on" : ""}" data-${attr}="${esc(val)}" aria-pressed="${on}">${esc(text)}</button>`;
 
@@ -120,6 +278,20 @@ function openCourseForm() {
     <fieldset><legend class="label">Teme kursa — po njima tražimo učenike za obaveštenje</legend><div class="chips mt-8" data-box="teme"></div></fieldset>
     <fieldset><legend class="label">Stil rada (opciono)</legend>
       <div class="chips mt-8">${STYLES.map((s) => chipBtn("stil", s.id, s.label, false)).join("")}</div></fieldset>
+    <div><label for="k-vodic" class="label">Pisani vodič — „Kako se to radi“</label>
+      <textarea id="k-vodic" name="vodic" rows="9" maxlength="20000" class="field vodic-unos" placeholder="# Pre nego što počneš
+Instaliraj Python sa python.org.
+
+# Koraci
+1. Otvori terminal
+2. Napiši print(&quot;Zdravo&quot;)
+3. Pokreni fajl
+
+- Savet: greške čitaj od poslednjeg reda"></textarea>
+      <p class="xs muted mt-4">Prazan red = novi pasus · „# “ = podnaslov · „1. “ ili „- “ = lista</p></div>
+    <fieldset><legend class="label">Prilozi (.pdf i .pptx)</legend>
+      <div class="mt-8">${dropZona("k-fajlovi")}</div>
+      <ul class="fajlovi mt-8" data-box="prilozi"></ul></fieldset>
     <div class="grid-2">
       <div><label for="k-traj" class="label">Trajanje (opciono)</label><input id="k-traj" name="trajanje" maxlength="60" class="field" placeholder="npr. 6 lekcija · 4 nedelje"></div>
       <div><label for="k-link" class="label">Link ka materijalu (vide samo upisani)</label><input id="k-link" name="link" maxlength="255" class="field" placeholder="https://…"></div>
@@ -127,6 +299,17 @@ function openCourseForm() {
     <p class="muted small" data-box="broj"></p>
     <button type="submit" class="btn btn-primary btn-block">${ic("send")}Objavi kurs</button>
   </form>`;
+  const drawPrilozi = () => {
+    m.body.querySelector('[data-box="prilozi"]').innerHTML = prilozi.map((f, i) => `<li class="fajl">
+      <span class="fajl-ik fajl-${tipFajla(f.name)}">${fajlIkona(tipFajla(f.name))}</span>
+      <span class="fajl-ime"><span class="small strong">${esc(f.name)}</span><span class="block xs muted">${tipFajla(f.name).toUpperCase()} · ${velicina(f.size)}</span></span>
+      <button type="button" class="btn btn-ghost btn-sm" data-skini="${i}" aria-label="Ukloni ${esc(f.name)}">${ic("x")}</button></li>`).join("");
+    lucide.createIcons();
+  };
+  vezajDropZonu(m.body, (novi) => {
+    prilozi = [...prilozi, ...novi].slice(0, 5);
+    drawPrilozi();
+  });
 
   const drawTeme = () => {
     m.body.querySelector('[data-box="teme"]').innerHTML = getCategory(oblast).subtags.map((t) => chipBtn("tema", t, t, teme.includes(t))).join("");
@@ -145,6 +328,11 @@ function openCourseForm() {
     }
   });
   m.body.addEventListener("click", (e) => {
+    const sk = e.target.closest("button[data-skini]");
+    if (sk) {
+      prilozi.splice(Number(sk.dataset.skini), 1);
+      return drawPrilozi();
+    }
     const b = e.target.closest("button[data-tema], button[data-stil]");
     if (!b) return;
     const toggle = (arr, v) => (arr.includes(v) ? arr.filter((x) => x !== v) : [...arr, v]);
@@ -165,9 +353,12 @@ function openCourseForm() {
     try {
       const k = await api("/kursevi", {
         method: "POST",
-        body: { oblast, nivo: f.nivo, naslov: f.naslov.trim(), opis: f.opis.trim(), teme, stilovi, trajanje: f.trajanje.trim(), link: f.link.trim() || null },
+        body: { oblast, nivo: f.nivo, naslov: f.naslov.trim(), opis: f.opis.trim(), vodic: f.vodic.trim(), teme, stilovi, trajanje: f.trajanje.trim(), link: f.link.trim() || null },
       });
-      flash(k.obavesteno ? `Kurs je objavljen · obaveštenje je dobilo ${k.obavesteno} učenika` : "Kurs je objavljen");
+      const neuspeli = [];
+      for (const p of prilozi) await posalji(k.id, p).catch((err) => neuspeli.push(`${p.name}: ${err.message}`));
+      if (neuspeli.length) flash("Kurs je objavljen, ali neki prilozi nisu: " + neuspeli.join(" · "), true);
+      else flash(k.obavesteno ? `Kurs je objavljen · obaveštenje je dobilo ${k.obavesteno} učenika` : "Kurs je objavljen");
       m.close();
     } catch (err) {
       flash(err.message, true);
@@ -175,6 +366,17 @@ function openCourseForm() {
     }
   });
 }
+
+// pretraga menja samo listu, da polje ne izgubi fokus
+app.addEventListener("input", (e) => {
+  if (e.target.dataset.in !== "trazi") return;
+  pretraga = e.target.value;
+  const prikaz = kursevi.filter(pogadja).filter((k) => (filter === "za-tebe" ? k.za_tebe.length : filter === "moji" ? k.moj : true));
+  app.querySelector("[data-lista]").innerHTML = prikaz.length
+    ? `<ul class="cards cards-2">${prikaz.map((k) => `<li>${courseCard(k)}</li>`).join("")}</ul>`
+    : `<div class="card empty"><p class="strong">Nema kurseva za „${esc(pretraga.trim())}“.</p><p class="muted small mt-4">Probaj drugu reč ili skini filter oblasti.</p></div>`;
+  lucide.createIcons();
+});
 
 app.addEventListener("change", (e) => {
   if (e.target.dataset.in === "oblast") {
@@ -195,6 +397,7 @@ app.addEventListener("click", (e) => {
     return refresh();
   }
   if (d.a === "new") return me ? openCourseForm() : (location.href = "/nalog");
+  if (d.otvori) return openKurs(Number(d.otvori));
   if (d.upis) return me ? act(() => api(`/kursevi/${d.upis}/upis`, { method: "POST" }), "Upisan si na kurs") : (location.href = "/nalog");
   if (d.ispis) return act(() => api(`/kursevi/${d.ispis}/upis`, { method: "DELETE" }), "Ispisan si sa kursa");
   if (d.report) return openReport(d.report, d.gde);

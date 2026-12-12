@@ -13,12 +13,13 @@ class ApiError extends Error {
 }
 
 async function api(path, { method = "GET", body } = {}) {
-  const headers = { "Content-Type": "application/json" };
+  const fajl = body instanceof Blob; // prilog kursa ide kao sirov fajl, sve ostalo kao JSON
+  const headers = { "Content-Type": fajl ? body.type || "application/octet-stream" : "application/json" };
   const token = localStorage.getItem(TOKEN_KEY);
   if (token) headers.Authorization = "Bearer " + token;
   let res;
   try {
-    res = await fetch(API + path, { method, headers, body: body === undefined ? undefined : JSON.stringify(body) });
+    res = await fetch(API + path, { method, headers, body: body === undefined || fajl ? body : JSON.stringify(body) });
   } catch {
     throw new ApiError(0, "Server trenutno nije dostupan. Ako se tek budi, pokušaj ponovo za minut.");
   }

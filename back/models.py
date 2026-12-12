@@ -1,5 +1,5 @@
 from datetime import datetime
-from sqlalchemy import CheckConstraint, ForeignKey, String, Text, UniqueConstraint, func
+from sqlalchemy import CheckConstraint, ForeignKey, LargeBinary, String, Text, UniqueConstraint, func
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 from database import Base
 
@@ -151,6 +151,7 @@ class Radionica(Base):
     min_ucesnika: Mapped[int] = mapped_column(default=4)
     max_ucesnika: Mapped[int] = mapped_column(default=6)
     link: Mapped[str | None] = mapped_column(String(255))   # vide ga samo mentor i prijavljeni
+    uputstvo: Mapped[str] = mapped_column(Text, default="", server_default="")   # kako se pristupa / priprema; isto samo prijavljeni
     status: Mapped[str] = mapped_column(String(20), default="otvorena")  # otvorena | popunjena | odrzana | otkazana
     created_at: Mapped[datetime] = mapped_column(server_default=func.now())
     mentor: Mapped["User"] = relationship()
@@ -215,11 +216,24 @@ class Kurs(Base):
     stilovi: Mapped[str] = mapped_column(String(120), default="")   # stilovi učenja odvojeni zarezom
     trajanje: Mapped[str] = mapped_column(String(60), default="")    # slobodan tekst, npr. "6 lekcija · 4 nedelje"
     link: Mapped[str | None] = mapped_column(String(255))            # materijal; vide ga samo mentor i upisani
+    vodic: Mapped[str] = mapped_column(Text, default="", server_default="")   # pisani vodič "Kako se to radi"
     status: Mapped[str] = mapped_column(String(20), default="aktivan")  # aktivan | uklonjen
     created_at: Mapped[datetime] = mapped_column(server_default=func.now())
     mentor: Mapped["User"] = relationship()
     oblast: Mapped["Oblast"] = relationship()
     upisani: Mapped[list["KursUpis"]] = relationship(cascade="all, delete-orphan")
+    fajlovi: Mapped[list["KursFajl"]] = relationship(cascade="all, delete-orphan", order_by="KursFajl.id")
+
+class KursFajl(Base):
+    """PDF ili PPTX prilog kursa. Čuva se u bazi (Render disk se briše pri svakom deployu)."""
+    __tablename__ = "kurs_fajlovi"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    kurs_id: Mapped[int] = mapped_column(ForeignKey("kursevi.id", ondelete="CASCADE"), index=True)
+    naziv: Mapped[str] = mapped_column(String(160))
+    tip: Mapped[str] = mapped_column(String(10))          # pdf | pptx
+    velicina: Mapped[int]
+    sadrzaj: Mapped[bytes] = mapped_column(LargeBinary, deferred=True)   # ne učitava se uz listu kurseva
+    created_at: Mapped[datetime] = mapped_column(server_default=func.now())
 
 class KursUpis(Base):
     __tablename__ = "kurs_upisi"

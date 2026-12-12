@@ -118,6 +118,14 @@ ok(c.get(f"/mentorstva/{ms['id']}/poruke", headers=U))   # završeno, ali otklju
 # radionica: mentor pravi, učenik se prijavljuje, ocena tek posle održane
 rad = ok(c.post("/radionice", headers=M, json={"oblast": "it", "naslov": "Uvod u Python", "nivo": "pocetni", "vreme": "2026-12-20T18:00:00+01:00"}))
 ok(c.post("/radionice", headers=U, json={"oblast": "it", "naslov": "Moja", "nivo": "pocetni", "vreme": "2026-12-20T18:00:00+01:00"}), 403)
+# kapacitet do 50; link i uputstvo vide samo prijavljeni
+ok(c.post("/radionice", headers=M, json={"oblast": "it", "naslov": "Prevelika", "nivo": "pocetni", "vreme": "2026-12-20T18:00:00+01:00", "max_ucesnika": 51}), 422)
+r20 = ok(c.post("/radionice", headers=M, json={"oblast": "it", "naslov": "Velika grupa", "nivo": "pocetni", "vreme": "2026-12-20T18:00:00+01:00",
+                                               "max_ucesnika": 20, "link": "https://meet.google.com/x", "uputstvo": "Ponesi laptop"}))
+assert r20["max_ucesnika"] == 20 and r20["uputstvo"] == "Ponesi laptop"
+g = next(x for x in ok(c.get("/radionice", headers=U)) if x["id"] == r20["id"]); assert g["link"] is None and g["uputstvo"] is None
+r = ok(c.post(f"/radionice/{r20['id']}/prijava", headers=U)); assert r["uputstvo"] == "Ponesi laptop" and r["link"] and r["broj_ucesnika"] == 1
+ok(c.delete(f"/radionice/{r20['id']}/prijava", headers=U))
 r = ok(c.post(f"/radionice/{rad['id']}/prijava", headers=U)); assert r["prijavljen"]
 ok(c.post(f"/radionice/{rad['id']}/ocena", headers=U, json={"zvezdice": 5}), 409)
 ok(c.post(f"/radionice/{rad['id']}/odrzana", headers=U), 403)
@@ -131,7 +139,7 @@ assert prof["anon_code"] == code and "ime" not in prof and prof["broj_casova"] =
 assert prof["pohvale"] == {"Jasno objašnjava": 1} and prof["komentari"] == ["super"], prof
 ok(c.get(f"/mentori/{uj['anon_code']}"), 404)   # učenik koji ne predaje nema profil mentora
 ok(c.get("/mentori/M-NEMA"), 404)
-js = ok(c.get("/javno/statistika")); assert js["mentora"] == 1 and js["casova"] == 3 and js["radionica"] == 1, js
+js = ok(c.get("/javno/statistika")); assert js["mentora"] == 1 and js["casova"] == 3 and js["radionica"] == 2, js
 # ---------- moderacija ----------
 ok(c.get("/admin/korisnici", headers=U), 403)
 ok(c.post("/prijave", headers=U, json={"anon_code": mj["anon_code"], "gde": "kartica mentora", "razlog": "neprijatan"}))
@@ -172,7 +180,7 @@ ok(c.put("/anketa", headers=P, json={"vestine": [{"oblast": "it", "uloga": "uci"
 ok(c.put("/anketa", headers=R, json={"vestine": [{"oblast": "it", "uloga": "uci", "nivo": "pocetni", "teme": "C++ i algoritmi"}], "profil": {"stilovi": ["brz"]}}))
 ok(c.put("/anketa", headers=D, json={"vestine": [{"oblast": "dizajn", "uloga": "uci", "nivo": "pocetni"}], "profil": {"stilovi": ["vizuelni"]}}))
 kurs_body = {"oblast": "it", "naslov": "Python od nule", "opis": "6 lekcija", "nivo": "pocetni", "teme": ["Python"],
-             "stilovi": ["prakticni"], "trajanje": "6 lekcija", "link": "https://drive.google.com/x"}
+             "stilovi": ["prakticni"], "trajanje": "6 lekcija", "link": "https://drive.google.com/x", "vodic": "  1. Instaliraj Python  "}
 ok(c.post("/kursevi", headers=P, json=kurs_body), 403)                       # nije mentor
 ok(c.post("/kursevi", headers=M, json={**kurs_body, "oblast": "sport"}), 403)  # nepotvrđena oblast
 for h in (M, U):   # obaveštenja o mentorstvu/terminima iz ranijeg dela testa
@@ -193,6 +201,21 @@ ok(c.get("/obavestenja"), 401)
 lk = ok(c.get("/kursevi", headers=P)); assert lk[0]["za_tebe"][:1] == ["Python"] and lk[0]["link"] is None, lk
 assert ok(c.get("/kursevi", headers=R))[0]["za_tebe"] == []
 assert ok(c.get("/kursevi"))[0]["za_tebe"] == [] and ok(c.get("/kursevi?oblast=dizajn")) == []
+# pisani vodič i prilozi: vide ih svi; dodaje ih samo autor; samo pravi .pdf i .pptx
+assert lk[0]["vodic"] == "1. Instaliraj Python" and lk[0]["potvrdjen"] and lk[0]["mentor_poeni"] > 0 and lk[0]["fajlovi"] == []
+PDF = b"%PDF-1.4 test"
+ok(c.post(f"/kursevi/{k['id']}/fajlovi?naziv=a.pdf", headers=P, content=PDF), 403)
+ok(c.post(f"/kursevi/{k['id']}/fajlovi?naziv=a.docx", headers=M, content=b"PK\x03\x04x"), 422)
+ok(c.post(f"/kursevi/{k['id']}/fajlovi?naziv=lazni.pdf", headers=M, content=b"<html>"), 422)
+ok(c.post(f"/kursevi/{k['id']}/fajlovi?naziv=veliki.pdf", headers=M, content=b"%PDF" + b"0" * (10 * 1024 * 1024)), 413)
+r = ok(c.post(f"/kursevi/{k['id']}/fajlovi?naziv=Uvod u Python.pdf", headers=M, content=PDF))
+ok(c.post(f"/kursevi/{k['id']}/fajlovi?naziv=../../slajdovi.pptx", headers=M, content=b"PK\x03\x04slajdovi"))
+f1, f2 = ok(c.get("/kursevi"))[0]["fajlovi"]
+assert (f1["naziv"], f1["tip"], f1["velicina"]) == ("Uvod u Python.pdf", "pdf", len(PDF)) and f2["naziv"] == "slajdovi.pptx", (f1, f2)
+d = c.get(f"/kursevi/fajlovi/{f1['id']}"); assert d.content == PDF and d.headers["content-type"] == "application/pdf" and d.headers["content-disposition"].startswith("inline")
+assert c.get(f"/kursevi/fajlovi/{f2['id']}").headers["content-disposition"].startswith("attachment")
+ok(c.delete(f"/kursevi/fajlovi/{f2['id']}", headers=P), 403)
+r = ok(c.delete(f"/kursevi/fajlovi/{f2['id']}", headers=M)); assert [f["id"] for f in r["fajlovi"]] == [f1["id"]]
 r = ok(c.post(f"/kursevi/{k['id']}/upis", headers=P)); assert r["upisan"] and r["link"] and r["broj_upisanih"] == 1
 ok(c.post(f"/kursevi/{k['id']}/upis", headers=M), 400)
 r = ok(c.delete(f"/kursevi/{k['id']}/upis", headers=P)); assert not r["upisan"] and r["link"] is None

@@ -260,9 +260,10 @@ class RadionicaIn(BaseModel):
     nivo: Nivo
     vreme: datetime
     trajanje_min: int = Field(90, ge=30, le=300)
-    min_ucesnika: int = Field(4, ge=1, le=12)
-    max_ucesnika: int = Field(6, ge=1, le=12)
+    min_ucesnika: int = Field(1, ge=1, le=50)
+    max_ucesnika: int = Field(10, ge=1, le=50)
     link: str | None = Field(None, max_length=255)
+    uputstvo: str = Field("", max_length=2000)
 
 class RadionicaOut(BaseModel):
     id: int
@@ -281,6 +282,7 @@ class RadionicaOut(BaseModel):
     moja: bool = False               # ja vodim ovu radionicu
     ocenjeno: bool = False           # ja sam već ocenio ovu radionicu
     link: str | None                 # samo mentoru i prijavljenima
+    uputstvo: str | None = None      # isto
 
 # ---------- moderacija ----------
 Uloga = Literal["korisnik", "moderator", "admin"]
@@ -350,12 +352,19 @@ class KursIn(BaseModel):
     stilovi: list[Stil] = Field(default_factory=list, max_length=6)
     trajanje: str = Field("", max_length=60)
     link: str | None = Field(None, max_length=255)
+    vodic: str = Field("", max_length=20000)
 
     @field_validator("teme")
     @classmethod
     def ciste_teme(cls, v: list[str]) -> list[str]:
         teme = [t.strip().replace(",", " ")[:60] for t in v if t.strip()]
         return list(dict.fromkeys(teme))
+
+class KursFajlOut(Out):
+    id: int
+    naziv: str
+    tip: str
+    velicina: int
 
 class KursOut(BaseModel):
     id: int
@@ -371,6 +380,11 @@ class KursOut(BaseModel):
     broj_upisanih: int
     upisan: bool = False
     moj: bool = False                       # ja sam objavio ovaj kurs
+    vodic: str = ""
+    fajlovi: list[KursFajlOut] = []
+    mentor_poeni: int = 0
+    mentor_nivo: str = ""
+    potvrdjen: bool = False                 # mentor ima potvrđenu ovu oblast
     za_tebe: list[str] = []                 # zašto se poklapa sa mojom anketom (prazno = ne poklapa se)
     link: str | None = None                 # samo mentoru i upisanima
 
