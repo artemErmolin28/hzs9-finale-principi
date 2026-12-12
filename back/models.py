@@ -276,3 +276,12 @@ class PorukaPrijatelju(Base):
     procitana: Mapped[bool] = mapped_column(default=False)
     created_at: Mapped[datetime] = mapped_column(server_default=func.now())
 
+class SkrivenaPoruka(Base):
+    """Poruka obrisana samo za jednog korisnika ("obriši za mene"); drugi je i dalje vidi."""
+    __tablename__ = "skrivene_poruke"
+    __table_args__ = (UniqueConstraint("user_id", "vrsta", "poruka_id"),)
+    id: Mapped[int] = mapped_column(primary_key=True)
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), index=True)
+    vrsta: Mapped[str] = mapped_column(String(12))   # mentorstvo | prijatelj (iz koje tabele je poruka)
+    poruka_id: Mapped[int]
+

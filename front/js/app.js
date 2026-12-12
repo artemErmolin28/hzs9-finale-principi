@@ -268,6 +268,62 @@ async function openObavestenja() {
   }
 }
 
+// ---------- Izbor i brisanje poruka (prozor u Signalima i strana Poruke) ----------
+// izbor = { aktivan, ids }. Tuđe poruke se brišu samo za mene; svoje i za mene i za sve.
+function porukaHtml(p, izbor, klasa) {
+  const on = izbor.ids.has(p.id);
+  const sel = izbor.aktivan ? ` data-izaberi="${p.id}" role="checkbox" aria-checked="${on}" tabindex="0"` : "";
+  return `<div class="${klasa} ${p.moja ? "moja" : ""} ${on ? "izabrana" : ""}"${sel}>
+    ${izbor.aktivan ? `<span class="izbor-kv" aria-hidden="true">${on ? ic("check") : ""}</span>` : ""}<p>${esc(p.tekst)}</p><time class="xxs">${fmtDate(p.created_at)}</time></div>`;
+}
+
+function izborTraka(izbor, poruke) {
+  if (!izbor.aktivan)
+    return poruke.length ? `<button type="button" class="btn btn-ghost btn-sm" data-izbor="pocni">${ic("list-checks")}Izaberi poruke</button>` : "";
+  const izabrane = poruke.filter((p) => izbor.ids.has(p.id));
+  const sveMoje = izabrane.length > 0 && izabrane.every((p) => p.moja);
+  return `<span class="small strong" aria-live="polite">Izabrano: ${izabrane.length}</span>
+    <button type="button" class="btn btn-outline btn-sm" data-izbor="za-mene" ${izabrane.length ? "" : "disabled"}>${ic("eye-off")}Obriši za mene</button>
+    <button type="button" class="btn btn-outline btn-sm" data-izbor="za-sve" ${sveMoje ? "" : "disabled"} title="Za sve možeš da obrišeš samo svoje poruke">${ic("trash-2")}Obriši za sve</button>
+    <button type="button" class="btn btn-ghost btn-sm" data-izbor="otkazi">Otkaži</button>`;
+}
+
+// Klik na poruku ili dugme iz trake. Vraća "crtaj" (samo izbor se promenio), "ucitaj" (nešto je obrisano) ili null.
+async function izborAkcija(el, izbor, poruke, putanja) {
+  if (el.dataset.izaberi) {
+    const id = Number(el.dataset.izaberi);
+    izbor.ids.has(id) ? izbor.ids.delete(id) : izbor.ids.add(id);
+    return "crtaj";
+  }
+  const a = el.dataset.izbor;
+  if (a === "pocni" || a === "otkazi") {
+    izbor.aktivan = a === "pocni";
+    izbor.ids.clear();
+    return "crtaj";
+  }
+  const ids = poruke.filter((p) => izbor.ids.has(p.id)).map((p) => p.id);
+  const zaSve = a === "za-sve";
+  const sta = ids.length === 1 ? "Obrisati poruku" : `Obrisati ${ids.length} poruka`;
+  if (!ids.length || !confirm(`${sta} ${zaSve ? "za sve? Nestaje i kod drugog." : "samo za tebe? Drugi je i dalje vidi."}`)) return null;
+  try {
+    await api(`${putanja}/obrisi`, { method: "POST", body: { ids, za_sve: zaSve } });
+    izbor.aktivan = false;
+    izbor.ids.clear();
+    flash(zaSve ? "Obrisano za sve" : "Obrisano za tebe");
+  } catch (err) {
+    flash(err.message, true);
+  }
+  return "ucitaj";
+}
+
+// Razmak ili Enter na označenoj poruci radi isto što i klik.
+const izborTastatura = (e) => {
+  if ((e.key === " " || e.key === "Enter") && e.target.dataset?.izaberi) {
+    e.preventDefault();
+    e.target.click();
+  }
+};
+
 // ---------- Uloge i prijave ----------
 const ULOGE = { korisnik: "Korisnik", moderator: "Moderator", admin: "Admin" };
 const je_mod = () => ["moderator", "admin"].includes(me?.uloga);

@@ -456,3 +456,7 @@ class RazgovoriOut(BaseModel):
     neprocitano: int
     stavke: list[RazgovorOut]
 
+class BrisanjePorukaIn(BaseModel):
+    ids: list[int] = Field(min_length=1, max_length=200)
+    za_sve: bool = False              # True: samo svoje poruke, nestaju i kod drugog; False: skrivaju se samo meni
+

@@ -7,6 +7,8 @@ let aktivan = null; // { tip: "prijatelj" | "mentor", id, code, naslov }
 let razgovori = [];
 let prijatelji = [];
 let tajmer = null;
+let poruke = []; // poruke otvorenog razgovora
+const izbor = { aktivan: false, ids: new Set() };
 
 const FILTERI = [["sve", "Svi razgovori"], ["prijatelji", "Prijatelji"], ["mentori", "Moji mentori"]];
 
@@ -70,6 +72,9 @@ async function otvori(tip, id) {
   const r = razgovori.find((x) => x.tip === tip && x.id === id);
   if (!r) return;
   aktivan = { tip, id, code: r.code, naslov: r.naslov };
+  poruke = [];
+  izbor.aktivan = false;
+  izbor.ids.clear();
   app.querySelector("[data-desno]").innerHTML = `<div class="razg-chat">
     <header class="chat-head">
       <div>
@@ -83,6 +88,7 @@ async function otvori(tip, id) {
       </div>
     </header>
     <div class="chat-poruke" data-poruke aria-live="polite"></div>
+    <div class="izbor-traka" data-traka></div>
     <form class="chat-unos" data-posalji>
       <label for="poruka-tekst" class="sr-only">Poruka</label>
       <input id="poruka-tekst" class="field" maxlength="1000" autocomplete="off" placeholder="Napiši poruku…">
@@ -99,16 +105,28 @@ async function otvori(tip, id) {
 
 const putanja = () => (aktivan.tip === "prijatelj" ? `/prijatelji/${aktivan.id}/poruke` : `/mentorstva/${aktivan.id}/poruke`);
 
-async function ucitajPoruke() {
+function crtajPoruke(naDno) {
+  const box = app.querySelector("[data-poruke]");
+  const traka = app.querySelector("[data-traka]");
+  if (!box) return;
+  box.innerHTML = poruke.length
+    ? poruke.map((p) => porukaHtml(p, izbor, "poruka")).join("")
+    : `<p class="muted small chat-prazan-msg">Još nema poruka. Počni razgovor.</p>`;
+  if (traka) traka.innerHTML = izborTraka(izbor, poruke);
+  lucide.createIcons();
+  if (naDno) box.scrollTop = box.scrollHeight;
+}
+
+// Crta ponovo samo kad stigne nešto novo (ili posle brisanja), da osvežavanje ne pomera skrol i ne gasi izbor.
+async function ucitajPoruke(sila = false) {
   const box = app.querySelector("[data-poruke]");
   if (!box || !aktivan) return;
   const blizu = box.scrollHeight - box.scrollTop - box.clientHeight < 80;
   const por = await api(putanja()).catch(() => null);
   if (!por) return;
-  box.innerHTML = por.length
-    ? por.map((p) => `<div class="poruka ${p.moja ? "moja" : ""}"><p>${esc(p.tekst)}</p><span class="xs muted">${fmtDate(p.created_at)}</span>${p.moja ? `<button type="button" class="poruka-del" data-obrisi-poruku="${p.id}" aria-label="Obriši poruku">${ic("trash-2")}</button>` : ""}</div>`).join("")
-    : `<p class="muted small chat-prazan-msg">Još nema poruka. Počni razgovor.</p>`;
-  if (blizu || por.length <= 1) box.scrollTop = box.scrollHeight;
+  const nove = por.length !== poruke.length || por.at(-1)?.id !== poruke.at(-1)?.id;
+  poruke = por;
+  if (nove || sila || !box.children.length) crtajPoruke(blizu || por.at(-1)?.moja);
 }
 
 async function osveziAktivan() {
@@ -162,6 +180,13 @@ async function render() {
 
 // ---------- događaji ----------
 app.addEventListener("click", async (e) => {
+  const izb = e.target.closest("[data-izaberi], [data-izbor]");
+  if (izb && aktivan) {
+    const posle = await izborAkcija(izb, izbor, poruke, putanja());
+    if (posle === "crtaj") crtajPoruke(false);
+    if (posle === "ucitaj") await ucitajPoruke(true);
+    return;
+  }
   const b = e.target.closest("button, a");
   if (!b) return;
   const d = b.dataset;
@@ -170,12 +195,6 @@ app.addEventListener("click", async (e) => {
     return refresh();
   }
   if (d.otvoriTip) return otvori(d.otvoriTip, Number(d.otvoriId));
-  if (d.obrisiPoruku && aktivan && confirm("Obrisati ovu poruku? Nestaje i kod drugog.")) {
-    const putanjaBrisanja = aktivan.tip === "prijatelj"
-      ? `/prijatelji/${aktivan.id}/poruke/${d.obrisiPoruku}`
-      : `/mentorstva/${aktivan.id}/poruke/${d.obrisiPoruku}`;
-    return act(async () => { await api(putanjaBrisanja, { method: "DELETE" }); await ucitajPoruke(); });
-  }
   if (d.prihvati) return act(async () => { await api(`/prijatelji/${d.prihvati}/prihvati`, { method: "POST" }); await render(); }, "Sad ste prijatelji");
   if (d.odbij) return act(async () => { await api(`/prijatelji/${d.odbij}`, { method: "DELETE" }); await render(); }, "Zahtev je uklonjen");
   if (d.prekini && confirm("Prekinuti prijateljstvo? Razgovor se briše za oba.")) {
@@ -224,3 +243,4 @@ app.addEventListener("submit", async (e) => {
 
 // Strana se crta iz start(); ponovno crtanje (filter, zahtevi) koristi refresh().
 start(render);
+app.addEventListener("keydown", izborTastatura);

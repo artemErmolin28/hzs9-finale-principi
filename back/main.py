@@ -1032,7 +1032,8 @@ def otkljucano_mentorstvo(db: Session, id: int, user: models.User) -> models.Men
 def list_poruke(id: int, user: models.User = Depends(current_user), db: Session = Depends(get_db)):
     m = otkljucano_mentorstvo(db, id, user)
     P = models.Poruka
-    q = db.query(P).filter(P.mentorstvo_id == m.id).order_by(P.id.desc()).limit(200).all()
+    q = db.query(P).filter(P.mentorstvo_id == m.id, P.id.notin_(skrivene(db, user, "mentorstvo"))) \
+          .order_by(P.id.desc()).limit(200).all()
     # otvaranje razgovora = pročitana obaveštenja o porukama iz njega
     db.query(models.Obavestenje).filter_by(user_id=user.id, mentorstvo_id=m.id, tip="poruka", procitano=False) \
         .update({"procitano": True})
@@ -1449,7 +1450,8 @@ def list_poruke_prijatelju(id: int, user: models.User = Depends(current_user), d
         raise HTTPException(409, "Razgovor se otključava kad prijateljstvo bude prihvaćeno")
     P = models.PorukaPrijatelju
     db.query(P).filter(P.prijateljstvo_id == r.id, P.autor_id != user.id, P.procitana.is_(False)).update({"procitana": True})
-    q = db.query(P).filter_by(prijateljstvo_id=r.id).order_by(P.id.desc()).limit(200).all()
+    q = db.query(P).filter(P.prijateljstvo_id == r.id, P.id.notin_(skrivene(db, user, "prijatelj"))) \
+          .order_by(P.id.desc()).limit(200).all()
     db.commit()
     return [schemas.PorukaOut(id=p.id, tekst=p.tekst, moja=p.autor_id == user.id, created_at=p.created_at) for p in reversed(q)]
 
@@ -1467,26 +1469,39 @@ def send_poruka_prijatelju(id: int, data: schemas.PorukaPrijateljuIn, user: mode
     db.commit()
     return schemas.PorukaOut(id=p.id, tekst=p.tekst, moja=True, created_at=p.created_at)
 
-@app.delete("/prijatelji/{id}/poruke/{pid}")
-def delete_poruka_prijatelju(id: int, pid: int, user: models.User = Depends(current_user), db: Session = Depends(get_db)):
-    """Brisanje je samo za autora poruke; poruka nestaje i kod drugog."""
-    r = prijateljstvo_moje(db, id, user)
-    p = db.query(models.PorukaPrijatelju).filter_by(id=pid, prijateljstvo_id=r.id).first()
-    if p is None or p.autor_id != user.id:
-        raise HTTPException(404, "Poruka ne postoji")
-    db.delete(p)
-    db.commit()
-    return {"ok": True}
+def skrivene(db: Session, user: models.User, vrsta: str):
+    """Upit za id-jeve poruka koje je korisnik obrisao samo za sebe."""
+    return db.query(models.SkrivenaPoruka.poruka_id).filter_by(user_id=user.id, vrsta=vrsta)
 
-@app.delete("/mentorstva/{id}/poruke/{pid}")
-def delete_poruka_mentorstvo(id: int, pid: int, user: models.User = Depends(current_user), db: Session = Depends(get_db)):
-    m = otkljucano_mentorstvo(db, id, user)
-    p = db.query(models.Poruka).filter_by(id=pid, mentorstvo_id=m.id).first()
-    if p is None or p.autor_id != user.id:
-        raise HTTPException(404, "Poruka ne postoji")
-    db.delete(p)
+def obrisi_poruke(db: Session, user: models.User, vrsta: str, Model, uslov, data: schemas.BrisanjePorukaIn) -> dict:
+    """Za sve: samo autor, poruka se briše iz baze. Za mene: bilo koja poruka iz razgovora, skriva se samo meni."""
+    ids = set(data.ids)
+    poruke = db.query(Model).filter(Model.id.in_(ids), uslov).all()
+    if len(poruke) != len(ids):
+        raise HTTPException(404, "Neka od izabranih poruka ne postoji")
+    if data.za_sve:
+        if any(p.autor_id != user.id for p in poruke):
+            raise HTTPException(403, "Za sve možeš da obrišeš samo svoje poruke")
+        for p in poruke:
+            db.delete(p)
+    else:
+        vec = {i for (i,) in skrivene(db, user, vrsta).filter(models.SkrivenaPoruka.poruka_id.in_(ids))}
+        db.add_all(models.SkrivenaPoruka(user_id=user.id, vrsta=vrsta, poruka_id=p.id) for p in poruke if p.id not in vec)
     db.commit()
-    return {"ok": True}
+    return {"obrisano": len(poruke)}
+
+@app.post("/prijatelji/{id}/poruke/obrisi")
+def delete_poruke_prijatelju(id: int, data: schemas.BrisanjePorukaIn, user: models.User = Depends(current_user),
+                             db: Session = Depends(get_db)):
+    r = prijateljstvo_moje(db, id, user)
+    P = models.PorukaPrijatelju
+    return obrisi_poruke(db, user, "prijatelj", P, P.prijateljstvo_id == r.id, data)
+
+@app.post("/mentorstva/{id}/poruke/obrisi")
+def delete_poruke_mentorstvo(id: int, data: schemas.BrisanjePorukaIn, user: models.User = Depends(current_user),
+                             db: Session = Depends(get_db)):
+    m = otkljucano_mentorstvo(db, id, user)
+    return obrisi_poruke(db, user, "mentorstvo", models.Poruka, models.Poruka.mentorstvo_id == m.id, data)
 
 @app.get("/razgovori", response_model=schemas.RazgovoriOut)
 def list_razgovori(user: models.User = Depends(current_user), db: Session = Depends(get_db)):
@@ -1497,7 +1512,7 @@ def list_razgovori(user: models.User = Depends(current_user), db: Session = Depe
         drugi = r.za if r.od_id == user.id else r.od
         if je_banovan(drugi):
             continue
-        last = db.query(PP).filter_by(prijateljstvo_id=r.id).order_by(PP.id.desc()).first()
+        last = db.query(PP).filter(PP.prijateljstvo_id == r.id, PP.id.notin_(skrivene(db, user, "prijatelj"))).order_by(PP.id.desc()).first()
         stavke.append(schemas.RazgovorOut(
             tip="prijatelj", id=r.id, code=drugi.anon_code, naslov="Prijatelj",
             poslednja=last.tekst if last else None, vreme=last.created_at if last else r.created_at,
@@ -1507,7 +1522,8 @@ def list_razgovori(user: models.User = Depends(current_user), db: Session = Depe
         drugi = m.mentor if m.ucenik_id == user.id else m.ucenik
         if je_banovan(drugi):
             continue
-        last = db.query(models.Poruka).filter_by(mentorstvo_id=m.id).order_by(models.Poruka.id.desc()).first()
+        last = db.query(models.Poruka).filter(models.Poruka.mentorstvo_id == m.id, models.Poruka.id.notin_(skrivene(db, user, "mentorstvo"))) \
+            .order_by(models.Poruka.id.desc()).first()
         neprocitano = db.query(models.Obavestenje).filter_by(user_id=user.id, mentorstvo_id=m.id, tip="poruka", procitano=False).count()
         stavke.append(schemas.RazgovorOut(
             tip="mentor", id=m.id, code=drugi.anon_code, naslov=m.oblast.naziv,

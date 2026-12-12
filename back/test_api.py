@@ -129,8 +129,8 @@ assert [p["tekst"] for p in por] == ["Termini mi ne odgovaraju: mogu samo vikend
 obv = ok(c.get("/obavestenja", headers=U)); assert not any(o["tip"] == "poruka" and not o["procitano"] for o in obv["stavke"])
 assert next(x for x in ok(c.get("/mentorstva", headers=M)) if x["id"] == mid)["broj_poruka"] == 3
 dm = ok(c.post(f"/mentorstva/{mid}/poruke", headers=U, json={"tekst": "Pogrešno poslato"}))
-ok(c.delete(f"/mentorstva/{mid}/poruke/{dm['id']}", headers=M), 404)   # tuđu ne može
-ok(c.delete(f"/mentorstva/{mid}/poruke/{dm['id']}", headers=U))
+ok(c.post(f"/mentorstva/{mid}/poruke/obrisi", headers=M, json={"ids": [dm["id"]], "za_sve": True}), 403)   # tuđu za sve ne može
+ok(c.post(f"/mentorstva/{mid}/poruke/obrisi", headers=U, json={"ids": [dm["id"]], "za_sve": True}))
 assert "Pogrešno poslato" not in [x["tekst"] for x in ok(c.get(f"/mentorstva/{mid}/poruke", headers=M))]
 ok(c.get(f"/mentorstva/{ms['id']}/poruke", headers=U))   # završeno, ali otključano mentorstvo i dalje ima razgovor
 # radionica: mentor pravi, učenik se prijavljuje, ocena tek posle održane
@@ -296,9 +296,20 @@ assert ok(c.get("/prijatelji", headers=P))[0]["neprocitano"] == 0               
 ok(c.post(f"/prijatelji/{z['id']}/poruke", headers=P, json={"tekst": "   "}), 400)
 ok(c.post(f"/prijatelji/{z['id']}/poruke", headers=P, json={"tekst": "Može u utorak"}))
 dp = ok(c.post(f"/prijatelji/{z['id']}/poruke", headers=P, json={"tekst": "Greška u poruci"}))
-ok(c.delete(f"/prijatelji/{z['id']}/poruke/{dp['id']}", headers=R), 404)       # tuđu poruku ne briše
-ok(c.delete(f"/prijatelji/{z['id']}/poruke/{dp['id']}", headers=P))
-assert "Greška u poruci" not in [x["tekst"] for x in ok(c.get(f"/prijatelji/{z['id']}/poruke", headers=R))]
+B = f"/prijatelji/{z['id']}/poruke"
+ok(c.post(B + "/obrisi", headers=R, json={"ids": [dp["id"]], "za_sve": True}), 403)       # tuđu za sve ne može
+ok(c.post(B + "/obrisi", headers=D, json={"ids": [dp["id"]]}), 404)                       # tuđ razgovor
+ok(c.post(B + "/obrisi", headers=R, json={"ids": []}), 422)
+ok(c.post(B + "/obrisi", headers=R, json={"ids": [dp["id"], 999999]}), 404)              # nepostojeća u izboru → ništa
+# tuđa poruka samo za mene: Rada je više ne vidi, Pera i dalje vidi
+ok(c.post(B + "/obrisi", headers=R, json={"ids": [dp["id"]]}))
+ok(c.post(B + "/obrisi", headers=R, json={"ids": [dp["id"]]}))                            # ponovo: bez greške
+assert "Greška u poruci" not in [x["tekst"] for x in ok(c.get(B, headers=R))]
+assert "Greška u poruci" in [x["tekst"] for x in ok(c.get(B, headers=P))]
+# više poruka odjednom, za sve (samo svoje)
+d1 = ok(c.post(B, headers=P, json={"tekst": "Prva"})); d2 = ok(c.post(B, headers=P, json={"tekst": "Druga"}))
+assert ok(c.post(B + "/obrisi", headers=P, json={"ids": [d1["id"], d2["id"], dp["id"]], "za_sve": True}))["obrisano"] == 3
+assert not {"Prva", "Druga", "Greška u poruci"} & {x["tekst"] for x in ok(c.get(B, headers=P)) + ok(c.get(B, headers=R))}
 rz = ok(c.get("/razgovori", headers=R))
 pr = [x for x in rz["stavke"] if x["tip"] == "prijatelj"]
 assert len(pr) == 1 and pr[0]["poslednja"] == "Može u utorak" and pr[0]["code"] == pera_code and pr[0]["naslov"] == "Prijatelj", rz

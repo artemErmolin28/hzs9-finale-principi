@@ -193,8 +193,13 @@ function openOdbijTermine(id) {
 // ---------- Prozor: poruke u mentorstvu ----------
 function openPoruke(id, ko) {
   let tajmer;
+  const putanja = `/mentorstva/${id}/poruke`;
+  const izbor = { aktivan: false, ids: new Set() };
+  let poruke = [];
+  let poslednja = -1;
   const m = openModal({ title: ko ? `Poruke — ${ko}` : "Poruke", description: "Vidite ih samo vas dvoje.", onClose: () => { clearInterval(tajmer); refresh(); } });
   m.body.innerHTML = `<div class="chat" aria-live="polite"><p class="muted small">Učitavanje…</p></div>
+    <div class="izbor-traka mt-8" data-traka></div>
     <form class="chat-form mt-12">
       <label class="sr-only" for="chat-in">Poruka</label>
       <textarea id="chat-in" class="field" name="tekst" rows="2" maxlength="1000" required placeholder="Napiši poruku…"></textarea>
@@ -202,28 +207,36 @@ function openPoruke(id, ko) {
     </form>`;
   m.draw();
   const lista = m.body.querySelector(".chat");
+  const traka = m.body.querySelector("[data-traka]");
   const form = m.body.querySelector("form");
-  let poslednja = -1;
-  async function ucitaj() {
-    const por = await api(`/mentorstva/${id}/poruke`).catch(() => null);
-    if (!por || (por.length && por[por.length - 1].id === poslednja)) return;
-    poslednja = por.length ? por[por.length - 1].id : 0;
-    lista.innerHTML = por.length
-      ? por.map((p) => `<div class="msg ${p.moja ? "moja" : ""}"><p>${esc(p.tekst)}</p><time class="xxs">${fmtDate(p.created_at)}</time>${p.moja ? `<button type="button" class="msg-del" data-obrisi="${p.id}" aria-label="Obriši poruku">${ic("trash-2")}</button>` : ""}</div>`).join("")
+  function crtaj(naDno) {
+    lista.innerHTML = poruke.length
+      ? poruke.map((p) => porukaHtml(p, izbor, "msg")).join("")
       : `<p class="muted small">Još nema poruka. Napiši prvu — npr. šta želiš da prođete na času.</p>`;
-    lista.scrollTop = lista.scrollHeight;
+    traka.innerHTML = izborTraka(izbor, poruke);
+    lucide.createIcons();
+    if (naDno) lista.scrollTop = lista.scrollHeight;
   }
-  lista.addEventListener("click", async (e) => {
-    const b = e.target.closest("[data-obrisi]");
-    if (!b || !confirm("Obrisati ovu poruku? Nestaje i kod drugog.")) return;
-    try {
-      await api(`/mentorstva/${id}/poruke/${b.dataset.obrisi}`, { method: "DELETE" });
-      poslednja = -1; // forsira ponovno crtanje
-      await ucitaj();
-    } catch (err) {
-      flash(err.message, true);
-    }
-  });
+  async function ucitaj(sila = false) {
+    const por = await api(putanja).catch(() => null);
+    if (!por) return;
+    const zadnja = por.length ? por[por.length - 1].id : 0;
+    if (!sila && zadnja === poslednja && por.length === poruke.length) return;
+    const nove = zadnja !== poslednja;
+    poslednja = zadnja;
+    poruke = por;
+    crtaj(nove);
+  }
+  const klik = async (e) => {
+    const el = e.target.closest("[data-izaberi], [data-izbor]");
+    if (!el) return;
+    const posle = await izborAkcija(el, izbor, poruke, putanja);
+    if (posle === "crtaj") crtaj(false);
+    if (posle === "ucitaj") await ucitaj(true);
+  };
+  lista.addEventListener("click", klik);
+  traka.addEventListener("click", klik);
+  lista.addEventListener("keydown", izborTastatura);
   ucitaj();
   tajmer = setInterval(ucitaj, 5000); // shortcut: osvežavanje na 5 s umesto websocketa; dovoljno za mali broj korisnika
   form.elements.tekst.addEventListener("keydown", (e) => {
@@ -237,7 +250,7 @@ function openPoruke(id, ko) {
     const tekst = form.elements.tekst.value.trim();
     if (!tekst) return;
     try {
-      await api(`/mentorstva/${id}/poruke`, { method: "POST", body: { tekst } });
+      await api(putanja, { method: "POST", body: { tekst } });
       form.elements.tekst.value = "";
       await ucitaj();
     } catch (err) {

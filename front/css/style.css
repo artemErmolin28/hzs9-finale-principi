@@ -824,11 +824,14 @@ details > summary { cursor: pointer; }
 .poruka { align-self: flex-start; max-width: 78%; padding: 8px 12px; border-radius: 14px 14px 14px 4px; background: var(--secondary); }
 .poruka.moja { align-self: flex-end; border-radius: 14px 14px 4px 14px; background: color-mix(in oklch, var(--accent) 18%, var(--card)); }
 .poruka p { font-size: 14px; white-space: pre-wrap; overflow-wrap: anywhere; }
-.msg-del, .poruka-del { display: inline-flex; align-items: center; margin-top: 2px; padding: 2px 4px; border-radius: 6px; color: var(--muted-fg); opacity: 0.7; }
-.msg.moja .msg-del { color: var(--primary-fg); }
-.msg-del:hover, .poruka-del:hover { opacity: 1; color: var(--foreground); background: var(--secondary); }
-.msg-del svg.lucide, .poruka-del svg.lucide { width: 13px; height: 13px; }
-.poruka-del { float: right; margin-left: 8px; }
+/* izbor poruka za brisanje */
+.izbor-traka { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding-top: 8px; }
+.izbor-traka:empty { display: none; }
+[data-izaberi] { cursor: pointer; user-select: none; }
+.msg.izabrana, .poruka.izabrana { outline: 2px solid var(--accent); outline-offset: 2px; }
+.izbor-kv { display: inline-flex; align-items: center; justify-content: center; float: left; width: 16px; height: 16px; margin: 2px 8px 0 0; border: 1.5px solid currentColor; border-radius: 4px; opacity: 0.8; }
+.izbor-kv svg.lucide { width: 12px; height: 12px; }
+.poruka time { display: block; margin-top: 2px; color: var(--muted-fg); }
 .chat-unos { display: flex; gap: 8px; padding-top: 12px; border-top: 1px solid var(--border); }
 .chat-unos .field { flex: 1; min-width: 0; }
 @media (max-width: 839px) {
