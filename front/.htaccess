@@ -1,0 +1,20 @@
+# Podešavanja za Loopia (Apache).
+Options -MultiViews
+DirectoryIndex index.html
+
+# HTML se uvek proverava sa serverom, pa posetioci odmah vide novu verziju sajta.
+# CSS i JS imaju ?v=<commit> u linku (dodaje ga objava), pa smeju da se keširaju.
+<IfModule mod_headers.c>
+  <FilesMatch "\.html$">
+    Header set Cache-Control "no-cache"
+  </FilesMatch>
+  Header always set X-Content-Type-Options "nosniff"
+  Header always set Referrer-Policy "strict-origin-when-cross-origin"
+</IfModule>
+
+<IfModule mod_rewrite.c>
+  RewriteEngine On
+  # Glavna adresa je bez www: www.mentorhub.website/bilo-sta → mentorhub.website/bilo-sta
+  RewriteCond %{HTTP_HOST} ^www\.mentorhub\.website$ [NC]
+  RewriteRule ^(.*)$ https://mentorhub.website/$1 [R=301,L]
+</IfModule>
