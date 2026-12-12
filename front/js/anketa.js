@@ -67,7 +67,7 @@ function profileCard() {
     </article>
     <div class="survey-nav end-actions">
       <button type="button" class="btn btn-outline" data-a="edit">${ic("arrow-left")}Izmeni odgovore</button>
-      <button type="button" class="btn btn-primary" data-a="enter">Uđi u Dashboard${ic("arrow-right")}</button>
+      <button type="button" class="btn btn-primary" data-a="enter">${me ? "Sačuvaj i uđi u tablu" : "Napravi nalog i sačuvaj"}${ic("arrow-right")}</button>
     </div>
   </section>`;
 }
@@ -106,10 +106,22 @@ app.addEventListener("click", (e) => {
   if (d.a === "next") step++;
   if (d.a === "edit") step = TOTAL;
   if (d.a === "enter") {
-    state.profile = { categories, subtags, level, goal: goal.trim(), styles };
-    save();
-    location.href = "istrazi.html";
-    return;
+    const anketa = {
+      vestine: categories.map((c) => ({ oblast: c, uloga: "uci", nivo: level, teme: subtags.filter((t) => getCategory(c).subtags.includes(t)).join(", ") })),
+      profil: { stilovi: styles, ciljevi: goal.trim() },
+    };
+    if (!me) {
+      // bez naloga: anketa čeka u ovom tabu i šalje se odmah posle registracije
+      sessionStorage.setItem("mentorstvo2-anketa", JSON.stringify(anketa));
+      location.href = "nalog.html?tab=registracija";
+      return;
+    }
+    // veštine koje već predaješ ostaju (anketa zamenjuje sve veštine)
+    anketa.vestine.push(...me.vestine.filter((v) => v.uloga === "predaje").map((v) => ({ oblast: v.oblast.slug, uloga: "predaje", nivo: v.nivo, teme: v.teme })));
+    return act(async () => {
+      me = await api("/anketa", { method: "PUT", body: anketa });
+      location.href = "istrazi.html";
+    });
   }
   refresh();
 });

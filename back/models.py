@@ -48,14 +48,19 @@ class Vestina(Base):
     nivo: Mapped[str] = mapped_column(String(20))           # pocetni | srednji | napredni
     teme: Mapped[str] = mapped_column(String(255), default="")
     verifikacija: Mapped[str] = mapped_column(String(20), default="nema")  # nema | ceka | potvrdjena | odbijena
-    dokaz: Mapped[str | None] = mapped_column(String(500))  # link na portfolio, takmičenje…
+    dokaz: Mapped[str | None] = mapped_column(String(500))  # link na portfolio ili "mini-test"
+
+    @property
+    def nacin(self) -> str | None:
+        """Kako je oblast potvrđena, bez samog linka (link bi otkrio identitet)."""
+        return None if not self.dokaz else "mini-test" if self.dokaz == "mini-test" else "sertifikat"
     oblast: Mapped["Oblast"] = relationship()
 
 class VibeProfil(Base):
     """Skill & Vibe profil: stil učenja, tempo i energija."""
     __tablename__ = "vibe_profili"
     user_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), primary_key=True)
-    stil: Mapped[str] = mapped_column(String(20))           # vizuelni | prakticni | teorijski | razgovor
+    stil: Mapped[str] = mapped_column(String(120))          # stilovi učenja odvojeni zarezom, npr. "prakticni,korak"
     tempo: Mapped[str] = mapped_column(String(20), default="umeren")    # sporo | umeren | brzo
     energija: Mapped[str] = mapped_column(String(20), default="srednja")  # mirna | srednja | visoka
     ciljevi: Mapped[str] = mapped_column(String(500), default="")
@@ -130,4 +135,19 @@ class Ucesnik(Base):
     __tablename__ = "ucesnici"
     radionica_id: Mapped[int] = mapped_column(ForeignKey("radionice.id", ondelete="CASCADE"), primary_key=True)
     user_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), primary_key=True)
+    created_at: Mapped[datetime] = mapped_column(server_default=func.now())
+
+class Ocena(Base):
+    """Ocena koju učenik daje mentoru posle završenog mentorstva ili održane radionice (jednom po svakom)."""
+    __tablename__ = "ocene"
+    __table_args__ = (UniqueConstraint("ucenik_id", "mentorstvo_id"), UniqueConstraint("ucenik_id", "radionica_id"),
+                      CheckConstraint("zvezdice BETWEEN 1 AND 5"))
+    id: Mapped[int] = mapped_column(primary_key=True)
+    ucenik_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"))
+    mentor_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"))
+    mentorstvo_id: Mapped[int | None] = mapped_column(ForeignKey("mentorstva.id", ondelete="CASCADE"))
+    radionica_id: Mapped[int | None] = mapped_column(ForeignKey("radionice.id", ondelete="CASCADE"))
+    zvezdice: Mapped[int]
+    pohvale: Mapped[str] = mapped_column(String(200), default="")   # odvojene zarezom
+    komentar: Mapped[str] = mapped_column(String(500), default="")
     created_at: Mapped[datetime] = mapped_column(server_default=func.now())

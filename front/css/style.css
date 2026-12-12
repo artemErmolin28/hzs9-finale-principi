@@ -340,3 +340,11 @@ fieldset { border: 0; }
   .survey-nav.end-actions, .modal-actions { flex-direction: column-reverse; }
   .modal { margin: auto auto 0; width: 100%; border-radius: 16px 16px 0 0; padding: 20px; }
 }
+
+/* ---------- Nalog i poruke ---------- */
+.nav-links a[data-nalog] { display: inline-flex; align-items: center; gap: 6px; }
+.nav-links a[data-nalog] svg { width: 16px; height: 16px; }
+.auth { max-width: 520px; }
+.inline-ic { display: inline; width: 14px; height: 14px; vertical-align: -2px; }
+.flash { position: fixed; left: 50%; bottom: 24px; transform: translateX(-50%); z-index: 100; max-width: min(92vw, 480px); padding: 12px 16px; border-radius: 12px; background: var(--foreground); color: var(--background); font-size: 14px; box-shadow: 0 8px 24px rgb(0 0 0 / 0.18); }
+.flash-bad { background: var(--destructive, oklch(0.55 0.2 27)); color: #fff; }

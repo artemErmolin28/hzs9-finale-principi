@@ -9,7 +9,7 @@ Vreme = Annotated[datetime, PlainSerializer(
 Nivo = Literal["pocetni", "srednji", "napredni"]
 Uloga = Literal["uci", "predaje"]
 Mod = Literal["ucenik", "mentor"]
-Stil = Literal["vizuelni", "prakticni", "teorijski", "razgovor"]
+Stil = Literal["prakticni", "korak", "brz", "struktura", "vizuelni", "grupa"]   # isto kao STYLES u front/js/data.js
 Tempo = Literal["sporo", "umeren", "brzo"]
 Energija = Literal["mirna", "srednja", "visoka"]
 
@@ -55,6 +55,7 @@ class VestinaOut(Out):
     nivo: str
     teme: str
     verifikacija: str
+    nacin: str | None = None      # mini-test | sertifikat
 
 class ProfilOut(Out):
     stil: str
@@ -63,12 +64,26 @@ class ProfilOut(Out):
     ciljevi: str
     sazetak: str
 
+class PoenStavka(BaseModel):
+    tekst: str
+    poeni: int
+
+class Statistika(BaseModel):
+    """Poeni (od rada) i ocene (od učenika) su odvojeni: ocena ne menja poene."""
+    poeni: int
+    nivo: str
+    prosek: float | None          # None dok nema bar MIN_OCENA ocena
+    broj_ocena: int
+    istorija: list[PoenStavka] = []
+
 class Ja(Kontakt):
     id: int
     anon_code: str
     mod: str
+    admin: bool = False
     vestine: list[VestinaOut]
     profil: ProfilOut | None
+    statistika: Statistika | None = None
 
 class TokenOut(BaseModel):
     token: str
@@ -91,7 +106,7 @@ class VestinaIn(BaseModel):
     teme: str = Field("", max_length=255)
 
 class ProfilIn(BaseModel):
-    stil: Stil
+    stilovi: list[Stil] = Field(min_length=1, max_length=6)
     tempo: Tempo = "umeren"
     energija: Energija = "srednja"
     ciljevi: str = Field("", max_length=500)
@@ -104,6 +119,29 @@ class VerifikacijaIn(BaseModel):
     oblast: str
     dokaz: str = Field(min_length=1, max_length=500)
 
+class PitanjeOut(BaseModel):
+    q: str
+    options: list[str]
+
+class ProveraIn(BaseModel):
+    odgovori: list[int] = Field(max_length=10)
+
+class ProveraOut(BaseModel):
+    tacno: int
+    ukupno: int
+    polozeno: bool
+    korisnik: Ja
+
+class VerifikacijaAdminOut(BaseModel):
+    id: int                       # id veštine
+    oblast: OblastOut
+    dokaz: str
+    anon_code: str
+    ime: str
+
+class OdlukaIn(BaseModel):
+    potvrdi: bool
+
 # ---------- anonimni prikaz ----------
 class AnonOut(Out):
     """Javno: samo šifra, veštine i stil — bez imena, škole i grada."""
@@ -113,6 +151,20 @@ class AnonOut(Out):
 
 class MentorKartica(AnonOut):
     skor: float | None = None
+    statistika: Statistika | None = None
+
+# ---------- ocene ----------
+class OcenaIn(BaseModel):
+    zvezdice: int = Field(ge=1, le=5)
+    pohvale: list[str] = Field([], max_length=4)
+    komentar: str = Field("", max_length=500)
+
+    @field_validator("pohvale")
+    @classmethod
+    def kratke(cls, v: list[str]) -> list[str]:
+        if any(len(p) > 40 or "," in p for p in v):
+            raise ValueError("Pohvala je preduga ili sadrži zarez")
+        return v
 
 # ---------- signali ----------
 class SignalIn(BaseModel):
@@ -162,6 +214,7 @@ class MentorstvoOut(BaseModel):
     druga_strana: Kontakt | None     # samo kad je otključano
     signal_id: int | None
     termini: list[TerminOut]
+    ocenjeno: bool = False           # učenik je već ocenio ovo mentorstvo
     created_at: Vreme
 
 # ---------- radionice ----------
@@ -190,4 +243,6 @@ class RadionicaOut(BaseModel):
     status: str
     mentor_code: str
     prijavljen: bool
+    moja: bool = False               # ja vodim ovu radionicu
+    ocenjeno: bool = False           # ja sam već ocenio ovu radionicu
     link: str | None                 # samo mentoru i prijavljenima

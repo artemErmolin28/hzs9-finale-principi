@@ -32,3 +32,5 @@ services:
         value: https://mentorhub.website,https://www.mentorhub.website
       - key: DEV
         value: "0"
+      - key: ADMIN_EMAILS     # upiši u Render dashboard-u: email-ovi admina, odvojeni zarezom
+        sync: false

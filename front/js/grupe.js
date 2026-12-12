@@ -1,100 +1,111 @@
-// Grupe: lista radionica; učenik se prijavljuje i ocenjuje, mentor zakazuje svoje.
+// Grupe: lista radionica; učenik se prijavljuje i posle održane ocenjuje, mentor zakazuje svoje.
 
 const app = document.getElementById("app");
 
-const mentorName = (w) => (w.own ? "Ti" : `Mentor #${w.mentorId}`);
-
 function workshopCard(w) {
-  const joined = state.joined.includes(w.id);
-  const attended = state.attended.includes(w.id);
-  const rated = state.ratings.some((r) => r.workshopId === w.id);
-  const full = w.taken >= w.capacity;
+  const full = w.broj_ucesnika >= w.max_ucesnika;
   let actions;
-  if (w.own)
-    actions = state.doneWorkshops.includes(w.id)
-      ? `<p class="ok-box ok-strong icon-text">${ic("check")}Održana · +${w.taken * POENI.radionicaPoUceniku} poena</p>`
-      : `<p class="muted small">Prijavljenih učenika: ${w.taken}</p>
+  if (w.moja)
+    actions = w.status === "odrzana"
+      ? `<p class="ok-box ok-strong icon-text">${ic("check")}Održana · ${w.broj_ucesnika} učenika</p>`
+      : `<p class="muted small">Prijavljenih učenika: ${w.broj_ucesnika}</p>
          <button type="button" class="btn btn-primary btn-block" data-wdone="${w.id}">${ic("calendar-check")}Radionica je održana</button>`;
-  else if (rated) actions = `<p class="info-box">Radionicu si ocenio. Hvala!</p>`;
-  else if (attended) actions = `<button type="button" class="btn btn-primary btn-block" data-rate="${w.id}">${ic("star")}Oceni mentora radionice</button>`;
-  else if (joined)
+  else if (w.status === "odrzana")
+    actions = !w.prijavljen
+      ? `<p class="info-box muted">Radionica je održana.</p>`
+      : w.ocenjeno
+        ? `<p class="info-box">Ocenio si ovu radionicu. Hvala!</p>`
+        : `<button type="button" class="btn btn-primary btn-block" data-rate="${w.id}">${ic("star")}Oceni mentora radionice</button>`;
+  else if (w.prijavljen)
     actions = `<p class="ok-box ok-strong icon-text">${ic("check")}Mesto ti je rezervisano</p>
-      <div class="card-btns">
-        <button type="button" class="btn btn-outline" data-leave="${w.id}">Odjavi se</button>
-        <button type="button" class="btn btn-primary" data-attend="${w.id}">${ic("calendar-check")}Bio/la sam</button>
-      </div>`;
+      ${w.link ? `<p class="small">${ic("link", "inline-ic")} ${/^https?:\/\//.test(w.link) ? `<a href="${esc(w.link)}" target="_blank" rel="noopener noreferrer">${esc(w.link)}</a>` : esc(w.link)}</p>` : ""}
+      <button type="button" class="btn btn-outline btn-block" data-leave="${w.id}">Odjavi se</button>`;
   else actions = `<button type="button" class="btn btn-primary btn-block" data-join="${w.id}" ${full ? "disabled" : ""}>${full ? "Popunjeno" : "Pridruži se grupi"}</button>`;
 
-  const mentor = MENTORS.find((m) => m.id === w.mentorId);
-  return `<article class="card item ${w.own ? "own" : ""}">
+  return `<article class="card item ${w.moja ? "own" : ""}">
     <div class="row-between">
-      ${catBadge(w.category)}
-      <span class="stat">${ic("users", "muted")}${w.taken}/${w.capacity} mesta</span>
+      ${catBadge(w.oblast.slug)}
+      <span class="stat">${ic("users", "muted")}${w.broj_ucesnika}/${w.max_ucesnika} mesta</span>
     </div>
-    <h2 class="h-lg mt-12">${esc(w.title)}</h2>
-    <p class="muted small mt-4">${esc(w.composition)}</p>
+    <h2 class="h-lg mt-12">${esc(w.naslov)}</h2>
+    ${w.opis ? `<p class="muted small mt-4">${esc(w.opis)}</p>` : ""}
     <dl class="meta">
-      <div class="icon-text">${ic("presentation", "muted")}<dt class="sr-only">Mentor</dt><dd>${mentorName(w)}${mentor ? ` · ${mentorStats(mentor).level}` : ""}</dd></div>
-      <div class="icon-text">${ic("calendar", "muted")}<dt class="sr-only">Termin</dt><dd class="mono xs">${esc(w.date)}</dd></div>
+      <div class="icon-text">${ic("presentation", "muted")}<dt class="sr-only">Mentor</dt><dd>${w.moja ? "Ti" : `Mentor ${esc(w.mentor_code)}`} · ${levelLabel(w.nivo)}</dd></div>
+      <div class="icon-text">${ic("calendar", "muted")}<dt class="sr-only">Termin</dt><dd class="mono xs">${fmtDate(w.vreme)} · ${w.trajanje_min} min</dd></div>
     </dl>
     <div class="item-foot stack-sm" aria-live="polite">${actions}</div>
   </article>`;
 }
 
-function render() {
+async function render() {
+  const radionice = await api("/radionice");
+  // prvo predstojeće, pa održane
+  radionice.sort((a, b) => (a.status === "odrzana") - (b.status === "odrzana"));
   app.innerHTML = `<div class="stack-lg">
     <div class="page-head">
       <div>
         ${label("Grupe po nivou i stilu učenja", "users")}
         <h1 class="page-title mt-8">Grupne radionice</h1>
-        <p class="muted small mt-4 measure">Četiri do šest učenika sličnog nivoa i stila učenja, jedan mentor, jedan termin.</p>
+        <p class="muted small mt-4 measure">Nekoliko učenika sličnog nivoa, jedan mentor, jedan termin.</p>
       </div>
-      ${state.mode === "mentor" ? `<button type="button" class="btn btn-primary" data-a="new">${ic("plus")}Zakaži grupnu radionicu</button>` : ""}
+      ${mode() === "mentor" ? `<button type="button" class="btn btn-primary" data-a="new">${ic("plus")}Zakaži grupnu radionicu</button>` : ""}
     </div>
-    <ul class="cards cards-2">${state.workshops.map((w) => `<li>${workshopCard(w)}</li>`).join("")}</ul>
+    ${me ? "" : loginNeeded("prijavu na radionicu")}
+    ${radionice.length
+      ? `<ul class="cards cards-2">${radionice.map((w) => `<li>${workshopCard(w)}</li>`).join("")}</ul>`
+      : `<div class="card empty"><p class="strong">Još nema zakazanih radionica.</p><p class="muted small mt-4">Mentori ih zakazuju u Modu Mentor.</p></div>`}
   </div>`;
 }
 
 function openWorkshopForm() {
-  const m = openModal({ title: "Zakaži grupnu radionicu", description: "Radionica se dodaje na vrh liste.", onClose: refresh });
+  const potvrdjene = me.vestine.filter((v) => v.uloga === "predaje" && v.verifikacija === "potvrdjena");
+  const m = openModal({ title: "Zakaži grupnu radionicu", description: "Radionicu vode samo mentori u potvrđenoj oblasti.", onClose: refresh });
+  if (!potvrdjene.length) {
+    m.body.innerHTML = `<div class="stack"><p class="small">Prvo potvrdi oblast koju predaješ (mini-test ili sertifikat).</p>
+      <button type="button" class="btn btn-primary btn-block">Potvrdi oblast</button></div>`;
+    m.body.querySelector("button").onclick = () => {
+      m.close();
+      openVerification();
+    };
+    return m.draw();
+  }
   const opts = (list, sel) => list.map(([v, l]) => `<option value="${v}" ${v === sel ? "selected" : ""}>${l}</option>`).join("");
   m.body.innerHTML = `<form class="stack">
     <div><label for="w-title" class="label">Naziv radionice</label>
-      <input id="w-title" required maxlength="120" class="field" placeholder="npr. Uvod u Python kroz male igre"></div>
+      <input id="w-title" name="naslov" required minlength="3" maxlength="160" class="field" placeholder="npr. Uvod u Python kroz male igre"></div>
+    <div><label for="w-opis" class="label">Opis (opciono)</label><textarea id="w-opis" name="opis" rows="2" maxlength="2000" class="field"></textarea></div>
     <div class="grid-2">
-      <div><label for="w-cat" class="label">Kategorija</label><select id="w-cat" class="field">${opts(CATEGORIES.map((c) => [c.id, c.label]), "it")}</select></div>
-      <div><label for="w-cap" class="label">Broj mesta</label><select id="w-cap" class="field">${opts([["4", "4"], ["5", "5"], ["6", "6"]], "6")}</select></div>
-      <div><label for="w-level" class="label">Nivo grupe</label><select id="w-level" class="field">${opts(LEVELS.map((l) => [l.id, l.label]), "pocetnik")}</select></div>
-      <div><label for="w-style" class="label">Stil rada</label><select id="w-style" class="field">${opts(STYLES.map((s) => [s.id, s.label]), "prakticni")}</select></div>
+      <div><label for="w-cat" class="label">Oblast</label><select id="w-cat" name="oblast" class="field">${opts(potvrdjene.map((v) => [v.oblast.slug, v.oblast.naziv]))}</select></div>
+      <div><label for="w-level" class="label">Nivo grupe</label><select id="w-level" name="nivo" class="field">${opts(LEVELS.map((l) => [l.id, l.label]), "pocetni")}</select></div>
+      <div><label for="w-cap" class="label">Broj mesta</label><select id="w-cap" name="max_ucesnika" class="field">${opts(["4", "5", "6", "8", "10", "12"].map((n) => [n, n]), "6")}</select></div>
+      <div><label for="w-dur" class="label">Trajanje</label><select id="w-dur" name="trajanje_min" class="field">${opts([["45", "45 min"], ["60", "60 min"], ["90", "90 min"], ["120", "120 min"]], "60")}</select></div>
     </div>
-    <div><label for="w-when" class="label">Termin</label><input id="w-when" type="datetime-local" required class="field"></div>
-    <button type="submit" class="btn btn-primary btn-block">Dodaj radionicu</button>
+    <div><label for="w-when" class="label">Termin</label><input id="w-when" name="vreme" type="datetime-local" required class="field"></div>
+    <div><label for="w-link" class="label">Link za poziv ili adresa (vide samo prijavljeni)</label><input id="w-link" name="link" maxlength="255" class="field" placeholder="https://meet.google.com/…"></div>
+    <button type="submit" class="btn btn-primary btn-block">Zakaži radionicu</button>
   </form>`;
   m.draw();
 
-  m.body.querySelector("form").addEventListener("submit", (e) => {
+  m.body.querySelector("form").addEventListener("submit", async (e) => {
     e.preventDefault();
-    const v = (id) => m.body.querySelector("#" + id).value;
-    const title = v("w-title").trim();
-    if (!title) return;
-    const capacity = Number(v("w-cap"));
-    const date = new Date(v("w-when"));
-    const formatted = Number.isNaN(date.getTime())
-      ? "Termin po dogovoru"
-      : date.toLocaleString("sr-Latn-RS", { weekday: "short", day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" });
-    state.nextId += 1;
-    state.workshops.unshift({
-      id: state.nextId,
-      title,
-      category: v("w-cat"),
-      composition: `Do ${capacity} učenika • ${levelLabel(v("w-level"))} nivo • ${styleLabel(v("w-style"))}`,
-      taken: 0,
-      capacity,
-      date: formatted,
-      own: true,
-    });
-    save();
-    m.close();
+    const f = Object.fromEntries(new FormData(e.target));
+    const body = {
+      ...f,
+      naslov: f.naslov.trim(),
+      opis: f.opis.trim(),
+      link: f.link.trim() || null,
+      max_ucesnika: Number(f.max_ucesnika),
+      min_ucesnika: 1,
+      trajanje_min: Number(f.trajanje_min),
+      vreme: new Date(f.vreme).toISOString(), // lokalno vreme → UTC
+    };
+    try {
+      await api("/radionice", { method: "POST", body });
+      flash("Radionica je zakazana");
+      m.close();
+    } catch (err) {
+      flash(err.message, true);
+    }
   });
 }
 
@@ -102,26 +113,14 @@ app.addEventListener("click", (e) => {
   const b = e.target.closest("button");
   if (!b) return;
   const d = b.dataset;
-  if (d.a === "new") return openWorkshopForm();
+  if (d.a === "new") return me ? openWorkshopForm() : (location.href = "nalog.html");
+  if (d.join) return me ? act(() => api(`/radionice/${d.join}/prijava`, { method: "POST" }), "Prijavljen si na radionicu") : (location.href = "nalog.html");
+  if (d.leave) return act(() => api(`/radionice/${d.leave}/prijava`, { method: "DELETE" }), "Odjavljen si");
+  if (d.wdone) return act(() => api(`/radionice/${d.wdone}/odrzana`, { method: "POST" }), "Radionica je označena kao održana");
   if (d.rate) {
-    const w = state.workshops.find((x) => x.id === Number(d.rate));
-    return openRating({ title: w.title, subtitle: `grupna radionica · Mentor #${w.mentorId}`, mentorId: w.mentorId, workshopId: w.id });
+    const id = Number(d.rate);
+    openRating({ title: "Grupna radionica", subtitle: "posle održane radionice", send: (o) => api(`/radionice/${id}/ocena`, { method: "POST", body: o }) });
   }
-  const id = Number(d.join || d.leave || d.attend || d.wdone);
-  const w = state.workshops.find((x) => x.id === id);
-  if (!w) return;
-  if (d.join && !state.joined.includes(id) && w.taken < w.capacity) {
-    w.taken += 1;
-    state.joined.push(id);
-  }
-  if (d.leave && state.joined.includes(id)) {
-    w.taken -= 1;
-    state.joined = state.joined.filter((x) => x !== id);
-  }
-  if (d.attend && state.joined.includes(id) && !state.attended.includes(id)) state.attended.push(id);
-  if (d.wdone && w.own && !state.doneWorkshops.includes(id)) state.doneWorkshops.push(id);
-  save();
-  refresh();
 });
 
 start(render);

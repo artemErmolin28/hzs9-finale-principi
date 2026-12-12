@@ -16,7 +16,9 @@ for staro in ("postgres://", "postgresql://"):
 
 # Baza radi u UTC-u, pa su sva vremena ista bez obzira na server;
 # API ih vraća sa oznakom +00:00, a browser ih sam prevodi u lokalno vreme.
-engine = create_engine(URL, pool_pre_ping=True, connect_args={"options": "-c timezone=UTC"})
+# SQLite (npr. DATABASE_URL=sqlite:///lokalno.db) služi samo za brzo lokalno probanje, bez PostgreSQL-a.
+engine = create_engine(URL, pool_pre_ping=True,
+                       connect_args={} if URL.startswith("sqlite") else {"options": "-c timezone=UTC"})
 SessionLocal = sessionmaker(bind=engine)
 
 

@@ -35,22 +35,26 @@ hzs9-finale-principi/
 │   ├── index.html              # početna: Blind Matching, oblasti, funkcije
 │   ├── anketa.html             # anketa u 3 koraka → Skill & Vibe profil
 │   ├── istrazi.html            # Istraži (Mod Učenik) / Tabla signala (Mod Mentor)
-│   ├── grupe.html              # AI grupe i radionice
+│   ├── grupe.html              # grupne radionice
+│   ├── nalog.html              # prijava, registracija, moj nalog
 │   ├── .htaccess               # podešavanja za Loopia (Apache)
 │   ├── css/style.css
 │   ├── img/favicon.svg
 │   └── js/
-│       ├── app.js              # zajedničko: stanje, navigacija, modali
-│       ├── data.js             # demo podaci i uparivanje (dok se ne poveže sa API-jem)
+│       ├── app.js              # zajedničko: poziv API-ja, prijava, mod, prozori (ocena, provera znanja)
+│       ├── data.js             # oblasti, nivoi, stilovi, razlozi poklapanja
 │       ├── anketa.js
 │       ├── istrazi.js
-│       └── grupe.js
+│       ├── grupe.js
+│       └── nalog.js
 │
 ├── back/                       # FastAPI backend
 │   ├── main.py                 # aplikacija i sve rute
 │   ├── models.py               # SQLAlchemy modeli (tabele)
 │   ├── schemas.py              # Pydantic šeme (ulaz i izlaz API-ja)
 │   ├── database.py             # konekcija na bazu
+│   ├── pitanja.py              # pitanja za mini-test (tačni odgovori samo na serveru)
+│   ├── test_api.py             # test celog toka na SQLite bazi
 │   ├── requirements.txt
 │   └── .env.example            # primer podešavanja
 │
@@ -101,6 +105,8 @@ uvicorn main:app --reload
 
 Backend radi na **http://localhost:8000**. Uz `DEV=1` dokumentacija API-ja je na **http://localhost:8000/docs**. Tabele i osam oblasti se prave same pri pokretanju.
 
+Brzo probanje bez PostgreSQL-a: `DATABASE_URL=sqlite:///lokalno.db uvicorn main:app --reload`. Test celog toka: `python test_api.py`.
+
 ### 4. Pokreni frontend
 
 U drugom terminalu:
@@ -121,8 +127,27 @@ Otvori **http://localhost:3000**. Backend prihvata zahteve sa `localhost`-a na b
 | `DATABASE_URL` | `postgresql://postgres:postgres@localhost:5432/mentorstvo` | adresa PostgreSQL baze |
 | `CORS_ORIGINS` | `https://www.mentorhub.website` | domeni koji smeju da zovu API, odvojeni zarezom (localhost je uvek dozvoljen) |
 | `DEV` | `1` | `/docs` je dostupan samo uz `DEV=1` |
+| `ADMIN_EMAILS` | `ana@gmail.com,marko@gmail.com` | nalozi koji na mentorskoj tabli potvrđuju ili odbijaju poslate sertifikate |
 
 ---
+
+## Poeni i ocene mentora
+
+Dve odvojene stvari:
+
+- **Ocena** je ono što učenik da posle časa ili radionice: 1–5 zvezdica, pohvale i komentar. Na kartici mentora piše prosek, npr. ★ 4.7 (12), tek kad mentor ima bar 3 ocene. Ocena ne menja poene.
+- **Poeni** dolaze od rada mentora i određuju nivo:
+
+| Šta mentor uradi | Poeni |
+|---|---|
+| Održan čas 1 na 1 (mentorstvo završeno) | +20 |
+| Svaki učenik na održanoj radionici | +10 |
+| Potvrđena oblast (mini-test ili sertifikat) | +50 |
+| Signal prihvaćen za manje od 24 h | +5 |
+
+Nivoi: Novi mentor (0), Iskusni (200), Pro (600), Elitni (1500).
+
+Primer: Mila položi mini-test iz IT-a (+50), održi 8 časova (+160) i jednu radionicu sa 5 učenika (+50). Ima 260 poena, pa je **Iskusni mentor**. Učenici su joj dali 5, 5, 4 i 5, pa joj na kartici stoji ★ 4.8 (4).
 
 ## API
 
@@ -136,17 +161,22 @@ Rute koje traže prijavu primaju zaglavlje `Authorization: Bearer <token>`. Toke
 | PUT | `/auth/ja/mod` | prekidač `ucenik` / `mentor` |
 | GET | `/oblasti` | osam oblasti talenata |
 | PUT | `/anketa` | veštine (`uci`/`predaje`, nivo) i vibe profil |
-| POST | `/anketa/verifikacija` | mentor šalje dokaz znanja |
-| GET | `/mentori?oblast=&nivo=&stil=&samo_verifikovani=` | anonimni mentori; prijavljenom i skor |
+| POST | `/anketa/verifikacija` | mentor šalje link ka sertifikatu (čeka admina) |
+| GET / POST | `/provera/{oblast}` | mini-test: pitanja bez tačnih odgovora / predaja odgovora (2 od 3 potvrđuje oblast) |
+| GET / POST | `/admin/verifikacije`, `/admin/verifikacije/{id}` | admin vidi i rešava poslate sertifikate |
+| GET | `/poeni` | pravila za poene i nivoe mentora |
+| GET | `/mentori?oblast=&nivo=&stil=&samo_verifikovani=` | anonimni mentori sa poenima i prosekom ocena; prijavljenom i skor |
 | POST | `/signali` | učenik šalje signal |
 | GET | `/signali/moji`, `/signali/tabla` | moji signali / tabla mentora |
 | POST | `/signali/{id}/prihvati`, `/signali/{id}/otkazi` | mentor prihvata / učenik otkazuje |
 | GET / POST | `/mentorstva` | moja mentorstva / zahtev mentoru po šifri |
 | GET | `/mentorstva/{id}` | detalji; kontakt druge strane samo kad je otključano |
-| POST | `/mentorstva/{id}/prihvati`, `/odbij`, `/zavrsi` | obostrano prihvatanje otključava kontakt |
+| POST | `/mentorstva/{id}/prihvati`, `/odbij`, `/zavrsi` | obostrano prihvatanje otključava kontakt; `zavrsi` = čas održan |
+| POST | `/mentorstva/{id}/ocena` | učenik ocenjuje mentora (1–5, pohvale, komentar), jednom, posle završenog |
 | POST | `/mentorstva/{id}/termini`, `.../termini/{tid}/potvrdi` | dogovor termina |
 | GET / POST | `/radionice` | radionice; pravi ih samo mentor te oblasti |
 | POST / DELETE | `/radionice/{id}/prijava` | prijava / odjava (link vide samo mentor i prijavljeni) |
+| POST | `/radionice/{id}/odrzana`, `/radionice/{id}/ocena` | mentor označava održanu / učesnik ocenjuje |
 
 ---
 
@@ -179,7 +209,8 @@ erDiagram
 | `signali` | Gde je učenik zapeo; status `otvoren`, `preuzet`, `zatvoren` ili `otkazan` |
 | `mentorstva` | Par učenik–mentor: ko je pokrenuo, skor, ko je prihvatio, `otkljucano_at`; status `ceka`, `aktivno`, `odbijeno` ili `zavrseno` |
 | `termini` | Dogovoreni termini mentorstva |
-| `radionice`, `ucesnici` | Grupne radionice (4–6 učenika) i prijave na njih |
+| `radionice`, `ucesnici` | Grupne radionice i prijave na njih; status `otvorena`, `popunjena`, `odrzana` ili `otkazana` |
+| `ocene` | Ocena učenika mentoru posle mentorstva ili radionice: zvezdice 1–5, pohvale, komentar |
 
 Ime, email, grad, škola i kontakt se nikad ne vraćaju u javnim spiskovima. Drugoj strani se prikazuju tek kad oboje prihvate mentorstvo.
 
