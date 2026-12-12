@@ -1,0 +1,133 @@
+from datetime import datetime
+from sqlalchemy import CheckConstraint, ForeignKey, String, Text, UniqueConstraint, func
+from sqlalchemy.orm import Mapped, mapped_column, relationship
+from database import Base
+
+class User(Base):
+    """Nalog. Lični podaci (ime, email, grad, škola, kontakt) vide se drugoj strani tek
+    kad oboje prihvate mentorstvo; javno se vidi samo šifra (anon_code)."""
+    __tablename__ = "users"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    email: Mapped[str] = mapped_column(String(100), unique=True)
+    password_hash: Mapped[str] = mapped_column(String(255))
+    ime: Mapped[str] = mapped_column(String(100))
+    grad: Mapped[str | None] = mapped_column(String(80))
+    skola: Mapped[str | None] = mapped_column(String(160))
+    kontakt: Mapped[str | None] = mapped_column(String(160))   # telefon, Discord… (privatno)
+    anon_code: Mapped[str] = mapped_column(String(12), unique=True)   # npr. M-7F3K
+    mod: Mapped[str] = mapped_column(String(20), default="ucenik")    # ucenik | mentor (prekidač u vrhu)
+    created_at: Mapped[datetime] = mapped_column(server_default=func.now())
+    vestine: Mapped[list["Vestina"]] = relationship(cascade="all, delete-orphan", order_by="Vestina.id")
+    profil: Mapped["VibeProfil | None"] = relationship(cascade="all, delete-orphan")
+
+class Sesija(Base):
+    """Token za prijavu. Čuva se samo sha256 heš tokena, ne sam token."""
+    __tablename__ = "sesije"
+    token_hash: Mapped[str] = mapped_column(String(64), primary_key=True)
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"))
+    created_at: Mapped[datetime] = mapped_column(server_default=func.now())
+    user: Mapped["User"] = relationship()
+
+class Oblast(Base):
+    """Osam oblasti talenata sa početne strane (seed u main.py)."""
+    __tablename__ = "oblasti"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    slug: Mapped[str] = mapped_column(String(40), unique=True)
+    naziv: Mapped[str] = mapped_column(String(80))
+    opis: Mapped[str] = mapped_column(String(160), default="")
+    ikonica: Mapped[str] = mapped_column(String(40), default="")   # ime lucide ikonice
+
+class Vestina(Base):
+    """Šta korisnik uči ili predaje i na kom nivou (iz ankete)."""
+    __tablename__ = "vestine"
+    __table_args__ = (UniqueConstraint("user_id", "oblast_id", "uloga"),)
+    id: Mapped[int] = mapped_column(primary_key=True)
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"))
+    oblast_id: Mapped[int] = mapped_column(ForeignKey("oblasti.id"))
+    uloga: Mapped[str] = mapped_column(String(20))          # uci | predaje
+    nivo: Mapped[str] = mapped_column(String(20))           # pocetni | srednji | napredni
+    teme: Mapped[str] = mapped_column(String(255), default="")
+    verifikacija: Mapped[str] = mapped_column(String(20), default="nema")  # nema | ceka | potvrdjena | odbijena
+    dokaz: Mapped[str | None] = mapped_column(String(500))  # link na portfolio, takmičenje…
+    oblast: Mapped["Oblast"] = relationship()
+
+class VibeProfil(Base):
+    """Skill & Vibe profil: stil učenja, tempo i energija."""
+    __tablename__ = "vibe_profili"
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), primary_key=True)
+    stil: Mapped[str] = mapped_column(String(20))           # vizuelni | prakticni | teorijski | razgovor
+    tempo: Mapped[str] = mapped_column(String(20), default="umeren")    # sporo | umeren | brzo
+    energija: Mapped[str] = mapped_column(String(20), default="srednja")  # mirna | srednja | visoka
+    ciljevi: Mapped[str] = mapped_column(String(500), default="")
+    sazetak: Mapped[str] = mapped_column(Text, default="")  # kasnije AI sažetak
+    updated_at: Mapped[datetime] = mapped_column(server_default=func.now(), onupdate=func.now())
+
+class Signal(Base):
+    """Učenik opiše gde je zapeo; signal ide na tablu mentora te oblasti."""
+    __tablename__ = "signali"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"))
+    oblast_id: Mapped[int] = mapped_column(ForeignKey("oblasti.id"))
+    naslov: Mapped[str] = mapped_column(String(160))
+    opis: Mapped[str] = mapped_column(Text, default="")
+    nivo: Mapped[str] = mapped_column(String(20))
+    status: Mapped[str] = mapped_column(String(20), default="otvoren")  # otvoren | preuzet | zatvoren | otkazan
+    created_at: Mapped[datetime] = mapped_column(server_default=func.now())
+    autor: Mapped["User"] = relationship()
+    oblast: Mapped["Oblast"] = relationship()
+
+class Mentorstvo(Base):
+    """Blind Matching par. Kad oboje prihvate, postavlja se otkljucano_at i kontakti postaju vidljivi."""
+    __tablename__ = "mentorstva"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    ucenik_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"))
+    mentor_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"))
+    oblast_id: Mapped[int] = mapped_column(ForeignKey("oblasti.id"))
+    signal_id: Mapped[int | None] = mapped_column(ForeignKey("signali.id", ondelete="SET NULL"))
+    pokrenuo: Mapped[str] = mapped_column(String(20))       # ucenik | mentor
+    status: Mapped[str] = mapped_column(String(20), default="ceka")  # ceka | aktivno | odbijeno | zavrseno
+    skor: Mapped[float | None]                              # match skor 0–1
+    ucenik_prihvatio_at: Mapped[datetime | None]
+    mentor_prihvatio_at: Mapped[datetime | None]
+    otkljucano_at: Mapped[datetime | None]
+    created_at: Mapped[datetime] = mapped_column(server_default=func.now())
+    ucenik: Mapped["User"] = relationship(foreign_keys=[ucenik_id])
+    mentor: Mapped["User"] = relationship(foreign_keys=[mentor_id])
+    oblast: Mapped["Oblast"] = relationship()
+    termini: Mapped[list["Termin"]] = relationship(cascade="all, delete-orphan", order_by="Termin.vreme")
+
+class Termin(Base):
+    __tablename__ = "termini"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    mentorstvo_id: Mapped[int] = mapped_column(ForeignKey("mentorstva.id", ondelete="CASCADE"))
+    vreme: Mapped[datetime]
+    trajanje_min: Mapped[int] = mapped_column(default=60)
+    status: Mapped[str] = mapped_column(String(20), default="predlozen")  # predlozen | potvrdjen | odrzan | otkazan
+    napomena: Mapped[str] = mapped_column(String(500), default="")
+
+class Radionica(Base):
+    """Grupna radionica: jedan mentor i 4–6 učenika sličnog nivoa."""
+    __tablename__ = "radionice"
+    __table_args__ = (CheckConstraint("min_ucesnika >= 1 AND max_ucesnika >= min_ucesnika"),)
+    id: Mapped[int] = mapped_column(primary_key=True)
+    mentor_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"))
+    oblast_id: Mapped[int] = mapped_column(ForeignKey("oblasti.id"))
+    naslov: Mapped[str] = mapped_column(String(160))
+    opis: Mapped[str] = mapped_column(Text, default="")
+    nivo: Mapped[str] = mapped_column(String(20))
+    vreme: Mapped[datetime]
+    trajanje_min: Mapped[int] = mapped_column(default=90)
+    min_ucesnika: Mapped[int] = mapped_column(default=4)
+    max_ucesnika: Mapped[int] = mapped_column(default=6)
+    link: Mapped[str | None] = mapped_column(String(255))   # vide ga samo mentor i prijavljeni
+    status: Mapped[str] = mapped_column(String(20), default="otvorena")  # otvorena | popunjena | odrzana | otkazana
+    created_at: Mapped[datetime] = mapped_column(server_default=func.now())
+    mentor: Mapped["User"] = relationship()
+    oblast: Mapped["Oblast"] = relationship()
+    ucesnici: Mapped[list["Ucesnik"]] = relationship(cascade="all, delete-orphan")
+
+class Ucesnik(Base):
+    __tablename__ = "ucesnici"
+    radionica_id: Mapped[int] = mapped_column(ForeignKey("radionice.id", ondelete="CASCADE"), primary_key=True)
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), primary_key=True)
+    created_at: Mapped[datetime] = mapped_column(server_default=func.now())

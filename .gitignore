@@ -3,6 +3,12 @@
 *.env
 !.env.example
 
+# Python
+__pycache__/
+*.pyc
+venv/
+.venv/
+
 # editor / sistem
 .vscode/
 .idea/
