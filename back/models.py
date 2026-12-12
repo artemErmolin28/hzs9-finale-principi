@@ -54,7 +54,12 @@ class Oblast(Base):
 class Vestina(Base):
     """Šta korisnik uči ili predaje i na kom nivou (iz ankete)."""
     __tablename__ = "vestine"
-    __table_args__ = (UniqueConstraint("user_id", "oblast_id", "uloga"),)
+    __table_args__ = (UniqueConstraint("user_id", "oblast_id", "uloga"),
+                      CheckConstraint("uloga IN ('zna', 'predaje', 'uci')", name="ck_vestina_uloga"),
+                      CheckConstraint("nivo IN ('pocetni', 'srednji', 'napredni')", name="ck_vestina_nivo"),
+                      CheckConstraint("verifikacija IN ('nema', 'ceka', 'potvrdjena', 'odbijena')", name="ck_vestina_verifikacija"),
+                      # potvrđuje se samo ono što predaješ
+                      CheckConstraint("verifikacija = 'nema' OR uloga = 'predaje'", name="ck_vestina_verifikacija_predaje"))
     id: Mapped[int] = mapped_column(primary_key=True)
     user_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"))
     oblast_id: Mapped[int] = mapped_column(ForeignKey("oblasti.id"))
@@ -84,6 +89,8 @@ class VibeProfil(Base):
 class Signal(Base):
     """Učenik opiše gde je zapeo; signal ide na tablu mentora te oblasti."""
     __tablename__ = "signali"
+    __table_args__ = (CheckConstraint("status IN ('otvoren', 'preuzet', 'zatvoren', 'otkazan')", name="ck_signal_status"),
+                      CheckConstraint("nivo IN ('pocetni', 'srednji', 'napredni')", name="ck_signal_nivo"))
     id: Mapped[int] = mapped_column(primary_key=True)
     user_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"))
     oblast_id: Mapped[int] = mapped_column(ForeignKey("oblasti.id"))
@@ -99,6 +106,13 @@ class Signal(Base):
 class Mentorstvo(Base):
     """Blind Matching par. Kad oboje prihvate, postavlja se otkljucano_at i kontakti postaju vidljivi."""
     __tablename__ = "mentorstva"
+    # Isti nalog može biti učenik u jednoj oblasti i mentor u drugoj (graf, ne krug) — ali nikad sam sebi mentor.
+    # Jedno otvoreno mentorstvo po paru i oblasti: delimičan jedinstveni indeks, pravi se u main.py (radi i na postojećoj bazi).
+    __table_args__ = (CheckConstraint("ucenik_id <> mentor_id", name="ck_mentorstvo_ne_sam_sebi"),
+                      CheckConstraint("status IN ('ceka', 'aktivno', 'odbijeno', 'zavrseno')", name="ck_mentorstvo_status"),
+                      CheckConstraint("pokrenuo IN ('ucenik', 'mentor')", name="ck_mentorstvo_pokrenuo"),
+                      CheckConstraint("otkljucano_at IS NULL OR (ucenik_prihvatio_at IS NOT NULL AND mentor_prihvatio_at IS NOT NULL)",
+                                      name="ck_mentorstvo_otkljucano_obostrano"))
     id: Mapped[int] = mapped_column(primary_key=True)
     ucenik_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"))
     mentor_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"))
@@ -169,7 +183,10 @@ class Ocena(Base):
     """Ocena koju učenik daje mentoru posle završenog mentorstva ili održane radionice (jednom po svakom)."""
     __tablename__ = "ocene"
     __table_args__ = (UniqueConstraint("ucenik_id", "mentorstvo_id"), UniqueConstraint("ucenik_id", "radionica_id"),
-                      CheckConstraint("zvezdice BETWEEN 1 AND 5"))
+                      CheckConstraint("zvezdice BETWEEN 1 AND 5"),
+                      CheckConstraint("ucenik_id <> mentor_id", name="ck_ocena_ne_sebi"),
+                      # ocena je tačno za jedno: mentorstvo ILI radionicu
+                      CheckConstraint("(mentorstvo_id IS NULL) <> (radionica_id IS NULL)", name="ck_ocena_tacno_jedno"))
     id: Mapped[int] = mapped_column(primary_key=True)
     ucenik_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"))
     mentor_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"))
@@ -258,6 +275,9 @@ class Obavestenje(Base):
 class Prijateljstvo(Base):
     """Veza između dva učenika: zahtev čeka, pa prihvaćeno. Vide se samo šifre, nikad imena."""
     __tablename__ = "prijateljstva"
+    # jedna veza po paru bez obzira na smer: jedinstveni indeks na (manji id, veći id), pravi se u main.py
+    __table_args__ = (CheckConstraint("od_id <> za_id", name="ck_prijateljstvo_ne_sam_sebi"),
+                      CheckConstraint("status IN ('ceka', 'prihvaceno')", name="ck_prijateljstvo_status"))
     id: Mapped[int] = mapped_column(primary_key=True)
     od_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), index=True)
     za_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), index=True)
