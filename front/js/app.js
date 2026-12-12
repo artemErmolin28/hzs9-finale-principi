@@ -2,7 +2,7 @@
 
 // ---------- API ----------
 // Lokalno (python3 -m http.server) koristi backend sa localhost:8000, na sajtu onaj na Render-u.
-const API = ["localhost", "127.0.0.1"].includes(location.hostname) ? "http://localhost:8000" : "https://mentorhub-api.onrender.com";
+const API = ["localhost", "127.0.0.1"].includes(location.hostname) ? "http://localhost:8000" : "https://mentorhub-api-ymwb.onrender.com";
 const TOKEN_KEY = "mentorstvo2-token";
 
 class ApiError extends Error {
