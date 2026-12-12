@@ -301,6 +301,14 @@ ok(c.post(B + "/obrisi", headers=R, json={"ids": [dp["id"]], "za_sve": True}), 4
 ok(c.post(B + "/obrisi", headers=D, json={"ids": [dp["id"]]}), 404)                       # tuđ razgovor
 ok(c.post(B + "/obrisi", headers=R, json={"ids": []}), 422)
 ok(c.post(B + "/obrisi", headers=R, json={"ids": [dp["id"], 999999]}), 404)              # nepostojeća u izboru → ništa
+# prijava poruke: samo tuđe, jednom, tekst ostaje kao dokaz i posle brisanja za sve
+ok(c.post(B + f"/{dp['id']}/prijavi", headers=P, json={"razlog": "svoja"}), 400)
+ok(c.post(B + f"/{dp['id']}/prijavi", headers=D, json={"razlog": "tuđ razgovor"}), 404)
+ok(c.post(B + f"/{dp['id']}/prijavi", headers=R, json={"razlog": "x"}), 422)
+ok(c.post(B + f"/{dp['id']}/prijavi", headers=R, json={"razlog": "Uvredljivo"}))
+ok(c.post(B + f"/{dp['id']}/prijavi", headers=R, json={"razlog": "Uvredljivo"}), 409)
+pr_p = next(x for x in ok(c.get("/admin/prijave", headers=A)) if x["gde"] == f"poruka #{dp['id']} (prijatelj)")
+assert pr_p["dokaz"] == "Greška u poruci" and pr_p["korisnik"]["anon_code"] == pera_code and pr_p["prijavio_code"] == rada_code, pr_p
 # tuđa poruka samo za mene: Rada je više ne vidi, Pera i dalje vidi
 ok(c.post(B + "/obrisi", headers=R, json={"ids": [dp["id"]]}))
 ok(c.post(B + "/obrisi", headers=R, json={"ids": [dp["id"]]}))                            # ponovo: bez greške
@@ -310,6 +318,7 @@ assert "Greška u poruci" in [x["tekst"] for x in ok(c.get(B, headers=P))]
 d1 = ok(c.post(B, headers=P, json={"tekst": "Prva"})); d2 = ok(c.post(B, headers=P, json={"tekst": "Druga"}))
 assert ok(c.post(B + "/obrisi", headers=P, json={"ids": [d1["id"], d2["id"], dp["id"]], "za_sve": True}))["obrisano"] == 3
 assert not {"Prva", "Druga", "Greška u poruci"} & {x["tekst"] for x in ok(c.get(B, headers=P)) + ok(c.get(B, headers=R))}
+assert any(x["dokaz"] == "Greška u poruci" for x in ok(c.get("/admin/prijave", headers=A)))   # dokaz ostaje posle brisanja za sve
 rz = ok(c.get("/razgovori", headers=R))
 pr = [x for x in rz["stavke"] if x["tip"] == "prijatelj"]
 assert len(pr) == 1 and pr[0]["poslednja"] == "Može u utorak" and pr[0]["code"] == pera_code and pr[0]["naslov"] == "Prijatelj", rz

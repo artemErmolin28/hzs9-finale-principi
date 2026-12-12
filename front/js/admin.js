@@ -81,6 +81,7 @@ async function prijave() {
   return `<ul class="stack">${lista.map((p) => `<li class="card pad stack-sm">
       <div class="row-between"><strong>${esc(p.korisnik.ime)} <span class="mono xs muted">${esc(p.korisnik.anon_code)}</span></strong><span class="muted xs">${kratkoVreme(p.created_at)}</span></div>
       <p class="small">${esc(p.razlog)}</p>
+      ${p.dokaz ? `<blockquote class="dokaz small"><span class="muted xs block">Prijavljena poruka</span>${esc(p.dokaz)}</blockquote>` : ""}
       <p class="muted xs">${p.gde ? `Gde: ${esc(p.gde)} · ` : ""}Prijavio: ${esc(p.prijavio_code ?? "obrisan nalog")} · Ukupno prijava: ${p.korisnik.broj_prijava}</p>
       <div class="row-actions">
         <button type="button" class="btn btn-outline btn-sm" data-odbaci="${p.id}">${ic("x")}Odbaci</button>

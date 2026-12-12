@@ -188,6 +188,7 @@ class Prijava(Base):
     korisnik_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"))
     gde: Mapped[str] = mapped_column(String(80), default="")        # npr. "signal: C++ i algoritmi"
     razlog: Mapped[str] = mapped_column(String(500))
+    dokaz: Mapped[str | None] = mapped_column(Text)               # tekst prijavljene poruke; ostaje i ako je autor obriše
     status: Mapped[str] = mapped_column(String(20), default="otvorena")   # otvorena | resena | odbacena
     created_at: Mapped[datetime] = mapped_column(server_default=func.now())
     korisnik: Mapped["User"] = relationship(foreign_keys=[korisnik_id])

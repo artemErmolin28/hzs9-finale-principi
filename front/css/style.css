@@ -840,3 +840,5 @@ details > summary { cursor: pointer; }
 }
 .sig-oznaka { font-weight: 600; color: var(--accent); }
 .sig-preview { padding: 10px 12px; border-radius: 10px; background: color-mix(in oklch, var(--accent) 7%, transparent); }
+.dokaz { padding: 8px 12px; border-left: 3px solid var(--accent); background: var(--background); white-space: pre-wrap; overflow-wrap: anywhere; }
+

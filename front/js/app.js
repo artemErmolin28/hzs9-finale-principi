@@ -282,7 +282,9 @@ function izborTraka(izbor, poruke) {
     return poruke.length ? `<button type="button" class="btn btn-ghost btn-sm" data-izbor="pocni">${ic("list-checks")}Izaberi poruke</button>` : "";
   const izabrane = poruke.filter((p) => izbor.ids.has(p.id));
   const sveMoje = izabrane.length > 0 && izabrane.every((p) => p.moja);
+  const jednaTudja = izabrane.length === 1 && !izabrane[0].moja;
   return `<span class="small strong" aria-live="polite">Izabrano: ${izabrane.length}</span>
+    ${jednaTudja ? `<button type="button" class="btn btn-outline btn-sm" data-izbor="prijavi">${ic("flag")}Prijavi</button>` : ""}
     <button type="button" class="btn btn-outline btn-sm" data-izbor="za-mene" ${izabrane.length ? "" : "disabled"}>${ic("eye-off")}Obriši za mene</button>
     <button type="button" class="btn btn-outline btn-sm" data-izbor="za-sve" ${sveMoje ? "" : "disabled"} title="Za sve možeš da obrišeš samo svoje poruke">${ic("trash-2")}Obriši za sve</button>
     <button type="button" class="btn btn-ghost btn-sm" data-izbor="otkazi">Otkaži</button>`;
@@ -302,6 +304,10 @@ async function izborAkcija(el, izbor, poruke, putanja) {
     return "crtaj";
   }
   const ids = poruke.filter((p) => izbor.ids.has(p.id)).map((p) => p.id);
+  if (a === "prijavi") {
+    if (ids.length === 1) openReportPoruka(`${putanja}/${ids[0]}/prijavi`);
+    return null;
+  }
   const zaSve = a === "za-sve";
   const sta = ids.length === 1 ? "Obrisati poruku" : `Obrisati ${ids.length} poruka`;
   if (!ids.length || !confirm(`${sta} ${zaSve ? "za sve? Nestaje i kod drugog." : "samo za tebe? Drugi je i dalje vidi."}`)) return null;
@@ -351,6 +357,31 @@ function openReport(code, gde) {
     e.preventDefault();
     try {
       await api("/prijave", { method: "POST", body: { anon_code: code, gde: (gde || "").slice(0, 80), razlog: m.body.querySelector("#rep-razlog").value.trim() } });
+      flash("Prijava je poslata moderatorima");
+      m.close();
+    } catch (err) {
+      flash(err.message, true);
+    }
+  });
+}
+
+// Prijava jedne tuđe poruke: tekst poruke server čuva kao dokaz za moderatore.
+function openReportPoruka(putanja) {
+  const m = openModal({ title: "Prijavi poruku", description: "Moderatori vide tekst poruke i tvoj razlog. Pošiljalac ne vidi ko je prijavio." });
+  m.body.innerHTML = `<form class="stack">
+    <div><label for="rep-por" class="label">Šta nije u redu?</label>
+      <textarea id="rep-por" rows="3" class="field" required minlength="3" maxlength="500" placeholder="npr. uvreda, pretnja, spam, traži lične podatke…"></textarea></div>
+    <div class="modal-actions">
+      <button type="button" class="btn btn-outline" data-a="close">Odustani</button>
+      <button type="submit" class="btn btn-primary">${ic("flag")}Pošalji prijavu</button>
+    </div>
+  </form>`;
+  m.draw();
+  m.body.querySelector('[data-a="close"]').onclick = () => m.close();
+  m.body.querySelector("form").addEventListener("submit", async (e) => {
+    e.preventDefault();
+    try {
+      await api(putanja, { method: "POST", body: { razlog: m.body.querySelector("#rep-por").value.trim() } });
       flash("Prijava je poslata moderatorima");
       m.close();
     } catch (err) {

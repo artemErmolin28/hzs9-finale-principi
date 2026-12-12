@@ -56,6 +56,7 @@ with engine.begin() as conn:
         conn.execute(text("ALTER TABLE kursevi ADD COLUMN IF NOT EXISTS vodic text NOT NULL DEFAULT ''"))
         conn.execute(text("ALTER TABLE radionice ADD COLUMN IF NOT EXISTS uputstvo text NOT NULL DEFAULT ''"))
         conn.execute(text("ALTER TABLE signali ADD COLUMN IF NOT EXISTS teme varchar(255) NOT NULL DEFAULT ''"))
+        conn.execute(text("ALTER TABLE prijave ADD COLUMN IF NOT EXISTS dokaz text"))
     # sesije starije od 30 dana ne važe — počisti ih
     conn.execute(text("DELETE FROM sesije WHERE created_at < :g"), {"g": sad() - SESIJA_TRAJE})
 
@@ -609,7 +610,7 @@ def list_reports(status: str = "otvorena", _: models.User = Depends(moderator), 
     q = db.query(P) if status == "sve" else db.query(P).filter_by(status=status)
     return [schemas.PrijavaOut(id=p.id, korisnik=korisnik_admin(db, p.korisnik),
                                prijavio_code=p.prijavio.anon_code if p.prijavio else None,
-                               gde=p.gde, razlog=p.razlog, status=p.status, created_at=p.created_at)
+                               gde=p.gde, razlog=p.razlog, dokaz=p.dokaz, status=p.status, created_at=p.created_at)
             for p in q.order_by(P.id.desc()).limit(200)]
 
 @app.post("/admin/prijave/{id}/odbaci")
@@ -1489,6 +1490,36 @@ def obrisi_poruke(db: Session, user: models.User, vrsta: str, Model, uslov, data
         db.add_all(models.SkrivenaPoruka(user_id=user.id, vrsta=vrsta, poruka_id=p.id) for p in poruke if p.id not in vec)
     db.commit()
     return {"obrisano": len(poruke)}
+
+def prijavi_poruku(db: Session, user: models.User, vrsta: str, Model, uslov, pid: int, data: schemas.PrijavaPorukeIn) -> dict:
+    """Prijava poruke moderatorima: tekst poruke se kopira u prijavu kao dokaz."""
+    p = db.query(Model).filter(Model.id == pid, uslov).first()
+    if p is None:
+        raise HTTPException(404, "Poruka ne postoji")
+    if p.autor_id == user.id:
+        raise HTTPException(400, "Ne možeš da prijaviš svoju poruku")
+    P = models.Prijava
+    gde = f"poruka #{p.id} ({vrsta})"
+    if db.query(P).filter_by(prijavio_id=user.id, gde=gde).first():
+        raise HTTPException(409, "Već si prijavio ovu poruku. Moderatori će pogledati.")
+    if db.query(P).filter(P.prijavio_id == user.id, P.created_at > sad() - timedelta(days=1)).count() >= 10:
+        raise HTTPException(429, "Poslao si previše prijava danas.")
+    db.add(P(prijavio_id=user.id, korisnik_id=p.autor_id, gde=gde, razlog=data.razlog.strip(), dokaz=p.tekst))
+    db.commit()
+    return {"ok": True}
+
+@app.post("/prijatelji/{id}/poruke/{pid}/prijavi")
+def report_poruka_prijatelju(id: int, pid: int, data: schemas.PrijavaPorukeIn, user: models.User = Depends(current_user),
+                             db: Session = Depends(get_db)):
+    r = prijateljstvo_moje(db, id, user)
+    P = models.PorukaPrijatelju
+    return prijavi_poruku(db, user, "prijatelj", P, P.prijateljstvo_id == r.id, pid, data)
+
+@app.post("/mentorstva/{id}/poruke/{pid}/prijavi")
+def report_poruka_mentorstvo(id: int, pid: int, data: schemas.PrijavaPorukeIn, user: models.User = Depends(current_user),
+                             db: Session = Depends(get_db)):
+    m = otkljucano_mentorstvo(db, id, user)
+    return prijavi_poruku(db, user, "mentorstvo", models.Poruka, models.Poruka.mentorstvo_id == m.id, pid, data)
 
 @app.post("/prijatelji/{id}/poruke/obrisi")
 def delete_poruke_prijatelju(id: int, data: schemas.BrisanjePorukaIn, user: models.User = Depends(current_user),

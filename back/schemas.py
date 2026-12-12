@@ -322,6 +322,7 @@ class PrijavaOut(BaseModel):
     prijavio_code: str | None
     gde: str
     razlog: str
+    dokaz: str | None = None              # tekst prijavljene poruke
     status: str
     created_at: Vreme
 
@@ -455,6 +456,9 @@ class RazgovorOut(BaseModel):
 class RazgovoriOut(BaseModel):
     neprocitano: int
     stavke: list[RazgovorOut]
+
+class PrijavaPorukeIn(BaseModel):
+    razlog: str = Field(min_length=3, max_length=500)
 
 class BrisanjePorukaIn(BaseModel):
     ids: list[int] = Field(min_length=1, max_length=200)
