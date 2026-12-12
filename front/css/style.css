@@ -455,7 +455,6 @@ details > summary { cursor: pointer; }
   .nav-in { grid-template-columns: minmax(0, 1fr) auto; }
   .flash { bottom: calc(76px + env(safe-area-inset-bottom)); }
 }
-.example { max-width: 460px; height: auto; }
 .hero { padding-top: 56px; padding-bottom: 56px; align-items: start; }
 
 /* ---------- Tamna tema ---------- */
