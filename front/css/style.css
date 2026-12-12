@@ -516,3 +516,28 @@ details > summary { cursor: pointer; }
 .tab { flex-shrink: 0; }
 .admin-todo { grid-template-columns: repeat(auto-fit, minmax(min(240px, 100%), 1fr)); }
 .admin-stats { grid-template-columns: repeat(auto-fill, minmax(min(150px, 40vw), 1fr)); }
+
+/* ---------- Obaveštenja (zvonce) ---------- */
+.zvono-btn { position: relative; display: inline-flex; align-items: center; justify-content: center; padding: 8px; border-radius: 8px; color: var(--muted-fg); }
+.zvono-btn:hover { background: var(--secondary); color: var(--foreground); }
+.zvono-btn .zvono-tekst { display: none; }
+.zvono-broj { position: absolute; top: 2px; right: 0; min-width: 17px; height: 17px; padding: 0 4px; border-radius: 999px; background: var(--cat-zanati); color: #fff; font-size: 10px; font-weight: 700; line-height: 17px; text-align: center; box-shadow: 0 0 0 2px var(--background); }
+@media (max-width: 639px) {
+  .zvono-btn { flex: 1; flex-direction: column; gap: 2px; padding: 6px 2px; border-radius: 10px; font-size: 11px; font-weight: 500; }
+  .zvono-btn svg.lucide { width: 20px; height: 20px; }
+  .zvono-btn .zvono-tekst { display: block; }
+  .zvono-broj { right: calc(50% - 20px); }
+}
+.obav-lista { display: grid; gap: 6px; }
+.obav { display: flex; gap: 10px; align-items: flex-start; padding: 10px 12px; border: 1px solid var(--border); border-radius: 10px; }
+.obav:hover { background: var(--secondary); }
+.obav svg.lucide { margin-top: 2px; color: var(--muted-fg); }
+.obav.novo { border-color: color-mix(in oklch, var(--primary) 45%, transparent); background: color-mix(in oklch, var(--primary) 6%, var(--card)); }
+.obav.novo svg.lucide { color: var(--primary); }
+
+/* ---------- Kursevi ---------- */
+.za-tebe { display: inline-flex; align-items: center; gap: 4px; padding: 2px 8px; border-radius: 999px; background: color-mix(in oklch, var(--success) 14%, transparent); color: var(--success-strong); font-size: 12px; font-weight: 600; }
+.za-tebe svg.lucide { width: 14px; height: 14px; }
+.card.item.istaknut { box-shadow: 0 0 0 3px color-mix(in oklch, var(--primary) 35%, transparent); transition: box-shadow 0.3s; }
+.filter-chips { display: flex; flex-wrap: wrap; gap: 8px; }
+.field-auto { width: auto; min-width: 160px; }

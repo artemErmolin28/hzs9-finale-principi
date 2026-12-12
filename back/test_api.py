@@ -122,6 +122,43 @@ rad2 = ok(c.post("/radionice", headers=M, json={"oblast": "it", "naslov": "Za br
 ok(c.delete(f"/admin/radionice/{rad2['id']}", headers=U))
 assert all(r["id"] != rad2["id"] for r in ok(c.get("/radionice")))
 
+# ---------- kursevi i obaveštenja ----------
+P, _ = reg("python@x.rs", "Pera")      # uči IT, tema Python
+R, _ = reg("cpp@x.rs", "Rada")         # uči IT, tema C++ — ne poklapa se sa kursom o Pythonu
+D, _ = reg("dizajn@x.rs", "Dara")      # uči samo dizajn
+ok(c.put("/anketa", headers=P, json={"vestine": [{"oblast": "it", "uloga": "uci", "nivo": "pocetni", "teme": "Python, Baze podataka"}], "profil": {"stilovi": ["prakticni"]}}))
+ok(c.put("/anketa", headers=R, json={"vestine": [{"oblast": "it", "uloga": "uci", "nivo": "pocetni", "teme": "C++ i algoritmi"}], "profil": {"stilovi": ["brz"]}}))
+ok(c.put("/anketa", headers=D, json={"vestine": [{"oblast": "dizajn", "uloga": "uci", "nivo": "pocetni"}], "profil": {"stilovi": ["vizuelni"]}}))
+kurs_body = {"oblast": "it", "naslov": "Python od nule", "opis": "6 lekcija", "nivo": "pocetni", "teme": ["Python"],
+             "stilovi": ["prakticni"], "trajanje": "6 lekcija", "link": "https://drive.google.com/x"}
+ok(c.post("/kursevi", headers=P, json=kurs_body), 403)                       # nije mentor
+ok(c.post("/kursevi", headers=M, json={**kurs_body, "oblast": "sport"}), 403)  # nepotvrđena oblast
+k = ok(c.post("/kursevi", headers=M, json=kurs_body))
+# obaveštenje: Pera (ista tema) i Uros (uči IT bez užih tema) — ne Rada (druga tema), ne Dara (druga oblast), ne mentor
+assert k["obavesteno"] == 2 and k["moj"] and k["link"], k
+ob = ok(c.get("/obavestenja", headers=P)); assert ob["neprocitano"] == 1 and ob["stavke"][0]["kurs_id"] == k["id"], ob
+assert "Python" in ob["stavke"][0]["tekst"] and "tvoj stil" in ob["stavke"][0]["tekst"], ob
+assert ok(c.get("/obavestenja", headers=R))["neprocitano"] == 0
+assert ok(c.get("/obavestenja", headers=D))["neprocitano"] == 0
+assert ok(c.get("/obavestenja", headers=M))["neprocitano"] == 0
+assert ok(c.get("/obavestenja", headers=U))["neprocitano"] == 1
+ok(c.post("/obavestenja/procitana", headers=P))
+assert ok(c.get("/obavestenja", headers=P))["neprocitano"] == 0
+ok(c.get("/obavestenja"), 401)
+# lista: za_tebe i link samo upisanima
+lk = ok(c.get("/kursevi", headers=P)); assert lk[0]["za_tebe"][:1] == ["Python"] and lk[0]["link"] is None, lk
+assert ok(c.get("/kursevi", headers=R))[0]["za_tebe"] == []
+assert ok(c.get("/kursevi"))[0]["za_tebe"] == [] and ok(c.get("/kursevi?oblast=dizajn")) == []
+r = ok(c.post(f"/kursevi/{k['id']}/upis", headers=P)); assert r["upisan"] and r["link"] and r["broj_upisanih"] == 1
+ok(c.post(f"/kursevi/{k['id']}/upis", headers=M), 400)
+r = ok(c.delete(f"/kursevi/{k['id']}/upis", headers=P)); assert not r["upisan"] and r["link"] is None
+# uklanjanje: tuđi kurs ne može, moderator može (u dnevnik), obaveštenja nestaju
+ok(c.delete(f"/kursevi/{k['id']}", headers=R), 403)
+ok(c.delete(f"/kursevi/{k['id']}", headers=U))
+assert ok(c.get("/kursevi")) == [] and ok(c.get("/obavestenja", headers=P))["stavke"] == []
+assert ok(c.get("/admin/dnevnik", headers=A))[0]["akcija"] == "uklonjen_kurs"
+ok(c.post(f"/kursevi/{k['id']}/upis", headers=P), 404)
+
 print("istorija:", [(x["tekst"], x["poeni"]) for x in st["istorija"]])
 print("pravila:", ok(c.get("/poeni")))
 print("SVI API TESTOVI PROŠLI")
