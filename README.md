@@ -60,6 +60,8 @@ hzs9-finale-principi/
 │   ├── database.py             # konekcija na bazu
 │   ├── posta.py                # slanje koda na email preko EmailJS-a
 │   ├── pitanja.py              # pitanja za mini-test (tačni odgovori samo na serveru)
+│   ├── slicnost.py             # Arhiva signala: prepoznavanje sličnog pitanja i pretraga (bez AI-ja)
+│   ├── test_slicnost.py        # 36 pitanja koja moraju / ne smeju da se poklope
 │   ├── test_api.py             # test celog toka na SQLite bazi
 │   ├── demo_podaci.py          # demo kursevi i radionice za prezentaciju
 │   ├── demo/                   # PDF i PPTX za demo kurseve
@@ -199,7 +201,7 @@ Rute koje traže prijavu primaju zaglavlje `Authorization: Bearer <token>`. Toke
 | GET | `/signali/moji`, `/signali/tabla` | moji signali / tabla mentora |
 | POST | `/signali/{id}/prihvati`, `/signali/{id}/otkazi` | mentor prihvata / učenik otkazuje |
 | GET | `/arhiva?q=&oblast=` | Arhiva signala: rešeni signali pod šiframa, pretraga bez obzira na kvačice |
-| POST | `/arhiva/slicni` | najsličniji rešeni signali dok učenik piše novi (najviše 3, od 45%) |
+| POST | `/arhiva/slicni` | najsličniji rešeni signali dok učenik piše novi (najviše 3, od 50%), sa rečima koje su se poklopile |
 | DELETE | `/arhiva/{id}` | učenik ili mentor tog mentorstva povlači upis, moderator bilo koji |
 | POST | `/mentorstva/{id}/zavrsi` | završetak; mentor može da pošalje `problem` i `resenje` za Arhivu |
 | GET / POST | `/mentorstva` | moja mentorstva / zahtev mentoru po šifri |

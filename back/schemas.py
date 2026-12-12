@@ -495,4 +495,5 @@ class SlicnostIn(BaseModel):
 
 class SlicanOut(BaseModel):
     slicnost: int         # 0–100
+    poklapanja: list[str] = []   # reči učenika koje su se poklopile („server ≈ backend“)
     signal: ArhivaOut

@@ -54,6 +54,8 @@ Stanje opisano ovde: 12. 12. 2026, `main` na commitu `053d0d1`.
 │   ├── database.py           # engine iz DATABASE_URL
 │   ├── posta.py              # slanje koda preko EmailJS (bez ključeva i uz DEV=1: ispis u konzolu)
 │   ├── pitanja.py            # mini-test po oblasti (tačni odgovori samo na serveru)
+│   ├── slicnost.py           # Arhiva signala: prepoznavanje sličnog pitanja i pretraga (bez AI-ja)
+│   ├── test_slicnost.py      # 36 pitanja koja moraju / ne smeju da se poklope → "SLIČNOST RADI"
 │   ├── test_api.py           # test celog toka na privremenoj SQLite bazi
 │   ├── demo_podaci.py        # puni demo kurseve i radionice kao TVOJ mentorski nalog
 │   ├── demo/                 # PDF i PPTX za demo kurseve
@@ -137,7 +139,7 @@ Objava: push na `main` → GitHub Actions šalje `front/` na Loopiu, Render sam 
 - Potvrda oblasti mentora: mini-test (2 od 3) ili sertifikat koji odobrava admin.
 - Lista anonimnih mentora sortirana po skoru poklapanja (`skor()`, heuristika), sa razlozima poklapanja.
 - Signali (strana Signali): šalje samo učenik, mentor vidi i prihvata samo signale iz potvrđenih oblasti.
-- Arhiva signala: mentor pri „Završi mentorstvo“ upiše problem i rešenje (samo šifre); pretraga i filter po oblasti; dok učenik piše signal, server traži sličan rešen (`slicnost()`: reči skraćene na 5 slova + rečnik srodnih pojmova `POJMOVI`, od 50%, bar dve reči) i nudi „Pogledaj rešenje“ ili „Ipak pošalji“. Pet primera (`PRIMERI_ARHIVE`) se upiše samo u praznu arhivu.
+- Arhiva signala: mentor pri „Završi mentorstvo“ upiše problem i rešenje (samo šifre); pretraga i filter po oblasti; dok učenik piše signal, server traži sličan rešen (`back/slicnost.py`: koreni reči bez padeža, rečnik srodnih pojmova `POJMOVI`, greške u kucanju, retke reči vrede više; od 50%, bar dve reči i bar jedna ista reč; vraća i „Poklapa se: …“) i nudi „Pogledaj rešenje“ ili „Ipak pošalji“. Pet primera (`PRIMERI_ARHIVE`) se upiše samo u praznu arhivu.
 - Mentorstvo: zahtev → obostrano prihvatanje → otključan kontakt; koraci na kartici Zahtev → Prihvaćeno → Čas → Ocena.
 - Termini: mentor predlaže 1–3 termina (online/uživo, link ili mesto), učenik bira ili odbija sa porukom; otkazivanje; „Čas je održan“ posle početka (+20 poena); dugme „Dodaj u kalendar“ (Google Calendar).
 - Poruke u mentorstvu (osvežavanje na 5 s dok je prozor otvoren) i obaveštenje u zvoncetu.

@@ -1,5 +1,4 @@
 import hashlib, hmac, os, re, secrets
-from difflib import SequenceMatcher
 from datetime import datetime, timedelta, timezone
 from fastapi import FastAPI, Depends, HTTPException, Request
 from fastapi.middleware.cors import CORSMiddleware
@@ -10,7 +9,7 @@ from sqlalchemy import CheckConstraint, or_, text
 from sqlalchemy.exc import DataError, IntegrityError
 from sqlalchemy.orm import Session, object_session
 from database import Base, engine, get_db, SessionLocal
-import models, posta, schemas
+import models, posta, schemas, slicnost
 from pitanja import PITANJA, PROLAZ
 
 # Osam oblasti talenata — isto kao CATEGORIES u front/js/data.js (slug = id na frontu)
@@ -1169,65 +1168,11 @@ def send_poruka(id: int, data: schemas.PorukaIn, user: models.User = Depends(cur
     return schemas.PorukaOut(id=p.id, tekst=p.tekst, moja=True, created_at=p.created_at)
 
 # ---------- arhiva signala (anonimna baza znanja) ----------
-def bez_kvacica(t: str) -> str:
-    t = t.lower().replace("đ", "dj")
-    return t.translate(str.maketrans("čćšž", "ccsz"))
-
-NEBITNE = {"kako", "sta", "sto", "sam", "koji", "koja", "koje", "ovo", "taj", "znam", "zelim", "hocu", "treba", "moj", "moja",
-           "moje", "bih", "nije", "jos", "kad", "kada", "jer", "sve", "neki", "mogu", "mi", "me", "da", "je", "se", "ne", "uvek",
-           "stalno", "imam", "problem", "pomoc", "kod", "ali", "ili", "pri", "za", "na", "od", "do", "iz", "the", "naucim", "nauci",
-           "naucio", "naucila", "nauciti", "ucim", "razumem", "kapiram", "uradim", "radim", "napravim", "nesto", "nista", "malo",
-           "vec", "samo", "sad", "sada", "dobro", "bas", "neko", "nekako", "mene", "meni", "tome", "tog", "toga", "ovaj", "ova",
-           "pravi", "pravim", "napravi", "praviti", "nadjem", "nadjes", "nadje"}
-
-# Srodni pojmovi: reč koja počinje nekim od prefiksa dobija i oznaku pojma (backend ≈ server, API, Flask, Django …),
-# pa se pogađaju i pitanja napisana drugim rečima. shortcut: ručni rečnik umesto AI ugrađivanja; dopunjavati po potrebi.
-POJMOVI = {
-    "backend": ("backend", "bekend", "server", "api", "endpoint", "rest", "flask", "django", "fastapi", "express", "node"),
-    "frontend": ("frontend", "html", "css", "javascript", "js", "sajt", "stranic", "web"),
-    "python": ("python", "pajton", "pandas", "pip"),
-    "podaci": ("csv", "excel", "tabel", "kolon", "podat", "pandas", "prosek", "fajl", "ucitam", "ucitav", "procit"),
-    "baze": ("baz", "sql", "upit", "postgres", "mysql", "sqlite", "tabel"),
-    "react": ("react", "useeffect", "usestate", "hook", "komponent", "rerender", "render", "jsx", "state"),
-    "algoritmi": ("algorit", "rekurz", "sortir", "niz", "c++", "petlj", "pokazivac"),
-    "figma": ("figm", "auto", "layout", "prototip", "wirefram", "ui", "ux", "dugm"),
-    "grafika": ("logo", "brend", "boj", "font", "tipograf", "photoshop", "ilustrat", "poster"),
-    "matematika": ("matemat", "prijemn", "jednacin", "nejednac", "kvadrat", "parabol", "funkcij", "izvod", "integral", "trigonom"),
-    "fizika": ("fizik", "sila", "brzin", "ubrzanj", "energij", "struj", "njutn"),
-    "hemija": ("hemij", "reakcij", "mol", "jedinjenj", "periodn", "kiselin"),
-    "gitara": ("gitar", "akord", "barre", "zic", "prag", "svir", "strum"),
-    "crtanje": ("crtan", "crtam", "skic", "perspektiv", "senc", "portret"),
-    "foto": ("foto", "kamer", "blend", "ekspozic", "objektiv"),
-    "engleski": ("englesk", "english", "gramatik", "konverzac", "izgovor"),
-    "nemacki": ("nemack", "deutsch", "padez"),
-    "biznis": ("biznis", "firm", "marketing", "prodaj", "budzet", "finansij", "startap", "startup"),
-    "sport": ("trening", "kondicij", "kosark", "sah", "teretan", "trcan"),
-    "elektronika": ("arduino", "elektron", "senzor", "lemlj", "kolo", "led"),
-}
-
-def osobine(t: str) -> set[str]:
-    """Reči bez kvačica skraćene na 5 slova (Pythonu/Python → pytho) i srodni pojmovi (#backend)."""
-    out = set()
-    for w in re.findall(r"[a-z0-9+#]+", bez_kvacica(t)):
-        if len(w) < 2 or w in NEBITNE:
-            continue
-        if len(w) >= 3:
-            out.add(w[:5])
-        out |= {"#" + p for p, pref in POJMOVI.items() if any(w.startswith(x) for x in pref)}
-    return out
-
-def slicnost(tekst: str, teme: list[str], a: models.ArhivaSignala) -> float:
-    """0–1. Koliko od onoga što učenik piše pokriva arhivirano pitanje (reči i pojmovi); isti tekst = 1.
-    Oznake samo dopunjuju tekst: bez teksta nema poklapanja."""
-    t = tekst.strip()
-    if len({x for x in osobine(t) if not x.startswith("#")}) < 2:   # jedna reč („python“) je premalo za „isto pitanje“
-        return 0.0
-    if SequenceMatcher(None, bez_kvacica(t), bez_kvacica(a.problem)).ratio() >= 0.9:
-        return 1.0
-    ja, ono = osobine(f"{t} {' '.join(teme)}"), osobine(f"{a.problem} {a.teme}")
-    zajedno = len(ja & ono)
-    # pokrivenost mog pitanja + Dice, da kratko pitanje ne bude 100% slično svakom dugom tekstu
-    return 0.6 * zajedno / len(ja) + 0.4 * 2 * zajedno / (len(ja) + len(ono))
+def arhiva_dokumenti(upit, sa_resenjem: bool) -> dict[int, tuple[slicnost.Dokument, models.ArhivaSignala]]:
+    """Upisi arhive kao dokumenti za slicnost.py; pretraga gleda i rešenje, prepoznavanje samo pitanje i oznake."""
+    # shortcut: sve se računa u Pythonu nad najnovijih 1000 upisa; za mnogo više preći na pretragu u bazi (pg_trgm, tsvector)
+    return {a.id: (slicnost.dokument(a.id, "", f"{a.problem} {a.resenje if sa_resenjem else ''} {a.teme}", a.problem), a)
+            for a in upit.limit(1000)}
 
 def arhiva_out(a: models.ArhivaSignala, ja: models.User) -> schemas.ArhivaOut:
     m = object_session(a).get(models.Mentorstvo, a.mentorstvo_id) if a.mentorstvo_id else None
@@ -1242,22 +1187,20 @@ def arhiva(q: str = "", oblast: str = "", user: models.User = Depends(current_us
     upit = db.query(A).order_by(A.id.desc())
     if oblast:
         upit = upit.filter(A.oblast_id == oblast_po_slugu(db, oblast).id)
-    # shortcut: pretraga i sličnost se računaju u Pythonu nad celom arhivom; za hiljade upisa preći na pg_trgm u bazi
-    reci = bez_kvacica(q[:200]).split()
-    stavke = [a for a in upit.limit(1000) if all(r in bez_kvacica(f"{a.problem} {a.resenje} {a.teme}") for r in reci)]
-    return schemas.ArhivaListaOut(ukupno=db.query(A).count(), stavke=[arhiva_out(a, user) for a in stavke[:200]])
+    docs = arhiva_dokumenti(upit, sa_resenjem=True)
+    nadjeni = slicnost.pretraga(q[:200], [d for d, _ in docs.values()])
+    return schemas.ArhivaListaOut(ukupno=db.query(A).count(), stavke=[arhiva_out(docs[d.id][1], user) for d in nadjeni[:200]])
 
 @app.post("/arhiva/slicni", response_model=list[schemas.SlicanOut])
 def slicni_signali(data: schemas.SlicnostIn, user: models.User = Depends(current_user), db: Session = Depends(get_db)):
-    """Dok učenik piše signal: najsličniji već rešeni signali iz iste oblasti (najviše 3, od 50% naviše)."""
-    if len(data.tekst.strip()) < 6:
-        return []
+    """Dok učenik piše signal: najsličniji već rešeni signali iz iste oblasti (najviše 3, od 50%), sa rečima koje su se poklopile."""
     A = models.ArhivaSignala
     upit = db.query(A).order_by(A.id.desc())
     if data.oblast:
         upit = upit.filter(A.oblast_id == oblast_po_slugu(db, data.oblast).id)
-    ocene = sorted(((slicnost(data.tekst, data.teme, a), a) for a in upit.limit(1000)), key=lambda x: -x[0])
-    return [schemas.SlicanOut(slicnost=round(100 * o), signal=arhiva_out(a, user)) for o, a in ocene[:3] if o >= 0.5]
+    docs = arhiva_dokumenti(upit, sa_resenjem=False)
+    return [schemas.SlicanOut(slicnost=round(100 * o), poklapanja=zasto, signal=arhiva_out(docs[d.id][1], user))
+            for o, d, zasto in slicnost.najslicniji(data.tekst, data.teme, [d for d, _ in docs.values()])]
 
 @app.delete("/arhiva/{id}")
 def ukloni_iz_arhive(id: int, user: models.User = Depends(current_user), db: Session = Depends(get_db)):

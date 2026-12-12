@@ -448,34 +448,48 @@ function openSignal() {
   const box = (k) => m.body.querySelector(`[data-box="${k}"]`);
   const send = m.body.querySelector("#sig-send");
   // Arhiva: dok učenik piše, tražimo već rešen sličan signal (posle 400 ms bez kucanja)
-  let slicni = [], odbaceni = new Set(), kljuc = "", tajmer = null, redni = 0;
-  const nadjen = () => slicni.find((x) => !odbaceni.has(x.signal.id));
+  let slicni = [], odbaceni = new Set(), kljuc = "", zadnjaOblast = "", tajmer = null, redni = 0;
+  const vidljivi = () => slicni.filter((x) => !odbaceni.has(x.signal.id));
   function proveriArhivu() {
     const k = JSON.stringify([oblast, oznake, text.trim()]);
     if (k === kljuc) return;
     kljuc = k;
+    if (oblast !== zadnjaOblast) { // predlog iz druge oblasti odmah nestaje, ne čeka novi odgovor
+      zadnjaOblast = oblast;
+      slicni = [];
+      crtajSlicne();
+    }
     clearTimeout(tajmer);
+    const ja = ++redni; // svaka izmena odmah poništava odgovore na ranije poslate zahteve
     tajmer = setTimeout(async () => {
-      const ja = ++redni; // stariji odgovor ne sme da pregazi noviji
-      const r = oblast ? await api("/arhiva/slicni", { method: "POST", body: { oblast, teme: oznake, tekst: text.trim() } }).catch(() => []) : [];
+      const r = oblast && text.trim() ? await api("/arhiva/slicni", { method: "POST", body: { oblast, teme: oznake, tekst: text.trim() } }).catch(() => []) : [];
       if (ja !== redni) return;
       slicni = r;
-      draw();
+      crtajSlicne();
     }, 400);
   }
   const skrati = (t, n) => (t.length > n ? t.slice(0, n - 1) + "…" : t);
 
-  function draw() {
-    proveriArhivu();
-    const s = nadjen();
+  // crta se samo kad stigne novi odgovor, ne na svaki taster
+  function crtajSlicne() {
+    const [s, ...ostali] = vidljivi();
     box("slicni").innerHTML = s ? `<div class="arh-nadjen mt-12">
       <p class="arh-nadjen-naslov">${ic("sparkles")}<span>Na ovakav ili veoma sličan signal je već odgovoreno u Arhivi!</span><span class="arh-procenat">${s.slicnost}% sličnost</span></p>
+      ${s.poklapanja?.length ? `<p class="arh-poklapa mt-8"><span class="muted">Poklapa se:</span>${s.poklapanja.map((p) => `<span class="arh-rec">${esc(p)}</span>`).join("")}</p>` : ""}
       <p class="small mt-8"><span class="muted">Pitanje:</span> ${esc(skrati(s.signal.problem, 160))}</p>
       <p class="small mt-4"><strong>Rešenje mentora:</strong> ${esc(skrati(s.signal.resenje, 180))}</p>
       <div class="card-btns mt-12">
-        <button type="button" class="btn btn-primary btn-sm" data-arh-vidi>${ic("archive")}Pogledaj rešenje u Arhivi</button>
+        <button type="button" class="btn btn-primary btn-sm" data-arh-vidi="${s.signal.id}">${ic("archive")}Pogledaj rešenje u Arhivi</button>
         <button type="button" class="btn btn-ghost btn-sm" data-arh-ipak>Ipak pošalji novi signal</button>
-      </div></div>` : "";
+      </div>
+      ${ostali.length ? `<p class="muted xs mt-12">Još slično u Arhivi:</p>
+        <ul class="arh-ostali">${ostali.map((o) => `<li><button type="button" class="arh-ostali-btn" data-arh-vidi="${o.signal.id}">${ic("archive")}<span>${esc(skrati(o.signal.problem, 90))}</span><span class="muted xs">${o.slicnost}%</span></button></li>`).join("")}</ul>` : ""}
+    </div>` : "";
+    m.draw();
+  }
+
+  function draw() {
+    proveriArhivu();
     box("oblasti").innerHTML = CATEGORIES.map((c) => `<button type="button" class="chip ${oblast === c.id ? "on" : ""}" aria-pressed="${oblast === c.id}" data-oblast="${c.id}">${ic(c.icon)}${c.label}</button>`).join("");
     box("oznake-wrap").hidden = !oblast;
     box("oznake").innerHTML = oblast ? getCategory(oblast).subtags.map((t) => `<button type="button" class="chip ${oznake.includes(t) ? "on" : ""}" aria-pressed="${oznake.includes(t)}" data-oznaka="${esc(t)}">#${esc(t)}</button>`).join("") : "";
@@ -492,10 +506,10 @@ function openSignal() {
   m.body.addEventListener("click", (e) => {
     const b = e.target.closest("button");
     if (!b || b.type === "submit") return;
-    if (b.dataset.arhVidi !== undefined) return openArhivaUpis(nadjen().signal);
+    if (b.dataset.arhVidi) return openArhivaUpis(slicni.find((x) => x.signal.id === Number(b.dataset.arhVidi)).signal);
     if (b.dataset.arhIpak !== undefined) {
-      odbaceni.add(nadjen().signal.id);
-      draw();
+      vidljivi().forEach((x) => odbaceni.add(x.signal.id)); // nijedan od ponuđenih mu ne treba
+      crtajSlicne();
       if (!send.disabled) m.body.querySelector("form").requestSubmit();
       return;
     }

@@ -108,7 +108,7 @@ for oblast, tekst, oznake, treba in [
     ("it", "kako da napravim igricu u unity", [], None), ("it", "hocu da naucim C++ i pokazivace", ["C++ i algoritmi"], None),
     ("nauka", "ne razumem Njutnove zakone iz fizike", [], None), ("it", "python", ["Python"], None)]:
     sl = ok(c.post("/arhiva/slicni", headers=U, json={"oblast": oblast, "tekst": tekst, "teme": oznake}))
-    assert (treba in sl[0]["signal"]["problem"] and sl[0]["slicnost"] >= 50) if treba else sl == [], (tekst, sl[:1])
+    assert (treba in sl[0]["signal"]["problem"] and sl[0]["slicnost"] >= 50 and sl[0]["poklapanja"]) if treba else sl == [], (tekst, sl[:1])
 assert ok(c.post("/arhiva/slicni", headers=U, json={"oblast": "it", "tekst": "kako da napravim sajt za prodavnicu cipela"})) == []
 ok(c.delete(f"/arhiva/{ar0['stavke'][0]['id']}", headers=U), 403)          # primer briše samo moderator
 ok(c.delete(f"/arhiva/{ar0['stavke'][0]['id']}", headers=A))
