@@ -49,6 +49,9 @@ with engine.begin() as conn:
         conn.execute(text("ALTER TABLE users ADD COLUMN IF NOT EXISTS uloga varchar(20) NOT NULL DEFAULT 'korisnik'"))
         conn.execute(text("ALTER TABLE users ADD COLUMN IF NOT EXISTS banovan_do timestamp"))
         conn.execute(text("ALTER TABLE users ADD COLUMN IF NOT EXISTS ban_razlog varchar(300)"))
+        conn.execute(text("ALTER TABLE termini ADD COLUMN IF NOT EXISTS nacin varchar(20) NOT NULL DEFAULT 'online'"))
+        conn.execute(text("ALTER TABLE termini ADD COLUMN IF NOT EXISTS mesto varchar(255) NOT NULL DEFAULT ''"))
+        conn.execute(text("ALTER TABLE obavestenja ADD COLUMN IF NOT EXISTS mentorstvo_id integer REFERENCES mentorstva(id) ON DELETE CASCADE"))
     # sesije starije od 30 dana ne važe — počisti ih
     conn.execute(text("DELETE FROM sesije WHERE created_at < :g"), {"g": sad() - SESIJA_TRAJE})
 
@@ -200,14 +203,23 @@ def skor(ucenik: models.User, mentor: models.User, oblast_id: int) -> float:
     return round(min(s, 1.0), 2)
 
 # ---------- poeni i ocene ----------
+def odrzani_casovi(db: Session, *uslov) -> list[tuple[models.Mentorstvo, models.Termin | None]]:
+    """Održani časovi 1 na 1: svaki održan termin, a završeno mentorstvo bez termina (pre kalendara) kao jedan čas."""
+    M, T = models.Mentorstvo, models.Termin
+    casovi = [(t_m, t) for t, t_m in db.query(T, M).join(M, T.mentorstvo_id == M.id).filter(T.status == "odrzan", *uslov)]
+    sa_terminom = {m.id for m, _ in casovi}
+    casovi += [(m, None) for m in db.query(M).filter(M.status == "zavrseno", *uslov) if m.id not in sa_terminom]
+    return casovi
+
 def statistika(db: Session, user: models.User, istorija: bool = False) -> schemas.Statistika:
     ist = []
     for v in user.vestine:
         if v.uloga == "predaje" and v.verifikacija == "potvrdjena":
             ist.append(schemas.PoenStavka(tekst=f"Potvrđena oblast {v.oblast.naziv}", poeni=POENI["provera"]))
     M = models.Mentorstvo
-    for m in db.query(M).filter(M.mentor_id == user.id, M.status == "zavrseno"):
-        ist.append(schemas.PoenStavka(tekst=f"Održan čas — {m.oblast.naziv} ({m.ucenik.anon_code})", poeni=POENI["cas"]))
+    for m, t in odrzani_casovi(db, M.mentor_id == user.id):
+        dan = f", {t.vreme:%d.%m.}" if t else ""
+        ist.append(schemas.PoenStavka(tekst=f"Održan čas — {m.oblast.naziv} ({m.ucenik.anon_code}{dan})", poeni=POENI["cas"]))
     for m in db.query(M).filter(M.mentor_id == user.id, M.signal_id.isnot(None), M.pokrenuo == "mentor"):
         s = db.get(models.Signal, m.signal_id)
         if s and m.mentor_prihvatio_at and m.mentor_prihvatio_at - s.created_at <= timedelta(hours=24):
@@ -649,6 +661,45 @@ def list_mentori(oblast: str | None = None, nivo: schemas.Nivo | None = None,
     kartice.sort(key=lambda k: (k.skor or 0, k.statistika.poeni), reverse=True)
     return kartice
 
+@app.get("/mentori/{code}", response_model=schemas.MentorProfil)
+def mentor_profile(code: str, user: models.User | None = Depends(optional_user), db: Session = Depends(get_db)):
+    """Javni profil mentora — i dalje bez imena, škole i grada."""
+    m = db.query(models.User).filter_by(anon_code=code).first()
+    if not m or je_banovan(m) or not any(v.uloga == "predaje" for v in m.vestine):
+        raise HTTPException(404, "Mentor ne postoji")
+    st = statistika(db, m)
+    ocene = db.query(models.Ocena).filter_by(mentor_id=m.id).order_by(models.Ocena.id.desc()).all()
+    pohvale: dict[str, int] = {}
+    komentari: list[str] = []
+    if len(ocene) >= MIN_OCENA:   # pojedinačne ocene se ne pokazuju pre proseka, da se ne pogodi ko je šta dao
+        for o in ocene:
+            for p in lista(o.pohvale):
+                pohvale[p] = pohvale.get(p, 0) + 1
+            if o.komentar:
+                komentari.append(o.komentar)
+    K, R = models.Kurs, models.Radionica
+    kursevi = db.query(K).filter(K.mentor_id == m.id, K.status == "aktivan").order_by(K.id.desc()).all()
+    radionice = db.query(R).filter(R.mentor_id == m.id, R.status.in_(["otvorena", "popunjena"]), R.vreme >= sad()) \
+        .order_by(R.vreme).all()
+    return schemas.MentorProfil(
+        **schemas.MentorKartica.model_validate(m).model_dump(exclude={"statistika", "skor"}), statistika=st,
+        broj_casova=len(odrzani_casovi(db, models.Mentorstvo.mentor_id == m.id)),
+        pohvale=dict(sorted(pohvale.items(), key=lambda x: -x[1])), komentari=komentari[:10],
+        kursevi=[kurs_out(k, user) for k in kursevi], radionice=[radionica_out(r, user) for r in radionice])
+
+@app.get("/javno/statistika", response_model=schemas.JavnaStatistika)
+def public_stats(db: Session = Depends(get_db)):
+    """Brojevi za početnu stranu."""
+    V = models.Vestina
+    mentora = db.query(models.User.id).join(V, V.user_id == models.User.id) \
+        .filter(V.uloga == "predaje", nije_banovan()).distinct().count()
+    R = models.Radionica
+    return schemas.JavnaStatistika(
+        mentora=mentora,
+        kurseva=db.query(models.Kurs).filter_by(status="aktivan").count(),
+        casova=len(odrzani_casovi(db)) + db.query(R).filter_by(status="odrzana").count(),
+        radionica=db.query(R).filter(R.status != "otkazana").count())
+
 # ---------- signali ----------
 def signal_out(s: models.Signal) -> schemas.SignalOut:
     return schemas.SignalOut(id=s.id, oblast=s.oblast, naslov=s.naslov, opis=s.opis, nivo=s.nivo,
@@ -702,10 +753,17 @@ def accept_signal(id: int, user: models.User = Depends(current_user), db: Sessio
                           pokrenuo="mentor", skor=skor(s.autor, user, s.oblast_id), mentor_prihvatio_at=sad())
     s.status = "preuzet"
     db.add(m)
+    db.flush()
+    obavesti(db, s.user_id, "mentorstvo", f"Mentor {user.anon_code} je prihvatio tvoj signal „{s.naslov}“. Potvrdi da otključate kontakt.", m.id)
     db.commit()
     return mentorstvo_out(m, user)
 
 # ---------- mentorstva (obostrano prihvatanje → otključavanje kontakta) ----------
+def obavesti(db: Session, user_id: int, tip: str, tekst: str, mentorstvo_id: int | None = None):
+    db.add(models.Obavestenje(user_id=user_id, tip=tip, tekst=tekst[:300], mentorstvo_id=mentorstvo_id))
+
+def druga_strana(m: models.Mentorstvo, ja: models.User) -> models.User:
+    return m.mentor if ja.id == m.ucenik_id else m.ucenik
 def mentorstvo_out(m: models.Mentorstvo, ja: models.User) -> schemas.MentorstvoOut:
     ja_ucenik = m.ucenik_id == ja.id
     drugi = m.mentor if ja_ucenik else m.ucenik
@@ -717,6 +775,7 @@ def mentorstvo_out(m: models.Mentorstvo, ja: models.User) -> schemas.MentorstvoO
         otkljucano=otkljucano, druga_strana_code=drugi.anon_code,
         druga_strana=schemas.Kontakt.model_validate(drugi) if otkljucano else None,
         signal_id=m.signal_id, termini=m.termini if otkljucano else [], created_at=m.created_at,
+        broj_poruka=object_session(m).query(models.Poruka).filter_by(mentorstvo_id=m.id).count() if otkljucano else 0,
         ocenjeno=object_session(m).query(models.Ocena).filter_by(mentorstvo_id=m.id).first() is not None)
 
 def moje_mentorstvo(db: Session, id: int, user: models.User) -> models.Mentorstvo:
@@ -748,6 +807,8 @@ def request_mentorstvo(data: schemas.MentorstvoIn, user: models.User = Depends(c
     m = M(ucenik_id=user.id, mentor_id=mentor.id, oblast_id=o.id, pokrenuo="ucenik",
           skor=skor(user, mentor, o.id), ucenik_prihvatio_at=sad())
     db.add(m)
+    db.flush()
+    obavesti(db, mentor.id, "mentorstvo", f"Učenik {user.anon_code} traži mentorstvo — {o.naziv}.", m.id)
     db.commit()
     return mentorstvo_out(m, user)
 
@@ -766,6 +827,8 @@ def accept_mentorstvo(id: int, user: models.User = Depends(current_user), db: Se
         m.mentor_prihvatio_at = m.mentor_prihvatio_at or sad()
     if m.ucenik_prihvatio_at and m.mentor_prihvatio_at:
         m.status, m.otkljucano_at = "aktivno", sad()   # oboje prihvatili → identitet se otkriva
+        obavesti(db, druga_strana(m, user).id, "mentorstvo",
+                 f"{user.anon_code} je prihvatio mentorstvo ({m.oblast.naziv}). Kontakt je otključan.", m.id)
     db.commit()
     return mentorstvo_out(m, user)
 
@@ -798,7 +861,7 @@ def rate_mentorstvo(id: int, data: schemas.OcenaIn, user: models.User = Depends(
     m = moje_mentorstvo(db, id, user)
     if user.id != m.ucenik_id:
         raise HTTPException(403, "Ocenjuje samo učenik")
-    if m.status != "zavrseno":
+    if m.status != "zavrseno" and not any(t.status == "odrzan" for t in m.termini):
         raise HTTPException(409, "Mentora ocenjuješ posle održanog časa")
     if db.query(models.Ocena).filter_by(mentorstvo_id=m.id).first():
         raise HTTPException(409, "Već si ocenio ovo mentorstvo")
@@ -807,28 +870,133 @@ def rate_mentorstvo(id: int, data: schemas.OcenaIn, user: models.User = Depends(
     db.commit()
     return mentorstvo_out(m, user)
 
-@app.post("/mentorstva/{id}/termini", response_model=schemas.TerminOut)
-def propose_termin(id: int, data: schemas.TerminIn, user: models.User = Depends(current_user),
-                   db: Session = Depends(get_db)):
-    m = moje_mentorstvo(db, id, user)
-    if m.status != "aktivno":
-        raise HTTPException(409, "Termin se dogovara tek posle otključavanja")
-    t = models.Termin(mentorstvo_id=m.id, vreme=u_utc(data.vreme), trajanje_min=data.trajanje_min,
-                      napomena=data.napomena)
-    db.add(t)
-    db.commit()
-    return t
-
-@app.post("/mentorstva/{id}/termini/{termin_id}/potvrdi", response_model=schemas.TerminOut)
-def confirm_termin(id: int, termin_id: int, user: models.User = Depends(current_user),
-                   db: Session = Depends(get_db)):
-    m = moje_mentorstvo(db, id, user)
+# ---------- termini: mentor predloži 1–3, učenik izabere jedan, posle časa „održan“ ----------
+def termin_od(db: Session, m: models.Mentorstvo, termin_id: int) -> models.Termin:
     t = db.get(models.Termin, termin_id)
     if not t or t.mentorstvo_id != m.id:
         raise HTTPException(404, "Termin ne postoji")
-    t.status = "potvrdjen"
-    db.commit()
     return t
+
+try:
+    from zoneinfo import ZoneInfo
+    BG = ZoneInfo("Europe/Belgrade")
+except Exception:   # shortcut: bez tzdata tekst obaveštenja ide u UTC; frontend ionako prikazuje lokalno vreme
+    BG = timezone.utc
+fmt_termin = lambda t: f"{t.vreme.replace(tzinfo=timezone.utc).astimezone(BG):%d.%m. u %H:%M}"
+
+@app.post("/mentorstva/{id}/termini", response_model=schemas.MentorstvoOut)
+def propose_termini(id: int, data: schemas.TerminiIn, user: models.User = Depends(current_user),
+                    db: Session = Depends(get_db)):
+    """Mentor predlaže termine; novi predlog zamenjuje stare nepotvrđene."""
+    m = moje_mentorstvo(db, id, user)
+    if user.id != m.mentor_id:
+        raise HTTPException(403, "Termine predlaže mentor")
+    if m.status != "aktivno":
+        raise HTTPException(409, "Termin se dogovara tek posle otključavanja")
+    if any(u_utc(t.vreme) <= sad() for t in data.termini):
+        raise HTTPException(400, "Termin mora biti u budućnosti")
+    for t in m.termini:
+        if t.status == "predlozen":
+            t.status = "otkazan"
+    for t in data.termini:
+        m.termini.append(models.Termin(vreme=u_utc(t.vreme), trajanje_min=t.trajanje_min, nacin=t.nacin,
+                                       mesto=t.mesto.strip(), napomena=t.napomena.strip()))
+    obavesti(db, m.ucenik_id, "termin", f"Mentor {user.anon_code} je predložio {len(data.termini)} termin(a) — izaberi jedan.", m.id)
+    db.commit()
+    return mentorstvo_out(m, user)
+
+@app.post("/mentorstva/{id}/termini/odbij", response_model=schemas.MentorstvoOut)
+def decline_termini(id: int, data: schemas.OdbijTermineIn, user: models.User = Depends(current_user),
+                    db: Session = Depends(get_db)):
+    """Učeniku ne odgovara nijedan predloženi termin; poruka ide u razgovor."""
+    m = moje_mentorstvo(db, id, user)
+    if user.id != m.ucenik_id:
+        raise HTTPException(403, "Termine bira učenik")
+    predlozeni = [t for t in m.termini if t.status == "predlozen"]
+    if not predlozeni:
+        raise HTTPException(409, "Nema predloženih termina")
+    for t in predlozeni:
+        t.status = "odbijen"
+    if data.poruka.strip():
+        db.add(models.Poruka(mentorstvo_id=m.id, autor_id=user.id, tekst="Termini mi ne odgovaraju: " + data.poruka.strip()))
+    obavesti(db, m.mentor_id, "termin", f"Učeniku {user.anon_code} ne odgovaraju predloženi termini. Predloži nove.", m.id)
+    db.commit()
+    return mentorstvo_out(m, user)
+
+@app.post("/mentorstva/{id}/termini/{termin_id}/potvrdi", response_model=schemas.MentorstvoOut)
+def confirm_termin(id: int, termin_id: int, user: models.User = Depends(current_user), db: Session = Depends(get_db)):
+    m = moje_mentorstvo(db, id, user)
+    if user.id != m.ucenik_id:
+        raise HTTPException(403, "Termin bira učenik")
+    t = termin_od(db, m, termin_id)
+    if t.status != "predlozen":
+        raise HTTPException(409, "Termin nije predložen")
+    for x in m.termini:
+        if x.status == "predlozen":
+            x.status = "odbijen"
+    t.status = "potvrdjen"
+    obavesti(db, m.mentor_id, "termin", f"Učenik {user.anon_code} je potvrdio termin {fmt_termin(t)}.", m.id)
+    db.commit()
+    return mentorstvo_out(m, user)
+
+@app.post("/mentorstva/{id}/termini/{termin_id}/otkazi", response_model=schemas.MentorstvoOut)
+def cancel_termin(id: int, termin_id: int, user: models.User = Depends(current_user), db: Session = Depends(get_db)):
+    m = moje_mentorstvo(db, id, user)
+    t = termin_od(db, m, termin_id)
+    if t.status not in ("predlozen", "potvrdjen"):
+        raise HTTPException(409, "Ovaj termin se ne može otkazati")
+    t.status = "otkazan"
+    obavesti(db, druga_strana(m, user).id, "termin", f"{user.anon_code} je otkazao termin {fmt_termin(t)}.", m.id)
+    db.commit()
+    return mentorstvo_out(m, user)
+
+@app.post("/mentorstva/{id}/termini/{termin_id}/odrzan", response_model=schemas.MentorstvoOut)
+def termin_held(id: int, termin_id: int, user: models.User = Depends(current_user), db: Session = Depends(get_db)):
+    """Posle časa (bilo ko od njih dvoje): mentor dobija poene za čas, učenik može da oceni."""
+    m = moje_mentorstvo(db, id, user)
+    t = termin_od(db, m, termin_id)
+    if t.status != "potvrdjen":
+        raise HTTPException(409, "Održan može biti samo potvrđen termin")
+    if t.vreme > sad():
+        raise HTTPException(409, "Čas još nije počeo")
+    t.status = "odrzan"
+    db.commit()
+    return mentorstvo_out(m, user)
+
+# ---------- poruke u mentorstvu ----------
+def otkljucano_mentorstvo(db: Session, id: int, user: models.User) -> models.Mentorstvo:
+    m = moje_mentorstvo(db, id, user)
+    if m.otkljucano_at is None:
+        raise HTTPException(409, "Poruke se otključavaju kad oboje prihvatite mentorstvo")
+    return m
+
+@app.get("/mentorstva/{id}/poruke", response_model=list[schemas.PorukaOut])
+def list_poruke(id: int, user: models.User = Depends(current_user), db: Session = Depends(get_db)):
+    m = otkljucano_mentorstvo(db, id, user)
+    P = models.Poruka
+    q = db.query(P).filter(P.mentorstvo_id == m.id).order_by(P.id.desc()).limit(200).all()
+    # otvaranje razgovora = pročitana obaveštenja o porukama iz njega
+    db.query(models.Obavestenje).filter_by(user_id=user.id, mentorstvo_id=m.id, tip="poruka", procitano=False) \
+        .update({"procitano": True})
+    db.commit()
+    return [schemas.PorukaOut(id=p.id, tekst=p.tekst, moja=p.autor_id == user.id, created_at=p.created_at) for p in reversed(q)]
+
+@app.post("/mentorstva/{id}/poruke", response_model=schemas.PorukaOut)
+def send_poruka(id: int, data: schemas.PorukaIn, user: models.User = Depends(current_user), db: Session = Depends(get_db)):
+    m = otkljucano_mentorstvo(db, id, user)
+    if m.status not in ("aktivno", "zavrseno"):
+        raise HTTPException(409, "Mentorstvo nije aktivno")
+    tekst = data.tekst.strip()
+    if not tekst:
+        raise HTTPException(400, "Poruka je prazna")
+    p = models.Poruka(mentorstvo_id=m.id, autor_id=user.id, tekst=tekst)
+    db.add(p)
+    drugi = druga_strana(m, user)
+    # jedno nepročitano obaveštenje po razgovoru, ne po svakoj poruci
+    if not db.query(models.Obavestenje).filter_by(user_id=drugi.id, mentorstvo_id=m.id, tip="poruka", procitano=False).first():
+        obavesti(db, drugi.id, "poruka", f"Nova poruka od {user.ime.split()[0]} ({m.oblast.naziv}).", m.id)
+    db.commit()
+    return schemas.PorukaOut(id=p.id, tekst=p.tekst, moja=True, created_at=p.created_at)
 
 # ---------- radionice ----------
 def radionica_out(r: models.Radionica, ja: models.User | None) -> schemas.RadionicaOut:

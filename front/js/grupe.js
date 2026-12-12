@@ -22,7 +22,9 @@ function workshopCard(w) {
       <button type="button" class="btn btn-outline btn-block" data-leave="${w.id}">Odjavi se</button>`;
   else actions = `<button type="button" class="btn btn-primary btn-block" data-join="${w.id}" ${full ? "disabled" : ""}>${full ? "Popunjeno" : "Pridruži se grupi"}</button>`;
 
-  return `<article class="card item ${w.moja ? "own" : ""}">
+  const kal = (w.prijavljen || w.moja) && w.status !== "odrzana"
+    ? gcalBtn({ naslov: `MentorHub radionica — ${w.naslov}`, vreme: w.vreme, minuta: w.trajanje_min, opis: w.opis, mesto: w.link ?? "" }) : "";
+  return `<article class="card item ${w.moja ? "own" : ""}" id="r-${w.id}">
     <div class="row-between">
       ${catBadge(w.oblast.slug)}
       ${w.moja ? "" : reportBtn(w.mentor_code, "radionica: " + w.naslov)}
@@ -34,18 +36,29 @@ function workshopCard(w) {
       <span class="bar" role="presentation"><span style="width:${Math.round((100 * w.broj_ucesnika) / w.max_ucesnika)}%"></span></span>
     </div>
     <dl class="meta">
-      <div class="icon-text">${ic("presentation", "muted")}<dt class="sr-only">Mentor</dt><dd>${w.moja ? "Ti" : `Mentor ${esc(w.mentor_code)}`} · ${levelLabel(w.nivo)}</dd></div>
+      <div class="icon-text">${ic("presentation", "muted")}<dt class="sr-only">Mentor</dt><dd>${w.moja ? "Ti" : `<a href="${mentorHref(w.mentor_code)}" class="who-link">Mentor ${esc(w.mentor_code)}</a>`} · ${levelLabel(w.nivo)}</dd></div>
       <div class="icon-text">${ic("calendar", "muted")}<dt class="sr-only">Termin</dt><dd class="xs">${fmtDate(w.vreme)} · ${w.trajanje_min} min</dd></div>
     </dl>
-    <div class="item-foot stack-sm" aria-live="polite">${actions}
+    <div class="item-foot stack-sm" aria-live="polite">${actions}${kal}
       ${je_mod() && !w.moja && w.status !== "odrzana" ? `<button type="button" class="btn btn-ghost btn-sm" data-ukloni="${w.id}">${ic("trash-2")}Otkaži radionicu (moderator)</button>` : ""}</div>
   </article>`;
 }
 
 async function render() {
   const radionice = await api("/radionice");
-  // prvo predstojeće, pa održane
-  radionice.sort((a, b) => (a.status === "odrzana") - (b.status === "odrzana"));
+  const predstojece = radionice.filter((w) => w.status !== "odrzana").sort((a, b) => new Date(a.vreme) - new Date(b.vreme));
+  const odrzane = radionice.filter((w) => w.status === "odrzana");
+  // kalendar: predstojeće grupisane po danu
+  const poDanu = new Map();
+  for (const w of predstojece) {
+    const dan = new Date(w.vreme).toDateString();
+    poDanu.set(dan, [...(poDanu.get(dan) ?? []), w]);
+  }
+  const naslovDana = (w) => {
+    const k = kadJe(w.vreme);
+    const dan = new Date(w.vreme).toLocaleDateString("sr-Latn-RS", { weekday: "long", day: "numeric", month: "long" });
+    return ["danas", "sutra"].includes(k) ? `${k[0].toUpperCase() + k.slice(1)} · ${dan}` : dan[0].toUpperCase() + dan.slice(1);
+  };
   app.innerHTML = `<div class="stack-lg">
     <div class="page-head">
       <div>
@@ -56,9 +69,14 @@ async function render() {
       ${mode() === "mentor" ? `<button type="button" class="btn btn-primary" data-a="new">${ic("plus")}Zakaži grupnu radionicu</button>` : ""}
     </div>
     ${me ? "" : loginNeeded("prijavu na radionicu")}
-    ${radionice.length
-      ? `<ul class="cards cards-2">${radionice.map((w) => `<li>${workshopCard(w)}</li>`).join("")}</ul>`
+    ${predstojece.length
+      ? [...poDanu.values()].map((dan) => `<section class="dan" aria-label="${esc(naslovDana(dan[0]))}">
+          <h2 class="dan-naslov">${ic("calendar-days")}${esc(naslovDana(dan[0]))} <span class="muted xs">${dan.length === 1 ? "1 radionica" : dan.length + " radionice"}</span></h2>
+          <ul class="cards cards-2">${dan.map((w) => `<li>${workshopCard(w)}</li>`).join("")}</ul>
+        </section>`).join("")
       : `<div class="card empty"><p class="strong">Još nema zakazanih radionica.</p><p class="muted small mt-4">Mentori ih zakazuju kad se prebace na Mentor u vrhu stranice.</p></div>`}
+    ${odrzane.length ? `<details class="card pad"><summary class="small strong icon-text">${ic("history")}Održane radionice (${odrzane.length})</summary>
+      <ul class="cards cards-2 mt-12">${odrzane.map((w) => `<li>${workshopCard(w)}</li>`).join("")}</ul></details>` : ""}
   </div>`;
 }
 
@@ -131,4 +149,18 @@ app.addEventListener("click", (e) => {
   }
 });
 
-start(render);
+// /grupe#r-12 (sa profila mentora) → skroluj do radionice i istakni je
+function istakniIzAdrese() {
+  const el = location.hash.startsWith("#r-") && document.getElementById(location.hash.slice(1));
+  if (!el) return;
+  el.closest("details")?.setAttribute("open", "");
+  el.scrollIntoView?.({ block: "center", behavior: "smooth" });
+  el.classList.add("istaknut");
+  setTimeout(() => el.classList.remove("istaknut"), 2500);
+}
+window.addEventListener("hashchange", istakniIzAdrese);
+
+start(async () => {
+  await render();
+  istakniIzAdrese();
+});

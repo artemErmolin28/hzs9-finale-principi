@@ -206,14 +206,33 @@ class MentorstvoIn(BaseModel):
 class TerminIn(BaseModel):
     vreme: datetime
     trajanje_min: int = Field(60, ge=15, le=240)
+    nacin: Literal["online", "uzivo"] = "online"
+    mesto: str = Field("", max_length=255)
     napomena: str = Field("", max_length=500)
+
+class TerminiIn(BaseModel):
+    termini: list[TerminIn] = Field(min_length=1, max_length=3)
+
+class OdbijTermineIn(BaseModel):
+    poruka: str = Field("", max_length=1000)
 
 class TerminOut(Out):
     id: int
     vreme: Vreme
     trajanje_min: int
     status: str
+    nacin: str
+    mesto: str
     napomena: str
+
+class PorukaIn(BaseModel):
+    tekst: str = Field(min_length=1, max_length=1000)
+
+class PorukaOut(BaseModel):
+    id: int
+    tekst: str
+    moja: bool
+    created_at: Vreme
 
 class MentorstvoOut(BaseModel):
     id: int
@@ -229,6 +248,7 @@ class MentorstvoOut(BaseModel):
     druga_strana: Kontakt | None     # samo kad je otključano
     signal_id: int | None
     termini: list[TerminOut]
+    broj_poruka: int = 0
     ocenjeno: bool = False           # učenik je već ocenio ovo mentorstvo
     created_at: Vreme
 
@@ -362,9 +382,24 @@ class ObavestenjeOut(Out):
     tip: str
     tekst: str
     kurs_id: int | None
+    mentorstvo_id: int | None = None
     procitano: bool
     created_at: Vreme
 
 class ObavestenjaOut(BaseModel):
     neprocitano: int
     stavke: list[ObavestenjeOut]
+
+# ---------- javni profil mentora i brojevi za početnu ----------
+class MentorProfil(MentorKartica):
+    broj_casova: int                       # održani časovi 1 na 1
+    pohvale: dict[str, int]                # pohvala → koliko puta (tek od MIN_OCENA ocena)
+    komentari: list[str]                   # tekst komentara bez imena (tek od MIN_OCENA ocena)
+    kursevi: list[KursOut]
+    radionice: list[RadionicaOut]          # predstojeće
+
+class JavnaStatistika(BaseModel):
+    mentora: int
+    kurseva: int
+    casova: int                            # održani časovi 1 na 1 i radionice
+    radionica: int

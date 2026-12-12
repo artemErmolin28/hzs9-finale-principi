@@ -80,6 +80,41 @@ assert st["poeni"] == 50 + 50 + 20 + 5 and st["broj_ocena"] == 1 and st["prosek"
 ms2 = ok(c.post("/mentorstva", headers=U, json={"mentor_code": code, "oblast": "it"}))
 ok(c.post("/mentorstva", headers=U, json={"mentor_code": code, "oblast": "it"}), 409)
 r = ok(c.post(f"/mentorstva/{ms2['id']}/prihvati", headers=M)); assert r["otkljucano"]
+# termini: mentor predloži, učenik odbije sve (poruka ide u razgovor), mentor predloži ponovo, učenik izabere
+from datetime import datetime, timedelta, timezone
+za = lambda dana: (datetime.now(timezone.utc) + timedelta(days=dana)).isoformat()
+mid = ms2["id"]
+ok(c.post(f"/mentorstva/{mid}/termini", headers=U, json={"termini": [{"vreme": za(1)}]}), 403)
+ok(c.post(f"/mentorstva/{mid}/termini", headers=M, json={"termini": [{"vreme": za(-1)}]}), 400)
+ok(c.post(f"/mentorstva/{mid}/termini", headers=M, json={"termini": []}), 422)
+r = ok(c.post(f"/mentorstva/{mid}/termini", headers=M, json={"termini": [{"vreme": za(1)}, {"vreme": za(2), "nacin": "uzivo", "mesto": "biblioteka"}]}))
+assert [t["status"] for t in r["termini"]] == ["predlozen", "predlozen"] and r["termini"][1]["mesto"] == "biblioteka"
+obv = ok(c.get("/obavestenja", headers=U)); assert any(o["tip"] == "termin" and o["mentorstvo_id"] == mid for o in obv["stavke"]), obv
+r = ok(c.post(f"/mentorstva/{mid}/termini/odbij", headers=U, json={"poruka": "mogu samo vikendom"}))
+assert {t["status"] for t in r["termini"]} == {"odbijen"}
+r = ok(c.post(f"/mentorstva/{mid}/termini", headers=M, json={"termini": [{"vreme": za(3)}, {"vreme": za(4)}]}))
+izabran = [t for t in r["termini"] if t["status"] == "predlozen"][1]["id"]
+ok(c.post(f"/mentorstva/{mid}/termini/{izabran}/potvrdi", headers=M), 403)
+r = ok(c.post(f"/mentorstva/{mid}/termini/{izabran}/potvrdi", headers=U))
+assert [t["status"] for t in r["termini"] if t["id"] == izabran] == ["potvrdjen"] and not any(t["status"] == "predlozen" for t in r["termini"])
+ok(c.post(f"/mentorstva/{mid}/termini/{izabran}/odrzan", headers=M), 409)   # čas još nije počeo
+ok(c.post(f"/mentorstva/{mid}/ocena", headers=U, json={"zvezdice": 5}), 409)
+with main.SessionLocal() as db:   # vreme prolazi: čas je bio juče
+    db.get(main.models.Termin, izabran).vreme = main.sad() - timedelta(days=1); db.commit()
+r = ok(c.post(f"/mentorstva/{mid}/termini/{izabran}/odrzan", headers=U)); assert r["status"] == "aktivno"
+ok(c.post(f"/mentorstva/{mid}/termini/{izabran}/odrzan", headers=U), 409)
+ok(c.post(f"/mentorstva/{mid}/ocena", headers=U, json={"zvezdice": 5}))   # posle održanog termina može ocena
+# poruke: obe strane, nepoznat ne vidi, jedno obaveštenje po razgovoru
+ok(c.get(f"/mentorstva/{mid}/poruke", headers=A), 404)
+ok(c.post(f"/mentorstva/{mid}/poruke", headers=M, json={"tekst": "Ćao! Vidimo se u subotu."}))
+ok(c.post(f"/mentorstva/{mid}/poruke", headers=M, json={"tekst": "Ponesi laptop."}))
+ok(c.post(f"/mentorstva/{mid}/poruke", headers=M, json={"tekst": ""}), 422)
+obv = ok(c.get("/obavestenja", headers=U)); assert sum(o["tip"] == "poruka" and not o["procitano"] for o in obv["stavke"]) == 1, obv
+por = ok(c.get(f"/mentorstva/{mid}/poruke", headers=U))
+assert [p["tekst"] for p in por] == ["Termini mi ne odgovaraju: mogu samo vikendom", "Ćao! Vidimo se u subotu.", "Ponesi laptop."] and por[0]["moja"] and not por[1]["moja"], por
+obv = ok(c.get("/obavestenja", headers=U)); assert not any(o["tip"] == "poruka" and not o["procitano"] for o in obv["stavke"])
+assert next(x for x in ok(c.get("/mentorstva", headers=M)) if x["id"] == mid)["broj_poruka"] == 3
+ok(c.get(f"/mentorstva/{ms['id']}/poruke", headers=U))   # završeno, ali otključano mentorstvo i dalje ima razgovor
 # radionica: mentor pravi, učenik se prijavljuje, ocena tek posle održane
 rad = ok(c.post("/radionice", headers=M, json={"oblast": "it", "naslov": "Uvod u Python", "nivo": "pocetni", "vreme": "2026-12-20T18:00:00+01:00"}))
 ok(c.post("/radionice", headers=U, json={"oblast": "it", "naslov": "Moja", "nivo": "pocetni", "vreme": "2026-12-20T18:00:00+01:00"}), 403)
@@ -89,7 +124,14 @@ ok(c.post(f"/radionice/{rad['id']}/odrzana", headers=U), 403)
 r = ok(c.post(f"/radionice/{rad['id']}/odrzana", headers=M)); assert r["status"] == "odrzana" and r["moja"]
 r = ok(c.post(f"/radionice/{rad['id']}/ocena", headers=U, json={"zvezdice": 5})); assert r["ocenjeno"]
 st = ok(c.get("/auth/ja", headers=M))["statistika"]
-assert st["poeni"] == 125 + 10 and st["broj_ocena"] == 2, st
+assert st["poeni"] == 125 + 20 + 10 and st["broj_ocena"] == 3, st
+# javni profil mentora: bez imena; posle 3 ocene vide se pohvale i komentari
+prof = ok(c.get(f"/mentori/{code}"))
+assert prof["anon_code"] == code and "ime" not in prof and prof["broj_casova"] == 2 and prof["statistika"]["prosek"] is not None, prof
+assert prof["pohvale"] == {"Jasno objašnjava": 1} and prof["komentari"] == ["super"], prof
+ok(c.get(f"/mentori/{uj['anon_code']}"), 404)   # učenik koji ne predaje nema profil mentora
+ok(c.get("/mentori/M-NEMA"), 404)
+js = ok(c.get("/javno/statistika")); assert js["mentora"] == 1 and js["casova"] == 3 and js["radionica"] == 1, js
 # ---------- moderacija ----------
 ok(c.get("/admin/korisnici", headers=U), 403)
 ok(c.post("/prijave", headers=U, json={"anon_code": mj["anon_code"], "gde": "kartica mentora", "razlog": "neprijatan"}))
@@ -133,6 +175,8 @@ kurs_body = {"oblast": "it", "naslov": "Python od nule", "opis": "6 lekcija", "n
              "stilovi": ["prakticni"], "trajanje": "6 lekcija", "link": "https://drive.google.com/x"}
 ok(c.post("/kursevi", headers=P, json=kurs_body), 403)                       # nije mentor
 ok(c.post("/kursevi", headers=M, json={**kurs_body, "oblast": "sport"}), 403)  # nepotvrđena oblast
+for h in (M, U):   # obaveštenja o mentorstvu/terminima iz ranijeg dela testa
+    ok(c.post("/obavestenja/procitana", headers=h))
 k = ok(c.post("/kursevi", headers=M, json=kurs_body))
 # obaveštenje: Pera (ista tema) i Uros (uči IT bez užih tema) — ne Rada (druga tema), ne Dara (druga oblast), ne mentor
 assert k["obavesteno"] == 2 and k["moj"] and k["link"], k

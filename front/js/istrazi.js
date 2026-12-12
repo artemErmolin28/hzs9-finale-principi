@@ -31,9 +31,64 @@ function contactBox(k) {
   </div>`;
 }
 
+// Koraci mentorstva: Zahtev → Prihvaćeno → Čas → Ocena
+function koraci(m) {
+  const cas = m.status === "zavrseno" || m.termini.some((t) => t.status === "odrzan");
+  const gotovo = [true, m.otkljucano, cas, m.ocenjeno];
+  const sad = gotovo.indexOf(false);
+  const nazivi = ["Zahtev", "Prihvaćeno", "Čas", "Ocena"];
+  return `<ol class="koraci mt-12" aria-label="Koraci mentorstva">${nazivi.map((n, i) => `<li class="${gotovo[i] ? "gotov" : i === sad ? "sad" : ""}" ${i === sad ? 'aria-current="step"' : ""}>
+    <span class="korak-tacka">${gotovo[i] ? ic("check") : i + 1}</span><span>${n}</span></li>`).join("")}</ol>`;
+}
+
+const nacinTekst = (t) => (t.nacin === "uzivo" ? `Uživo${t.mesto ? " · " + esc(t.mesto) : ""}` : `Online${t.mesto ? " · " + linkIfHttp(t.mesto) : ""}`);
+
+// Deo kartice o terminu časa (samo dok je mentorstvo aktivno)
+function terminiBox(m) {
+  const ucenik = m.moja_uloga === "ucenik";
+  const potvrdjen = m.termini.find((t) => t.status === "potvrdjen");
+  const predlozeni = m.termini.filter((t) => t.status === "predlozen");
+  const odrzanih = m.termini.filter((t) => t.status === "odrzan").length;
+  if (potvrdjen) {
+    const proslo = new Date(potvrdjen.vreme) <= new Date();
+    return `<div class="termin-box">
+      <p class="xs muted">${proslo ? "Čas je bio zakazan" : "Sledeći čas"}</p>
+      <p class="strong icon-text">${ic("calendar-clock")}${fmtDate(potvrdjen.vreme)} <span class="muted xs">(${kadJe(potvrdjen.vreme)}) · ${potvrdjen.trajanje_min} min</span></p>
+      <p class="small">${nacinTekst(potvrdjen)}</p>
+      ${potvrdjen.napomena ? `<p class="xs muted">${esc(potvrdjen.napomena)}</p>` : ""}
+      <div class="row-actions mt-8">
+        ${proslo ? `<button type="button" class="btn btn-primary btn-sm" data-t="odrzan" data-id="${m.id}" data-tid="${potvrdjen.id}">${ic("calendar-check")}Čas je održan</button>` : ""}
+        ${gcalBtn({ naslov: `MentorHub — čas (${m.oblast.naziv})`, vreme: potvrdjen.vreme, minuta: potvrdjen.trajanje_min, opis: potvrdjen.napomena, mesto: potvrdjen.mesto })}
+        <button type="button" class="btn btn-ghost btn-sm" data-t="otkazi" data-id="${m.id}" data-tid="${potvrdjen.id}">${ic("x")}Otkaži</button>
+      </div>
+    </div>`;
+  }
+  if (predlozeni.length)
+    return ucenik
+      ? `<form class="termin-box" data-izbor="${m.id}">
+          <p class="small strong">Mentor je predložio termine — izaberi jedan:</p>
+          ${predlozeni.map((t, i) => `<label class="opt mt-8"><input type="radio" name="t${m.id}" value="${t.id}" ${i === 0 ? "checked" : ""}>
+            <span><span class="block small strong">${fmtDate(t.vreme)} · ${t.trajanje_min} min</span><span class="block xs muted">${nacinTekst(t)}${t.napomena ? " · " + esc(t.napomena) : ""}</span></span></label>`).join("")}
+          <div class="row-actions mt-8">
+            <button type="submit" class="btn btn-primary btn-sm">${ic("check")}Potvrdi termin</button>
+            <button type="button" class="btn btn-ghost btn-sm" data-t="odbij" data-id="${m.id}">Nijedan mi ne odgovara</button>
+          </div>
+        </form>`
+      : `<div class="termin-box"><p class="small">Predložio si ${predlozeni.length === 1 ? "1 termin" : predlozeni.length + " termina"}. Čeka se da učenik izabere.</p>
+          <button type="button" class="btn btn-ghost btn-sm mt-8" data-t="predlozi" data-id="${m.id}">${ic("calendar-plus")}Predloži nove</button></div>`;
+  return ucenik
+    ? `<p class="info-box small">${odrzanih ? "Mentor će predložiti termin za sledeći čas." : "Mentor će predložiti termine za prvi čas — stiže ti obaveštenje."}</p>`
+    : `<button type="button" class="btn btn-primary btn-block" data-t="predlozi" data-id="${m.id}">${ic("calendar-plus")}${odrzanih ? "Predloži sledeći čas" : "Predloži termine"}</button>`;
+}
+
 function mentorstvoCard(m) {
   const ucenik = m.moja_uloga === "ucenik";
   const ja = ucenik ? m.ucenik_prihvatio : m.mentor_prihvatio;
+  const imaCas = m.termini.some((t) => t.status === "odrzan");
+  const oceni = ucenik && !m.ocenjeno && (m.status === "zavrseno" || imaCas)
+    ? `<button type="button" class="btn btn-primary btn-block" data-m="oceni" data-id="${m.id}">${ic("star")}Oceni mentora</button>` : "";
+  const porukeBtn = m.otkljucano
+    ? `<button type="button" class="btn btn-outline btn-sm" data-poruke="${m.id}" data-ko="${esc(m.druga_strana?.ime ?? "")}">${ic("message-circle")}Poruke${m.broj_poruka ? ` <span class="count">${m.broj_poruka}</span>` : ""}</button>` : "";
   let body = "";
   if (m.status === "ceka")
     body = ja
@@ -45,23 +100,158 @@ function mentorstvoCard(m) {
          </div>`;
   if (m.status === "aktivno")
     body = `${contactBox(m.druga_strana)}
-      <button type="button" class="btn btn-primary btn-block mt-8" data-m="zavrsi" data-id="${m.id}">${ic("calendar-check")}Čas je održan</button>`;
+      <div class="mt-8">${terminiBox(m)}</div>
+      ${oceni ? `<div class="mt-8">${oceni}</div>` : ""}
+      <div class="row-between mt-8">${porukeBtn}<button type="button" class="btn btn-ghost btn-sm" data-m="zavrsi" data-id="${m.id}">Završi mentorstvo</button></div>`;
   if (m.status === "zavrseno")
-    body = ucenik && !m.ocenjeno
-      ? `<button type="button" class="btn btn-primary btn-block" data-m="oceni" data-id="${m.id}">${ic("star")}Oceni mentora</button>`
-      : `<p class="info-box">${ucenik ? "Ocenio si ovog mentora. Hvala!" : "Čas je održan."}</p>`;
+    body = `${oceni || `<p class="info-box">${ucenik && m.ocenjeno ? "Ocenio si ovog mentora. Hvala!" : "Mentorstvo je završeno."}</p>`}
+      ${porukeBtn ? `<div class="mt-8">${porukeBtn}</div>` : ""}`;
   if (m.status === "odbijeno") body = `<p class="info-box muted">Odbijeno.</p>`;
 
-  return `<article class="card item">
+  const ime = `${ucenik ? "Mentor" : "Učenik"} ${esc(m.druga_strana_code)}`;
+  return `<article class="card item" id="m-${m.id}">
     <div class="who who-3">
       ${geoAvatar(m.druga_strana_code, "avatar-sm")}
-      <div class="who-text"><h3>${ucenik ? "Mentor" : "Učenik"} ${esc(m.druga_strana_code)}</h3><p class="muted xs">${fmtDate(m.created_at)}</p></div>
+      <div class="who-text"><h3>${ucenik ? `<a href="${mentorHref(m.druga_strana_code)}" class="who-link">${ime}</a>` : ime}</h3><p class="muted xs">${fmtDate(m.created_at)}</p></div>
       ${reportBtn(m.druga_strana_code, "mentorstvo")}
     </div>
     <div class="chips mt-12">${catBadge(m.oblast.slug)}<span class="tag">${{ ceka: "na čekanju", aktivno: "aktivno", zavrseno: "završeno", odbijeno: "odbijeno" }[m.status]}</span></div>
+    ${m.status === "odbijeno" ? "" : koraci(m)}
     <div class="item-foot" aria-live="polite">${body}</div>
   </article>`;
 }
+
+// ---------- Prozor: mentor predlaže 1–3 termina ----------
+function openTerminForm(id) {
+  const m = openModal({ title: "Predloži termine", description: "Do tri termina; učenik bira jedan. Vreme je po tvom satu.", onClose: refresh });
+  const sutra = new Date(Date.now() + 864e5);
+  sutra.setHours(18, 0, 0, 0);
+  const lokalno = (d) => new Date(d - d.getTimezoneOffset() * 6e4).toISOString().slice(0, 16);
+  const red = (i, d) => `<fieldset class="termin-red" data-red>
+    <legend class="label-sm">Termin ${i}</legend>
+    <div class="grid-2">
+      <div><label class="label-sm" for="tv${i}">Datum i vreme</label><input id="tv${i}" type="datetime-local" class="field" name="vreme" required value="${lokalno(d)}" min="${lokalno(new Date())}"></div>
+      <div><label class="label-sm" for="tt${i}">Trajanje</label><select id="tt${i}" class="field" name="trajanje">${[30, 45, 60, 90, 120].map((x) => `<option value="${x}" ${x === 60 ? "selected" : ""}>${x} min</option>`).join("")}</select></div>
+      <div><label class="label-sm" for="tn${i}">Način</label><select id="tn${i}" class="field" name="nacin"><option value="online">Online</option><option value="uzivo">Uživo</option></select></div>
+      <div><label class="label-sm" for="tm${i}">Link ili mesto</label><input id="tm${i}" class="field" name="mesto" maxlength="255" placeholder="meet.google.com/… ili biblioteka"></div>
+    </div>
+  </fieldset>`;
+  let n = 1;
+  m.body.innerHTML = `<form class="stack">
+    <div class="stack" data-redovi>${red(1, sutra)}</div>
+    <button type="button" class="btn btn-ghost btn-sm" data-dodaj>${ic("plus")}Dodaj još jedan termin</button>
+    <div><label class="label-sm" for="t-nap">Napomena (opciono)</label><input id="t-nap" class="field" name="napomena" maxlength="500" placeholder="npr. ponesi zadatke koji ti nisu jasni"></div>
+    <div class="modal-actions"><button type="submit" class="btn btn-primary">${ic("send")}Pošalji predlog</button></div>
+  </form>`;
+  m.draw();
+  const form = m.body.querySelector("form");
+  form.querySelector("[data-dodaj]").onclick = (e) => {
+    n++;
+    form.querySelector("[data-redovi]").insertAdjacentHTML("beforeend", red(n, new Date(+sutra + (n - 1) * 864e5)));
+    if (n === 3) e.currentTarget.remove();
+  };
+  form.onsubmit = async (e) => {
+    e.preventDefault();
+    const napomena = form.elements.napomena.value.trim();
+    const termini = [...form.querySelectorAll("[data-red]")].map((r) => ({
+      vreme: new Date(r.querySelector("[name=vreme]").value).toISOString(),
+      trajanje_min: Number(r.querySelector("[name=trajanje]").value),
+      nacin: r.querySelector("[name=nacin]").value,
+      mesto: r.querySelector("[name=mesto]").value.trim(),
+      napomena,
+    }));
+    try {
+      await api(`/mentorstva/${id}/termini`, { method: "POST", body: { termini } });
+      flash("Termini su poslati učeniku");
+      m.close();
+    } catch (err) {
+      flash(err.message, true);
+    }
+  };
+}
+
+function openOdbijTermine(id) {
+  const m = openModal({ title: "Nijedan termin ne odgovara", description: "Napiši mentoru kad ti odgovara — poruka ide u vaš razgovor.", onClose: refresh });
+  m.body.innerHTML = `<form class="stack">
+    <textarea class="field" name="poruka" rows="3" maxlength="1000" placeholder="npr. Radnim danima mogu posle 17h, vikendom ceo dan." aria-label="Poruka mentoru"></textarea>
+    <div class="modal-actions"><button type="submit" class="btn btn-primary">Pošalji</button></div>
+  </form>`;
+  m.draw();
+  const form = m.body.querySelector("form");
+  form.onsubmit = async (e) => {
+    e.preventDefault();
+    try {
+      await api(`/mentorstva/${id}/termini/odbij`, { method: "POST", body: { poruka: form.elements.poruka.value } });
+      flash("Mentor će predložiti nove termine");
+      m.close();
+    } catch (err) {
+      flash(err.message, true);
+    }
+  };
+}
+
+// ---------- Prozor: poruke u mentorstvu ----------
+function openPoruke(id, ko) {
+  let tajmer;
+  const m = openModal({ title: ko ? `Poruke — ${ko}` : "Poruke", description: "Vidite ih samo vas dvoje.", onClose: () => { clearInterval(tajmer); refresh(); } });
+  m.body.innerHTML = `<div class="chat" aria-live="polite"><p class="muted small">Učitavanje…</p></div>
+    <form class="chat-form mt-12">
+      <label class="sr-only" for="chat-in">Poruka</label>
+      <textarea id="chat-in" class="field" name="tekst" rows="2" maxlength="1000" required placeholder="Napiši poruku…"></textarea>
+      <button type="submit" class="btn btn-primary" aria-label="Pošalji">${ic("send")}</button>
+    </form>`;
+  m.draw();
+  const lista = m.body.querySelector(".chat");
+  const form = m.body.querySelector("form");
+  let poslednja = -1;
+  async function ucitaj() {
+    const por = await api(`/mentorstva/${id}/poruke`).catch(() => null);
+    if (!por || (por.length && por[por.length - 1].id === poslednja)) return;
+    poslednja = por.length ? por[por.length - 1].id : 0;
+    lista.innerHTML = por.length
+      ? por.map((p) => `<div class="msg ${p.moja ? "moja" : ""}"><p>${esc(p.tekst)}</p><time class="xxs">${fmtDate(p.created_at)}</time></div>`).join("")
+      : `<p class="muted small">Još nema poruka. Napiši prvu — npr. šta želiš da prođete na času.</p>`;
+    lista.scrollTop = lista.scrollHeight;
+  }
+  ucitaj();
+  tajmer = setInterval(ucitaj, 5000); // shortcut: osvežavanje na 5 s umesto websocketa; dovoljno za mali broj korisnika
+  form.elements.tekst.addEventListener("keydown", (e) => {
+    if (e.key === "Enter" && !e.shiftKey) {
+      e.preventDefault();
+      form.requestSubmit();
+    }
+  });
+  form.onsubmit = async (e) => {
+    e.preventDefault();
+    const tekst = form.elements.tekst.value.trim();
+    if (!tekst) return;
+    try {
+      await api(`/mentorstva/${id}/poruke`, { method: "POST", body: { tekst } });
+      form.elements.tekst.value = "";
+      await ucitaj();
+    } catch (err) {
+      flash(err.message, true);
+    }
+  };
+  form.elements.tekst.focus();
+}
+
+// ---------- Prvi koraci (nestaju kad je sve urađeno ili kad ih korisnik skloni) ----------
+function prviKoraci(kljuc, stavke) {
+  if (!me || localStorage.getItem("mentorhub-koraci-" + kljuc) || stavke.every((x) => x.gotovo)) return "";
+  const n = stavke.filter((x) => x.gotovo).length;
+  return `<section class="card pad prvi-koraci" aria-labelledby="pk-${kljuc}">
+    <div class="row-between">
+      <h2 id="pk-${kljuc}" class="small strong icon-text">${ic("list-checks")}Prvi koraci <span class="muted xs">${n} od ${stavke.length}</span></h2>
+      <button type="button" class="btn btn-ghost btn-sm" data-sakrij-korake="${kljuc}">Sakrij</button>
+    </div>
+    <ol class="pk-lista mt-8">${stavke.map((x) => `<li class="${x.gotovo ? "gotov" : ""}">
+      <span class="korak-tacka">${x.gotovo ? ic("check") : ""}</span>
+      <span class="pk-tekst"><span class="small ${x.gotovo ? "muted" : "strong"}">${x.naslov}</span>${x.gotovo ? "" : `<span class="block xs muted">${x.opis}</span>`}</span>
+      ${x.gotovo ? "" : x.akcija}</li>`).join("")}</ol>
+  </section>`;
+}
+const imaZakazan = (m) => m.status === "zavrseno" || m.termini.some((t) => ["potvrdjen", "odrzan"].includes(t.status));
 
 // ---------- Mod Učenik ----------
 function mentorCard(k, mojaMentorstva, f) {
@@ -78,7 +268,7 @@ function mentorCard(k, mojaMentorstva, f) {
   return `<article class="card item">
     <div class="who who-3">
       ${geoAvatar(k.anon_code)}
-      <div class="who-text"><h3>${ic("lock", "muted")}Mentor ${esc(k.anon_code)}</h3><p class="muted xs">Ime se otkriva kad oboje prihvatite</p></div>
+      <div class="who-text"><h3>${ic("lock", "muted")}<a href="${mentorHref(k.anon_code)}" class="who-link">Mentor ${esc(k.anon_code)}</a></h3><p class="muted xs">Ime se otkriva kad oboje prihvatite</p></div>
       ${reportBtn(k.anon_code, "kartica mentora")}
     </div>
     <div class="chips chips-tight mt-16">${predaje.map((v) => catBadge(v.oblast.slug)).join("")}${predaje.flatMap((v) => (v.teme ? v.teme.split(", ") : [])).map(tagSpan).join("")}</div>
@@ -126,10 +316,11 @@ async function studentDashboard() {
       <button type="button" class="btn btn-primary" data-a="signal">${ic("plus")}Pošalji Signal</button>
     </div>
 
-    ${!me ? loginNeeded("slanje signala i traženje mentora") : me.profil ? "" : `<div class="card notice">
-      <p class="small">Popuni anketu od 3 koraka i videćeš zašto ti koji mentor odgovara.</p>
-      <a href="/anketa" class="btn btn-outline">Popuni anketu</a>
-    </div>`}
+    ${!me ? loginNeeded("slanje signala i traženje mentora") : prviKoraci("ucenik", [
+      { gotovo: !!me.profil, naslov: "Popuni anketu", opis: "Tri pitanja — pa vidiš zašto ti koji mentor odgovara.", akcija: `<a href="/anketa" class="btn btn-outline btn-sm">Anketa</a>` },
+      { gotovo: signali.length > 0 || moja.length > 0, naslov: "Pošalji signal ili zatraži mentora", opis: "Opiši gde si zapeo ili izaberi mentora ispod.", akcija: `<button type="button" class="btn btn-outline btn-sm" data-a="signal">Signal</button>` },
+      { gotovo: moja.some(imaZakazan), naslov: "Dogovori prvi čas", opis: "Kad mentor prihvati, predložiće termine — ti izabereš.", akcija: "" },
+    ])}
 
     ${moja.length ? `<section aria-labelledby="moja-m" class="stack">
       <h2 id="moja-m" class="h-xl">Moja mentorstva</h2>
@@ -173,12 +364,16 @@ async function studentDashboard() {
 async function mentorDashboard() {
   if (!me) return `<div class="stack-lg"><div><p class="eye">Mentor</p><h1 class="page-title mt-4">Mentorska tabla</h1></div>${loginNeeded("mentorsku tablu")}</div>`;
   me = await api("/auth/ja");
-  const [tabla, mentorstva, pravila] = await Promise.all([api("/signali/tabla"), api("/mentorstva"), api("/poeni")]);
+  const [tabla, mentorstva, pravila, kursevi, radionice] = await Promise.all([
+    api("/signali/tabla"), api("/mentorstva"), api("/poeni"), api("/kursevi").catch(() => []), api("/radionice").catch(() => []),
+  ]);
   const moja = mentorstva.filter((m) => m.moja_uloga === "mentor" && m.status !== "odbijeno");
   const st = me.statistika;
   const predaje = me.vestine.filter((v) => v.uloga === "predaje");
   const potvrdjene = predaje.filter((v) => v.verifikacija === "potvrdjena");
   const next = [...pravila.nivoi].reverse().find((n) => n.min > st.poeni);
+  const trenutni = pravila.nivoi.find((n) => n.min <= st.poeni) ?? { min: 0 };
+  const procenat = next ? Math.round((100 * (st.poeni - trenutni.min)) / (next.min - trenutni.min)) : 100;
   const P = pravila.poeni;
 
   return `<div class="stack-lg">
@@ -187,6 +382,12 @@ async function mentorDashboard() {
       <h1 class="page-title mt-4">Mentorska tabla</h1>
       <p class="muted small mt-4 measure">Signali učenika stižu bez imena. Vidiš samo signale iz oblasti koje predaješ.</p>
     </div>
+
+    ${prviKoraci("mentor", [
+      { gotovo: potvrdjene.length > 0, naslov: "Potvrdi oblast", opis: "Mini-test od 3 pitanja ili sertifikat — +50 poena.", akcija: `<button type="button" class="btn btn-outline btn-sm" data-a="verify">Potvrdi</button>` },
+      { gotovo: moja.some((m) => m.status !== "ceka"), naslov: "Prihvati prvog učenika", opis: "Signali učenika su ispod.", akcija: `<a href="#signali-naslov" class="btn btn-outline btn-sm">Signali</a>` },
+      { gotovo: kursevi.some((k) => k.moj) || radionice.some((r) => r.moja), naslov: "Objavi kurs ili zakaži radionicu", opis: "Učenici sa istim temama dobijaju obaveštenje.", akcija: `<a href="/kursevi" class="btn btn-outline btn-sm">Kursevi</a>` },
+    ])}
 
     <section aria-label="Status mentora" class="pro">
       <div class="pro-top">
@@ -201,7 +402,11 @@ async function mentorDashboard() {
         </dl>
       </div>
       <div class="pro-foot">
-        <p class="xs">${next ? `Sledeći nivo: ${next.naziv} na ${next.min} poena (još ${next.min - st.poeni})` : "Najviši nivo"}</p>
+        <div class="nivo-traka">
+          <p class="xs">${next ? `Do nivoa <strong>${next.naziv}</strong>: još ${next.min - st.poeni} poena` : "Najviši nivo — svaka čast!"}</p>
+          <span class="bar bar-pro" role="progressbar" aria-label="Napredak do sledećeg nivoa" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${procenat}"><span style="width:${procenat}%"></span></span>
+          ${next ? `<p class="xxs nivo-oznake"><span>${st.poeni}</span><span>${next.min}</span></p>` : ""}
+        </div>
         <button type="button" class="btn btn-outline" data-a="verify">${ic("plus")}Potvrdi oblast</button>
       </div>
     </section>
@@ -323,8 +528,28 @@ function openSignal() {
 
 // ---------- Crtanje i klikovi ----------
 async function render() {
+  // iz obaveštenja: /istrazi#m-12 (ili #m-12-poruke) → prava uloga, istakni karticu, otvori razgovor
+  const h = location.hash.match(/^#m-(\d+)(-poruke)?$/);
+  if (h && me) {
+    const cilj = (await api("/mentorstva").catch(() => [])).find((x) => x.id === Number(h[1]));
+    const uloga = cilj?.moja_uloga === "mentor" ? "mentor" : "ucenik";
+    if (cilj && uloga !== mode()) {
+      localStorage.setItem(MODE_KEY, uloga);
+      me = await api("/auth/ja/mod", { method: "PUT", body: { mod: uloga } }).catch(() => me);
+    }
+  }
   app.innerHTML = mode() === "mentor" ? await mentorDashboard() : await studentDashboard();
+  if (h) {
+    history.replaceState(null, "", location.pathname + location.search);
+    const el = document.getElementById("m-" + h[1]);
+    if (el) {
+      el.classList.add("istaknut");
+      el.scrollIntoView?.({ block: "center", behavior: "smooth" });
+      if (h[2]) openPoruke(Number(h[1]), "");
+    }
+  }
 }
+window.addEventListener("hashchange", () => /^#m-\d+/.test(location.hash) && refresh());
 
 app.addEventListener("click", async (e) => {
   const b = e.target.closest("button");
@@ -348,12 +573,24 @@ app.addEventListener("click", async (e) => {
     if (!me) return (location.href = "/nalog");
     return act(() => api("/mentorstva", { method: "POST", body: { mentor_code: d.request, oblast: d.oblast } }), "Zahtev je poslat mentoru");
   }
+  if (d.sakrijKorake) {
+    localStorage.setItem("mentorhub-koraci-" + d.sakrijKorake, "1");
+    return refresh();
+  }
+  if (d.poruke) return openPoruke(Number(d.poruke), d.ko);
+  if (d.t === "predlozi") return openTerminForm(d.id);
+  if (d.t === "odbij") return openOdbijTermine(d.id);
+  if (d.t === "odrzan") return act(() => api(`/mentorstva/${d.id}/termini/${d.tid}/odrzan`, { method: "POST" }), "Čas je označen kao održan");
+  if (d.t === "otkazi") {
+    if (!confirm("Otkazati ovaj termin? Druga strana dobija obaveštenje.")) return;
+    return act(() => api(`/mentorstva/${d.id}/termini/${d.tid}/otkazi`, { method: "POST" }), "Termin je otkazan");
+  }
   if (d.m === "oceni") {
     const id = Number(d.id);
     return openRating({ title: "Mentorstvo", subtitle: "čas 1 na 1", send: (o) => api(`/mentorstva/${id}/ocena`, { method: "POST", body: o }) });
   }
   if (d.m) {
-    const poruke = { prihvati: "Prihvaćeno", odbij: "Odbijeno", zavrsi: "Čas je označen kao održan" };
+    const poruke = { prihvati: "Prihvaćeno", odbij: "Odbijeno", zavrsi: "Mentorstvo je završeno" };
     return act(() => api(`/mentorstva/${d.id}/${d.m}`, { method: "POST" }), poruke[d.m]);
   }
   if (d.cancel) return act(() => api(`/signali/${d.cancel}/otkazi`, { method: "POST" }), "Signal je otkazan");
@@ -361,6 +598,15 @@ app.addEventListener("click", async (e) => {
   if (d.report) return openReport(d.report, d.gde);
   if (d.ukloniSig && confirm("Ukloniti ovaj signal? Upisuje se u dnevnik moderacije."))
     return act(() => api(`/admin/signali/${d.ukloniSig}`, { method: "DELETE" }), "Signal je uklonjen");
+});
+
+// učenik bira jedan od predloženih termina
+app.addEventListener("submit", (e) => {
+  const f = e.target.closest("[data-izbor]");
+  if (!f) return;
+  e.preventDefault();
+  const tid = f.querySelector("input[type=radio]:checked")?.value;
+  if (tid) act(() => api(`/mentorstva/${f.dataset.izbor}/termini/${tid}/potvrdi`, { method: "POST" }), "Termin je potvrđen — mentor je obavešten");
 });
 
 app.addEventListener("change", (e) => {

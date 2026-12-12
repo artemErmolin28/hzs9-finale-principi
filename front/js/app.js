@@ -234,14 +234,16 @@ function renderZvono(link) {
 
 async function openObavestenja() {
   await loadObavestenja();
-  const m = openModal({ title: "Obaveštenja", description: "Novi kursevi koji se poklapaju sa tvojom anketom." });
+  const m = openModal({ title: "Obaveštenja", description: "Zahtevi, termini, poruke i novi kursevi za tvoju anketu." });
+  const IKONA = { kurs: "book-open", mentorstvo: "handshake", termin: "calendar-clock", poruka: "message-circle" };
+  const href = (o) => (o.kurs_id ? `/kursevi#kurs-${o.kurs_id}` : o.mentorstvo_id ? `/istrazi#m-${o.mentorstvo_id}${o.tip === "poruka" ? "-poruke" : ""}` : "#");
   m.body.innerHTML = obav.stavke.length
     ? `<ul class="obav-lista">${obav.stavke.map((o) => `<li>
-        <a href="/kursevi#kurs-${o.kurs_id}" class="obav ${o.procitano ? "" : "novo"}">
-          ${ic("book-open")}<span><span class="small">${esc(o.tekst)}</span><span class="block muted xs mt-4">${fmtDate(o.created_at)}</span></span>
+        <a href="${href(o)}" class="obav ${o.procitano ? "" : "novo"}">
+          ${ic(IKONA[o.tip] ?? "bell")}<span><span class="small">${esc(o.tekst)}</span><span class="block muted xs mt-4">${fmtDate(o.created_at)}</span></span>
         </a></li>`).join("")}</ul>`
     : `<div class="stack-sm"><p class="small">Još nema obaveštenja.</p>
-        <p class="muted small">Kad mentor objavi kurs iz oblasti i tema koje si izabrao u anketi, javićemo ti ovde.</p>
+        <p class="muted small">Ovde stižu zahtevi za mentorstvo, predlozi termina, nove poruke i kursevi iz tema koje si izabrao u anketi.</p>
         <a href="/anketa" class="btn btn-outline">${ic("list-checks")}Dopuni anketu</a></div>`;
   m.draw();
   // sa iste strane (/kursevi) samo zatvori prozor i skroluj do kursa
@@ -353,6 +355,26 @@ const stars = (avg) => `${ic("star", "c-star")}${avg.toFixed(1)}`;
 const ratingText = (st) => (st.prosek === null ? `<span class="muted xs">${st.broj_ocena ? `${st.broj_ocena} ocena — prosek od 3` : "još nema ocena"}</span>` : `${stars(st.prosek)} <span class="muted xs">(${st.broj_ocena})</span>`);
 
 const fmtDate = (iso) => new Date(iso).toLocaleString("sr-Latn-RS", { weekday: "short", day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" });
+
+// "za 2 dana", "sutra", "danas", "pre 3 dana" — po kalendarskim danima
+function kadJe(iso) {
+  const dan = (d) => new Date(d.getFullYear(), d.getMonth(), d.getDate());
+  const n = Math.round((dan(new Date(iso)) - dan(new Date())) / 864e5);
+  return n === 0 ? "danas" : n === 1 ? "sutra" : n === -1 ? "juče" : n > 0 ? `za ${n} dana` : `pre ${-n} dana`;
+}
+
+// Link koji otvara Google Calendar sa već popunjenim događajem.
+function gcalLink({ naslov, vreme, minuta, opis = "", mesto = "" }) {
+  const f = (d) => d.toISOString().replace(/[-:]|\.\d{3}/g, "");
+  const od = new Date(vreme);
+  const p = new URLSearchParams({ action: "TEMPLATE", text: naslov, dates: `${f(od)}/${f(new Date(+od + minuta * 6e4))}`, details: opis, location: mesto });
+  return "https://calendar.google.com/calendar/render?" + p;
+}
+const gcalBtn = (o) => `<a class="btn btn-ghost btn-sm" href="${esc(gcalLink(o))}" target="_blank" rel="noopener noreferrer">${ic("calendar-plus")}Dodaj u kalendar</a>`;
+
+// Javni profil mentora (bez imena) — /mentor?code=M-XXXX
+const mentorHref = (code) => `/mentor?code=${encodeURIComponent(code)}`;
+const linkIfHttp = (t) => (/^https?:\/\//.test(t) ? `<a href="${esc(t)}" target="_blank" rel="noopener noreferrer">${esc(t)}</a>` : esc(t));
 
 // Apstraktni avatar iz šifre: gradijent i dva mekana oblika — nikad prava slika ni inicijali.
 function geoAvatar(code, cls = "") {

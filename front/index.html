@@ -14,6 +14,13 @@
   <script>document.documentElement.dataset.theme = localStorage.getItem("tema") || (window.matchMedia && matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light");</script>
   <link rel="stylesheet" href="css/style.css">
   <link rel="icon" href="img/favicon.svg" type="image/svg+xml">
+  <meta property="og:url" content="https://www.mentorhub.website/">
+  <meta property="og:image" content="https://www.mentorhub.website/img/og.png">
+  <meta property="og:image:width" content="1200">
+  <meta property="og:image:height" content="630">
+  <meta property="og:locale" content="sr_RS">
+  <meta name="twitter:card" content="summary_large_image">
+  <link rel="canonical" href="https://www.mentorhub.website/">
 </head>
 <body>
 
@@ -48,6 +55,7 @@
           <a href="/anketa" class="btn btn-primary btn-lg">Započni besplatno <i data-lucide="arrow-right"></i></a>
           <a href="/istrazi" class="btn btn-outline btn-lg">Pogledaj mentore</a>
         </div>
+        <dl class="brojke" data-brojke hidden></dl>
       </div>
 
       <div class="hero-steps">
@@ -161,6 +169,17 @@
   <script src="https://unpkg.com/lucide@0.469.0/dist/umd/lucide.min.js"></script>
   <script src="js/data.js"></script>
   <script src="js/app.js"></script>
-  <script>start(() => {});</script>
+  <script>
+    // brojevi sa servera ispod dugmadi; ako server spava ili su svi nula, traka ostaje skrivena
+    start(async () => {
+      const el = document.querySelector("[data-brojke]");
+      if (!el.hidden) return;
+      const b = await api("/javno/statistika").catch(() => null);
+      const stavke = b ? [[b.mentora, "mentora", "mentor"], [b.kurseva, "kurseva", "kurs"], [b.casova, "održanih časova", "održan čas"], [b.radionica, "radionica", "radionica"]].filter(([n]) => n > 0) : [];
+      if (!stavke.length) return;
+      el.innerHTML = stavke.map(([n, vise, jedan]) => `<div><dt>${n === 1 ? jedan : vise}</dt><dd>${n}</dd></div>`).join("");
+      el.hidden = false;
+    });
+  </script>
 </body>
 </html>

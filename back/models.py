@@ -116,13 +116,25 @@ class Mentorstvo(Base):
     termini: Mapped[list["Termin"]] = relationship(cascade="all, delete-orphan", order_by="Termin.vreme")
 
 class Termin(Base):
+    """Mentor predloži 1–3 termina, učenik potvrdi jedan; posle časa se označi kao održan (+poeni mentoru)."""
     __tablename__ = "termini"
     id: Mapped[int] = mapped_column(primary_key=True)
     mentorstvo_id: Mapped[int] = mapped_column(ForeignKey("mentorstva.id", ondelete="CASCADE"))
     vreme: Mapped[datetime]
     trajanje_min: Mapped[int] = mapped_column(default=60)
-    status: Mapped[str] = mapped_column(String(20), default="predlozen")  # predlozen | potvrdjen | odrzan | otkazan
+    status: Mapped[str] = mapped_column(String(20), default="predlozen")  # predlozen | potvrdjen | odrzan | otkazan | odbijen
+    nacin: Mapped[str] = mapped_column(String(20), default="online", server_default="online")  # online | uzivo
+    mesto: Mapped[str] = mapped_column(String(255), default="", server_default="")  # link za poziv ili mesto uživo
     napomena: Mapped[str] = mapped_column(String(500), default="")
+
+class Poruka(Base):
+    """Poruka u mentorstvu; piše se tek kad je kontakt otključan."""
+    __tablename__ = "poruke"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    mentorstvo_id: Mapped[int] = mapped_column(ForeignKey("mentorstva.id", ondelete="CASCADE"), index=True)
+    autor_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"))
+    tekst: Mapped[str] = mapped_column(String(1000))
+    created_at: Mapped[datetime] = mapped_column(server_default=func.now())
 
 class Radionica(Base):
     """Grupna radionica: jedan mentor i 4–6 učenika sličnog nivoa."""
@@ -216,13 +228,14 @@ class KursUpis(Base):
     created_at: Mapped[datetime] = mapped_column(server_default=func.now())
 
 class Obavestenje(Base):
-    """Obaveštenje u zvoncetu (za sada: novi kurs koji se poklapa sa tvojom anketom)."""
+    """Obaveštenje u zvoncetu: novi kurs za tvoju anketu, zahtev za mentorstvo, termin, nova poruka."""
     __tablename__ = "obavestenja"
     id: Mapped[int] = mapped_column(primary_key=True)
     user_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), index=True)
-    tip: Mapped[str] = mapped_column(String(20), default="kurs")
+    tip: Mapped[str] = mapped_column(String(20), default="kurs")   # kurs | mentorstvo | termin | poruka
     tekst: Mapped[str] = mapped_column(String(300))
     kurs_id: Mapped[int | None] = mapped_column(ForeignKey("kursevi.id", ondelete="CASCADE"))
+    mentorstvo_id: Mapped[int | None] = mapped_column(ForeignKey("mentorstva.id", ondelete="CASCADE"))
     procitano: Mapped[bool] = mapped_column(default=False)
     created_at: Mapped[datetime] = mapped_column(server_default=func.now())
     kurs: Mapped["Kurs | None"] = relationship()

@@ -587,3 +587,77 @@ details > summary { cursor: pointer; }
 .page-title { font-size: 36px; }
 .cta h2 { font-size: 30px; font-weight: 500; }
 @media (prefers-reduced-motion: reduce) { .hl::after { animation: none; } }
+
+/* ---------- Koraci mentorstva: Zahtev → Prihvaćeno → Čas → Ocena ---------- */
+.koraci { display: grid; grid-template-columns: repeat(4, 1fr); gap: 4px; }
+.koraci li { position: relative; display: grid; justify-items: center; gap: 4px; font-size: 11px; color: var(--muted-fg); text-align: center; }
+.koraci li::before { content: ""; position: absolute; top: 11px; left: calc(-50% + 14px); right: calc(50% + 14px); height: 2px; border-radius: 2px; background: var(--border); }
+.koraci li:first-child::before { display: none; }
+.koraci li.gotov::before, .koraci li.sad::before { background: var(--accent, var(--primary)); }
+.korak-tacka { display: inline-flex; align-items: center; justify-content: center; width: 24px; height: 24px; border-radius: 50%; border: 2px solid var(--border); background: var(--card); font-size: 11px; font-weight: 700; }
+.korak-tacka svg.lucide { width: 14px; height: 14px; stroke-width: 3; }
+.koraci li.gotov .korak-tacka { border-color: var(--accent, var(--primary)); background: var(--accent, var(--primary)); color: var(--card); }
+.koraci li.sad { color: var(--foreground); font-weight: 600; }
+.koraci li.sad .korak-tacka { border-color: var(--accent, var(--primary)); color: var(--accent, var(--primary)); }
+
+/* ---------- Termin časa na kartici ---------- */
+.termin-box { display: grid; gap: 4px; padding: 12px; border: 1px solid var(--border); border-radius: 12px; background: var(--background); }
+.termin-box .opt { align-items: flex-start; background: var(--card); }
+.termin-red { display: grid; gap: 8px; padding: 12px; border: 1px solid var(--border); border-radius: 12px; }
+.termin-red legend { padding: 0 4px; }
+.who-link { color: inherit; text-decoration: none; }
+.who-link:hover { text-decoration: underline; text-underline-offset: 3px; }
+
+/* ---------- Poruke ---------- */
+.chat { display: flex; flex-direction: column; gap: 8px; height: min(50dvh, 420px); overflow-y: auto; padding: 12px; border: 1px solid var(--border); border-radius: 12px; background: var(--background); }
+.msg { max-width: 80%; align-self: flex-start; padding: 8px 12px; border-radius: 14px 14px 14px 4px; background: var(--card); border: 1px solid var(--border); }
+.msg p { font-size: 14px; white-space: pre-wrap; overflow-wrap: anywhere; }
+.msg time { display: block; margin-top: 2px; color: var(--muted-fg); }
+.msg.moja { align-self: flex-end; border-radius: 14px 14px 4px 14px; background: var(--primary); border-color: var(--primary); color: var(--primary-fg); }
+.msg.moja time { color: color-mix(in oklch, var(--primary-fg) 70%, transparent); }
+.chat-form { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 8px; align-items: end; }
+.chat-form textarea { resize: none; }
+.btn .count { min-width: 18px; height: 18px; font-size: 11px; }
+
+/* ---------- Prvi koraci ---------- */
+.prvi-koraci { border-color: color-mix(in oklch, var(--accent, var(--primary)) 40%, var(--border)); }
+.pk-lista { display: grid; gap: 4px; }
+.pk-lista li { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: 12px; padding: 8px 0; border-top: 1px dashed var(--border); }
+.pk-lista li:first-child { border-top: 0; }
+.pk-lista li.gotov .korak-tacka { border-color: var(--accent, var(--primary)); background: var(--accent, var(--primary)); color: var(--card); }
+.pk-lista li.gotov .pk-tekst { text-decoration: line-through; }
+
+/* ---------- Traka do sledećeg nivoa ---------- */
+.nivo-traka { display: grid; gap: 6px; flex: 1; min-width: 220px; max-width: 420px; }
+.bar-pro { height: 8px; background: color-mix(in oklch, var(--primary-fg) 20%, transparent); }
+.bar-pro > span { background: var(--accent-soft, var(--success)); }
+.nivo-oznake { display: flex; justify-content: space-between; color: color-mix(in oklch, var(--primary-fg) 70%, transparent); }
+
+/* ---------- Profil mentora ---------- */
+.back-link { width: fit-content; }
+.avatar-lg { width: 72px; height: 72px; border-radius: 18px; }
+.profil-stats { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; padding-top: 16px; border-top: 1px solid var(--border); }
+.profil-stats dt { font-size: 12px; color: var(--muted-fg); }
+.profil-stats dd { display: flex; align-items: center; gap: 6px; margin-top: 2px; font-weight: 600; font-variant-numeric: tabular-nums; }
+.profil-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; align-items: start; }
+.oblast-red { padding-bottom: 16px; border-bottom: 1px dashed var(--border); }
+.oblast-red:last-child { padding-bottom: 0; border-bottom: 0; }
+.komentar { padding: 8px 12px; border-left: 3px solid var(--accent, var(--primary)); background: var(--background); border-radius: 0 8px 8px 0; font-size: 14px; }
+.mini-link { display: block; color: inherit; text-decoration: none; transition: border-color 0.15s; }
+.mini-link:hover { border-color: var(--primary); }
+@media (max-width: 767px) {
+  .profil-grid { grid-template-columns: minmax(0, 1fr); }
+  .profil-stats { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+
+/* ---------- Grupe po danima ---------- */
+.dan { display: grid; gap: 12px; }
+.dan-naslov { display: flex; align-items: center; gap: 8px; font-size: 18px; font-weight: 700; }
+.dan-naslov .muted { font-family: var(--font-sans); font-weight: 400; }
+
+/* ---------- Brojevi na početnoj ---------- */
+.brojke { display: flex; flex-wrap: wrap; gap: 12px 32px; margin-top: 28px; }
+.brojke[hidden] { display: none; }
+.brojke div { display: flex; flex-direction: column-reverse; }
+.brojke dd { font-family: var(--font-display); font-size: 32px; font-weight: 700; line-height: 1; font-variant-numeric: tabular-nums; }
+.brojke dt { margin-top: 4px; font-size: 13px; color: var(--muted-fg); }
