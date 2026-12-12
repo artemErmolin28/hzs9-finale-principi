@@ -1,4 +1,4 @@
-// Anketa u 3 koraka → profil učenja.
+// Anketa u 3 koraka. Učenik: šta već zna (veštine) i kako uči — šta želi da nauči ide u signal. Mentor: šta predaje.
 
 const TOTAL = 3;
 let step = 1;
@@ -16,13 +16,13 @@ const mentor = () => mode() === "mentor";
 function stepOne() {
   const tags = CATEGORIES.filter((c) => categories.includes(c.id)).flatMap((c) => c.subtags);
   return `<section>
-    <h1 class="page-title">${mentor() ? "Šta želiš da predaješ?" : "Šta želiš da učiš?"}</h1>
-    <p class="muted small mt-4">Izaberi jednu ili više oblasti.</p>
+    <h1 class="page-title">${mentor() ? "Šta želiš da predaješ?" : "Šta već znaš?"}</h1>
+    <p class="muted small mt-4">${mentor() ? "Izaberi jednu ili više oblasti." : "Izaberi oblasti u kojima već nešto znaš. Šta želiš da naučiš napisaćeš u signalu."}</p>
     <div class="pick-grid pick-4">
       ${CATEGORIES.map((c) => `<button type="button" class="pick ${categories.includes(c.id) ? "on" : ""}" aria-pressed="${categories.includes(c.id)}" data-cat="${c.id}">${ic(c.icon, "icon-lg c-" + c.id)}<span class="pick-title">${c.label}</span></button>`).join("")}
     </div>
     ${categories.length ? `<div class="mt-24">
-      <h2 class="small strong">Uže oblasti (opciono)</h2>
+      <h2 class="small strong">${mentor() ? "Uže oblasti (opciono)" : "Šta tačno znaš (opciono)"}</h2>
       <div class="chips mt-8">${tags.map((t) => `<button type="button" class="chip ${subtags.includes(t) ? "on" : ""}" aria-pressed="${subtags.includes(t)}" data-sub="${t}">${t}</button>`).join("")}</div>
     </div>` : ""}
   </section>`;
@@ -30,7 +30,7 @@ function stepOne() {
 
 function stepTwo() {
   return `<section>
-    <h1 class="page-title">${mentor() ? "Koliko dobro znaš i šta ti je cilj?" : "Gde si sada i šta ti je cilj?"}</h1>
+    <h1 class="page-title">${mentor() ? "Koliko dobro znaš i šta ti je cilj?" : "Koliko dobro to znaš?"}</h1>
     <div class="pick-grid pick-3">
       ${LEVELS.map((l) => `<button type="button" class="pick ${level === l.id ? "on" : ""}" aria-pressed="${level === l.id}" data-level="${l.id}">${ic(l.icon, "icon-lg c-primary")}<span class="pick-title">${l.label}</span><span class="muted xs">${l.hint}</span></button>`).join("")}
     </div>
@@ -56,9 +56,9 @@ function profileCard() {
   return `<section>
     <h1 class="page-title">Tvoj profil je spreman</h1>
     <article class="card profile mt-20">
-      <header class="profile-head">${ic("clipboard-list", "c-primary")}<h2>${mentor() ? "Profil mentora" : "Profil učenja"}</h2></header>
+      <header class="profile-head">${ic("clipboard-list", "c-primary")}<h2>${mentor() ? "Profil mentora" : "Tvoje veštine"}</h2></header>
       <div class="profile-body">
-        <div><h3 class="kicker">Oblasti</h3><div class="chips mt-8">${categories.map(catBadge).join("")}${subtags.map(tagSpan).join("")}</div></div>
+        <div><h3 class="kicker">${mentor() ? "Oblasti" : "Znaš"}</h3><div class="chips mt-8">${categories.map(catBadge).join("")}${subtags.map(tagSpan).join("")}</div></div>
         <div class="grid-2">
           <div><h3 class="kicker">Nivo</h3><p class="display-strong mt-4">${levelLabel(level)}</p></div>
           <div><h3 class="kicker">Preporučen format</h3><p class="display-strong mt-4">${styles.includes("grupa") ? "Radionica u maloj grupi" : "Mentorstvo 1 na 1"}</p></div>
@@ -109,7 +109,7 @@ app.addEventListener("click", (e) => {
   if (d.a === "next") step++;
   if (d.a === "edit") step = TOTAL;
   if (d.a === "enter") {
-    const uloga = mentor() ? "predaje" : "uci";
+    const uloga = mentor() ? "predaje" : "zna";
     const anketa = {
       vestine: categories.map((c) => ({ oblast: c, uloga, nivo: level, teme: subtags.filter((t) => getCategory(c).subtags.includes(t)).join(", ") })),
       profil: { stilovi: styles, ciljevi: goal.trim() },

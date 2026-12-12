@@ -72,7 +72,7 @@ ok(c.post(f"/signali/{sig['id']}/prihvati", headers=M), 403)
 ok(c.put("/auth/ja/mod", headers=M, json={"mod": "mentor"}))
 ok(c.post("/signali", headers=M, json={"oblast": "it", "naslov": "Mentor ne šalje", "nivo": "pocetni"}), 403)
 tabla = ok(c.get("/signali/tabla", headers=M)); assert [s["id"] for s in tabla] == [sig["id"]]
-assert tabla[0]["autor_vestine"] == ["IT"] and "ime" not in tabla[0], tabla[0]   # anketa bez užih tema → oblast; ime se ne šalje
+assert tabla[0]["autor_vestine"] == [] and "ime" not in tabla[0], tabla[0]   # stara anketa ("uci") nema veštine; ime se ne šalje
 # signal iz oblasti koju mentor nije potvrdio: ne vidi ga i ne može da ga prihvati
 ok(c.put("/anketa", headers=M, json={"vestine": [{"oblast": "it", "uloga": "predaje", "nivo": "napredni"}, {"oblast": "dizajn", "uloga": "predaje", "nivo": "srednji"}, {"oblast": "sport", "uloga": "predaje", "nivo": "srednji"}], "profil": {"stilovi": ["korak"]}}))
 sig_sport = ok(c.post("/signali", headers=U, json={"oblast": "sport", "naslov": "Kondicija", "nivo": "pocetni"}))
@@ -237,6 +237,29 @@ ok(c.delete(f"/kursevi/{k['id']}", headers=U))
 assert ok(c.get("/kursevi")) == [] and ok(c.get("/obavestenja", headers=P))["stavke"] == []
 assert ok(c.get("/admin/dnevnik", headers=A))[0]["akcija"] == "uklonjen_kurs"
 ok(c.post(f"/kursevi/{k['id']}/upis", headers=P), 404)
+
+# ---------- anketa = veštine, signal = oznake ----------
+Z, zj = reg("zna@x.rs", "Zoran")
+ok(c.put("/anketa", headers=Z, json={"vestine": [{"oblast": "it", "uloga": "zna", "nivo": "srednji", "teme": "React / Web Dev"}], "profil": {"stilovi": ["prakticni"]}}))
+ok(c.post("/signali", headers=Z, json={"oblast": "it", "nivo": "pocetni"}), 422)               # ni oznake ni teksta
+ok(c.put("/auth/ja/mod", headers=M, json={"mod": "mentor"}))
+pre = len(ok(c.get("/obavestenja", headers=M))["stavke"])
+s_py = ok(c.post("/signali", headers=Z, json={"oblast": "it", "teme": ["Python"], "opis": "Znam HTML i JS, hoću backend u Pythonu", "nivo": "pocetni"}))
+assert s_py["teme"] == ["Python"] and s_py["naslov"] == "Python" and s_py["autor_vestine"] == ["React / Web Dev"], s_py
+assert len(ok(c.get("/obavestenja", headers=M))["stavke"]) == pre + 1          # mentor IT (bez užih tema) dobija obaveštenje
+s_cpp = ok(c.post("/signali", headers=Z, json={"oblast": "it", "teme": ["C++ i algoritmi"], "nivo": "pocetni"}))
+assert {s_py["id"], s_cpp["id"]} <= {s["id"] for s in ok(c.get("/signali/tabla", headers=M))}
+# mentor u anketi navede da zna Python → vidi samo signale sa Pythonom (i one bez oznaka)
+ja_m = ok(c.get("/auth/ja", headers=M))
+ostale = [{"oblast": v["oblast"]["slug"], "uloga": v["uloga"], "nivo": v["nivo"], "teme": v["teme"]} for v in ja_m["vestine"] if v["uloga"] == "predaje"]
+ok(c.put("/anketa", headers=M, json={"vestine": ostale + [{"oblast": "it", "uloga": "zna", "nivo": "napredni", "teme": "Python"}], "profil": {"stilovi": ["korak"]}}))
+ids = {s["id"] for s in ok(c.get("/signali/tabla", headers=M))}
+assert s_py["id"] in ids and s_cpp["id"] not in ids, ids
+# kurs: obaveštenje ide po oznakama iz signala (Zoran nema 'uci' u anketi)
+k2 = ok(c.post("/kursevi", headers=M, json={"oblast": "it", "naslov": "Backend u Pythonu", "nivo": "pocetni", "teme": ["Python"]}))
+ob = ok(c.get("/obavestenja", headers=Z))["stavke"]
+assert any(o["kurs_id"] == k2["id"] and "Python" in o["tekst"] for o in ob), ob
+assert ok(c.get("/kursevi", headers=Z))[0]["za_tebe"][:1] == ["Python"]
 
 print("istorija:", [(x["tekst"], x["poeni"]) for x in st["istorija"]])
 print("pravila:", ok(c.get("/poeni")))

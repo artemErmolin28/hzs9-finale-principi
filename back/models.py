@@ -58,7 +58,7 @@ class Vestina(Base):
     id: Mapped[int] = mapped_column(primary_key=True)
     user_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"))
     oblast_id: Mapped[int] = mapped_column(ForeignKey("oblasti.id"))
-    uloga: Mapped[str] = mapped_column(String(20))          # uci | predaje
+    uloga: Mapped[str] = mapped_column(String(20))          # zna (veštine iz ankete) | predaje (mentor) | uci (staro)
     nivo: Mapped[str] = mapped_column(String(20))           # pocetni | srednji | napredni
     teme: Mapped[str] = mapped_column(String(255), default="")
     verifikacija: Mapped[str] = mapped_column(String(20), default="nema")  # nema | ceka | potvrdjena | odbijena
@@ -90,6 +90,7 @@ class Signal(Base):
     naslov: Mapped[str] = mapped_column(String(160))
     opis: Mapped[str] = mapped_column(Text, default="")
     nivo: Mapped[str] = mapped_column(String(20))
+    teme: Mapped[str] = mapped_column(String(255), default="", server_default="")  # oznake koje učenik izabere, odvojene zarezom
     status: Mapped[str] = mapped_column(String(20), default="otvoren")  # otvoren | preuzet | zatvoren | otkazan
     created_at: Mapped[datetime] = mapped_column(server_default=func.now())
     autor: Mapped["User"] = relationship()
