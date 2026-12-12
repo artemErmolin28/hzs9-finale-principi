@@ -708,7 +708,8 @@ def public_stats(db: Session = Depends(get_db)):
         mentora=mentora,
         kurseva=db.query(models.Kurs).filter_by(status="aktivan").count(),
         casova=len(odrzani_casovi(db)) + db.query(R).filter_by(status="odrzana").count(),
-        radionica=db.query(R).filter(R.status != "otkazana").count())
+        radionica=db.query(R).filter(R.status != "otkazana").count(),
+        signala=db.query(models.Signal).filter_by(status="otvoren").count())
 
 # ---------- signali ----------
 def vestine_ucenika(u: models.User) -> list[str]:

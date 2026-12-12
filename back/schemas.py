@@ -426,6 +426,7 @@ class JavnaStatistika(BaseModel):
     kurseva: int
     casova: int                            # održani časovi 1 na 1 i radionice
     radionica: int
+    signala: int = 0   # otvoreni signali učenika
 
 # ---------- prijatelji i razgovori ----------
 class PrijateljIn(BaseModel):
