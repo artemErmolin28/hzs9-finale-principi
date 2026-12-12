@@ -1,0 +1,174 @@
+# Mentorstvo 2.0
+
+Platforma za srednjoškolce i studente: AI spaja učenika i mentora po znanju, osobinama i energiji, a identitet se otkriva tek kad oboje prihvate (Blind Matching).
+
+## Sadržaj
+
+- [Funkcionalnosti](#funkcionalnosti)
+- [Struktura projekta](#struktura-projekta)
+- [Pokretanje lokalno](#pokretanje-lokalno)
+- [Promenljive okruženja](#promenljive-okruženja)
+- [API](#api)
+- [Model podataka](#model-podataka)
+
+---
+
+## Funkcionalnosti
+
+- **Blind AI Matching**: mentori se prikazuju samo pod šifrom (npr. `M-7F3K`), sa veštinama i stilom rada. Ime, škola i grad se ne vide.
+- **Obostrano prihvatanje**: kad i učenik i mentor prihvate, kontakt se otključava i dogovara se prvi termin.
+- **Skill & Vibe profil**: anketa (oblasti, nivo, stil učenja, tempo, energija).
+- **Signali**: učenik opiše gde je zapeo, a signal ide na tablu mentora te oblasti.
+- **Grupne radionice**: jedan mentor i 4–6 učenika sličnog nivoa.
+- **Dva moda**: isti nalog radi kao Učenik ili kao Mentor.
+
+Matching je za sada heuristika (`skor()` u `back/main.py`). AI može da je zameni bez promene šeme.
+
+---
+
+## Struktura projekta
+
+```
+hzs9-finale-principi/
+├── front/                      # statički sajt
+│   ├── index.html              # početna: Blind Matching, oblasti, funkcije
+│   ├── istrazi.html            # anonimni mentori (u izradi)
+│   ├── anketa.html             # Skill & Vibe anketa (u izradi)
+│   ├── css/style.css
+│   ├── img/favicon.svg
+│   └── js/
+│       └── pocetna.js          # ikonice na početnoj
+│
+└── back/                       # FastAPI backend
+    ├── main.py                 # aplikacija i sve rute
+    ├── models.py               # SQLAlchemy modeli (tabele)
+    ├── schemas.py              # Pydantic šeme (ulaz i izlaz API-ja)
+    ├── database.py             # konekcija na bazu
+    ├── requirements.txt
+    └── .env.example            # primer podešavanja
+```
+
+---
+
+## Pokretanje lokalno
+
+### Šta ti treba
+
+- Python 3.12 ili noviji
+- PostgreSQL
+- Git
+
+### 1. Kloniraj repozitorijum
+
+```bash
+git clone https://github.com/artemErmolin28/hzs9-finale-principi.git
+cd hzs9-finale-principi
+```
+
+### 2. Napravi bazu
+
+```bash
+createdb mentorstvo
+```
+
+### 3. Pokreni backend
+
+```bash
+cd back
+python3 -m venv .venv
+source .venv/bin/activate        # Windows: .venv\Scripts\activate
+pip install -r requirements.txt
+cp .env.example .env
+```
+
+U `.env` upiši adresu baze, a za lokalni rad stavi `DEV=1`.
+
+```bash
+uvicorn main:app --reload
+```
+
+Backend radi na **http://localhost:8000**. Uz `DEV=1` dokumentacija API-ja je na **http://localhost:8000/docs**. Tabele i osam oblasti se prave same pri pokretanju.
+
+### 4. Pokreni frontend
+
+U drugom terminalu:
+
+```bash
+cd front
+python3 -m http.server 3000
+```
+
+Otvori **http://localhost:3000**. Backend prihvata zahteve sa `localhost`-a na bilo kom portu.
+
+---
+
+## Promenljive okruženja
+
+| Promenljiva | Primer | Opis |
+|---|---|---|
+| `DATABASE_URL` | `postgresql://postgres:postgres@localhost:5432/mentorstvo` | adresa PostgreSQL baze |
+| `CORS_ORIGINS` | `https://mentorstvo.rs` | domeni koji smeju da zovu API, odvojeni zarezom (localhost je uvek dozvoljen) |
+| `DEV` | `1` | `/docs` je dostupan samo uz `DEV=1` |
+
+---
+
+## API
+
+Rute koje traže prijavu primaju zaglavlje `Authorization: Bearer <token>`. Token se dobija pri registraciji ili prijavi i važi 30 dana.
+
+| Metod | Putanja | Šta radi |
+|---|---|---|
+| POST | `/auth/registracija`, `/auth/prijava` | nalog i token |
+| POST | `/auth/odjava` | briše sesiju |
+| GET / PATCH / DELETE | `/auth/ja` | moj nalog (sa ličnim podacima) |
+| PUT | `/auth/ja/mod` | prekidač `ucenik` / `mentor` |
+| GET | `/oblasti` | osam oblasti talenata |
+| PUT | `/anketa` | veštine (`uci`/`predaje`, nivo) i vibe profil |
+| POST | `/anketa/verifikacija` | mentor šalje dokaz znanja |
+| GET | `/mentori?oblast=&nivo=&stil=&samo_verifikovani=` | anonimni mentori; prijavljenom i skor |
+| POST | `/signali` | učenik šalje signal |
+| GET | `/signali/moji`, `/signali/tabla` | moji signali / tabla mentora |
+| POST | `/signali/{id}/prihvati`, `/signali/{id}/otkazi` | mentor prihvata / učenik otkazuje |
+| GET / POST | `/mentorstva` | moja mentorstva / zahtev mentoru po šifri |
+| GET | `/mentorstva/{id}` | detalji; kontakt druge strane samo kad je otključano |
+| POST | `/mentorstva/{id}/prihvati`, `/odbij`, `/zavrsi` | obostrano prihvatanje otključava kontakt |
+| POST | `/mentorstva/{id}/termini`, `.../termini/{tid}/potvrdi` | dogovor termina |
+| GET / POST | `/radionice` | radionice; pravi ih samo mentor te oblasti |
+| POST / DELETE | `/radionice/{id}/prijava` | prijava / odjava (link vide samo mentor i prijavljeni) |
+
+---
+
+## Model podataka
+
+```mermaid
+erDiagram
+    USERS ||--o{ SESIJE : ima
+    USERS ||--o{ VESTINE : "uči / predaje"
+    USERS ||--o| VIBE_PROFILI : ima
+    OBLASTI ||--o{ VESTINE : ""
+    USERS ||--o{ SIGNALI : šalje
+    OBLASTI ||--o{ SIGNALI : ""
+    USERS ||--o{ MENTORSTVA : "učenik / mentor"
+    SIGNALI |o--o| MENTORSTVA : pokreće
+    MENTORSTVA ||--o{ TERMINI : ima
+    USERS ||--o{ RADIONICE : vodi
+    OBLASTI ||--o{ RADIONICE : ""
+    RADIONICE ||--o{ UCESNICI : ""
+    USERS ||--o{ UCESNICI : učestvuje
+```
+
+| Tabela | Šta čuva |
+|---|---|
+| `users` | Nalog: email, heš lozinke, ime, grad, škola, kontakt (privatno), javna šifra `anon_code`, mod `ucenik`/`mentor` |
+| `sesije` | Heševi tokena aktivnih sesija |
+| `oblasti` | Osam oblasti talenata (seed) |
+| `vestine` | Šta korisnik `uci` ili `predaje`, nivo, teme i verifikacija (`nema`, `ceka`, `potvrdjena`, `odbijena`) |
+| `vibe_profili` | Stil učenja, tempo, energija, ciljevi, sažetak |
+| `signali` | Gde je učenik zapeo; status `otvoren`, `preuzet`, `zatvoren` ili `otkazan` |
+| `mentorstva` | Par učenik–mentor: ko je pokrenuo, skor, ko je prihvatio, `otkljucano_at`; status `ceka`, `aktivno`, `odbijeno` ili `zavrseno` |
+| `termini` | Dogovoreni termini mentorstva |
+| `radionice`, `ucesnici` | Grupne radionice (4–6 učenika) i prijave na njih |
+
+Ime, email, grad, škola i kontakt se nikad ne vraćaju u javnim spiskovima. Drugoj strani se prikazuju tek kad oboje prihvate mentorstvo.
+
+Brisanje naloga kaskadno briše sesije, veštine, profil, signale, mentorstva i prijave na radionice (`ON DELETE CASCADE`).
