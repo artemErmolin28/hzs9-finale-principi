@@ -269,6 +269,7 @@ class Obavestenje(Base):
     tekst: Mapped[str] = mapped_column(String(300))
     kurs_id: Mapped[int | None] = mapped_column(ForeignKey("kursevi.id", ondelete="CASCADE"))
     mentorstvo_id: Mapped[int | None] = mapped_column(ForeignKey("mentorstva.id", ondelete="CASCADE"))
+    prijateljstvo_id: Mapped[int | None] = mapped_column(ForeignKey("prijateljstva.id", ondelete="CASCADE"))
     procitano: Mapped[bool] = mapped_column(default=False)
     created_at: Mapped[datetime] = mapped_column(server_default=func.now())
     kurs: Mapped["Kurs | None"] = relationship()

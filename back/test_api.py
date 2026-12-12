@@ -291,8 +291,15 @@ r = ok(c.post(f"/prijatelji/{z['id']}/prihvati", headers=P)); assert r["status"]
 ok(c.post(f"/prijatelji/{z['id']}/poruke", headers=D, json={"tekst": "Ćao"}), 404)  # tuđa veza nije vidljiva
 ok(c.post(f"/prijatelji/{z['id']}/poruke", headers=R, json={"tekst": "  Hoćeš da učimo za test?  "}))
 assert ok(c.get("/prijatelji", headers=P))[0]["neprocitano"] == 1
-por = ok(c.get(f"/prijatelji/{z['id']}/poruke", headers=P)); assert por[-1]["tekst"] == "Hoćeš da učimo za test?" and not por[-1]["moja"]
+zv = [o for o in ok(c.get("/obavestenja", headers=P))["stavke"] if o["tip"] == "poruka" and o["prijateljstvo_id"] == z["id"]]
+assert len(zv) == 1 and not zv[0]["procitano"] and "Hoćeš da učimo za test?" in zv[0]["tekst"] and rada_code in zv[0]["tekst"], zv
+ok(c.post(f"/prijatelji/{z['id']}/poruke", headers=R, json={"tekst": "x" * 200}))          # druga poruka: isto obaveštenje, novi pregled
+zv = [o for o in ok(c.get("/obavestenja", headers=P))["stavke"] if o["tip"] == "poruka" and o["prijateljstvo_id"] == z["id"]]
+assert len(zv) == 1 and "x" * 119 + "…" in zv[0]["tekst"] and "Hoćeš" not in zv[0]["tekst"], zv
+assert not [o for o in ok(c.get("/obavestenja", headers=R))["stavke"] if o["prijateljstvo_id"] == z["id"]]   # pošiljaocu ništa
+por = ok(c.get(f"/prijatelji/{z['id']}/poruke", headers=P)); assert por[-2]["tekst"] == "Hoćeš da učimo za test?" and not por[-1]["moja"]
 assert ok(c.get("/prijatelji", headers=P))[0]["neprocitano"] == 0                  # otvaranje označava pročitano
+assert all(o["procitano"] for o in ok(c.get("/obavestenja", headers=P))["stavke"] if o["prijateljstvo_id"] == z["id"])   # i u zvoncetu
 ok(c.post(f"/prijatelji/{z['id']}/poruke", headers=P, json={"tekst": "   "}), 400)
 ok(c.post(f"/prijatelji/{z['id']}/poruke", headers=P, json={"tekst": "Može u utorak"}))
 dp = ok(c.post(f"/prijatelji/{z['id']}/poruke", headers=P, json={"tekst": "Greška u poruci"}))

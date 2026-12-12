@@ -99,6 +99,12 @@ async function start(render) {
   await loadMe().catch(() => {});
   await loadObavestenja();
   await refresh();
+  // zvonce se osvežava samo, da nova poruka stigne bez ponovnog učitavanja strane
+  setInterval(async () => {
+    if (!me || document.hidden) return;
+    await loadObavestenja();
+    renderZvono(document.querySelector("[data-nalog]"));
+  }, 30000);
 }
 
 // Sive kostur-kartice dok stižu podaci; besplatni server na Render-u zna da spava, pa posle par sekundi to i kažemo.
@@ -122,7 +128,6 @@ function renderNav() {
   });
   const link = document.querySelector("[data-nalog]");
   renderZvono(link);
-  renderPorukeBedz();
   if (!link) return;
   link.innerHTML = me ? `<span class="nav-av" data-uloga="${me.uloga}">${esc(inicijali(me.ime))}</span>` : `${ic("circle-user-round")}<span>Prijava</span>`;
   link.classList.toggle("nav-av-link", !!me);
@@ -210,19 +215,8 @@ function renderUserMenu(link) {
 // ---------- Obaveštenja (zvonce u meniju) ----------
 // Za sada: novi kurs čije se teme poklapaju sa tvojom anketom. Stižu sa servera pri učitavanju strane.
 let obav = { neprocitano: 0, stavke: [] };
-// Nepročitani razgovori (prijatelji + mentori) za bedž na linku Poruke.
-let porukeNeprocitano = 0;
-
 async function loadObavestenja() {
   obav = me ? await api("/obavestenja").catch(() => obav) : { neprocitano: 0, stavke: [] };
-  porukeNeprocitano = me ? await api("/razgovori").then((r) => r.neprocitano).catch(() => 0) : 0;
-}
-
-function renderPorukeBedz() {
-  document.querySelectorAll("[data-poruke-link]").forEach((a) => {
-    a.querySelector(".nav-bedz")?.remove();
-    if (porukeNeprocitano) a.insertAdjacentHTML("beforeend", `<span class="nav-bedz">${porukeNeprocitano > 9 ? "9+" : porukeNeprocitano}</span>`);
-  });
 }
 
 function renderZvono(link) {
@@ -248,7 +242,10 @@ async function openObavestenja() {
   await loadObavestenja();
   const m = openModal({ title: "Obaveštenja", description: "Zahtevi, termini, poruke i novi kursevi za tvoju anketu." });
   const IKONA = { kurs: "book-open", mentorstvo: "handshake", termin: "calendar-clock", poruka: "message-circle", prijatelj: "user-plus" };
-  const href = (o) => (o.tip === "prijatelj" ? "/poruke" : o.kurs_id ? `/kursevi#kurs-${o.kurs_id}` : o.tip === "signal" ? "/signali" : o.mentorstvo_id ? `/signali#m-${o.mentorstvo_id}${o.tip === "poruka" ? "-poruke" : ""}` : "#");
+  // poruka (prijatelj ili mentor) otvara baš taj razgovor na strani Poruke
+  const href = (o) => (o.tip === "poruka" && o.prijateljstvo_id ? `/poruke#prijatelj-${o.prijateljstvo_id}`
+    : o.tip === "poruka" && o.mentorstvo_id ? `/poruke#mentor-${o.mentorstvo_id}`
+    : o.tip === "prijatelj" ? "/poruke" : o.kurs_id ? `/kursevi#kurs-${o.kurs_id}` : o.tip === "signal" ? "/signali" : o.mentorstvo_id ? `/signali#m-${o.mentorstvo_id}${o.tip === "poruka" ? "-poruke" : ""}` : "#");
   m.body.innerHTML = obav.stavke.length
     ? `<ul class="obav-lista">${obav.stavke.map((o) => `<li>
         <a href="${href(o)}" class="obav ${o.procitano ? "" : "novo"}">

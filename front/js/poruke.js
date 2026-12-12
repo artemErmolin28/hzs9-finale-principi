@@ -146,8 +146,8 @@ async function osveziRazgovore() {
   const rz = await api("/razgovori").catch(() => null);
   if (!rz) return;
   razgovori = rz.stavke;
-  porukeNeprocitano = rz.neprocitano;
-  renderNav();
+  await loadObavestenja(); // otvoren razgovor je upravo označen kao pročitan i u zvoncetu
+  renderZvono(document.querySelector("[data-nalog]"));
 }
 
 // ---------- crtanje strane ----------
@@ -181,7 +181,15 @@ async function render() {
     </div>`;
   lucide.createIcons();
   if (aktivan) await otvori(aktivan.tip, aktivan.id);
+  else otvoriIzAdrese();
 }
+
+// Iz zvonca: /poruke#prijatelj-5 ili /poruke#mentor-12 otvara taj razgovor.
+function otvoriIzAdrese() {
+  const h = location.hash.match(/^#(prijatelj|mentor)-(\d+)$/);
+  if (h && razgovori.some((r) => r.tip === h[1] && r.id === Number(h[2]))) otvori(h[1], Number(h[2]));
+}
+window.addEventListener("hashchange", otvoriIzAdrese);
 
 // ---------- događaji ----------
 app.addEventListener("click", async (e) => {

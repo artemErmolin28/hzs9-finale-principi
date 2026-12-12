@@ -407,6 +407,7 @@ class ObavestenjeOut(Out):
     tekst: str
     kurs_id: int | None
     mentorstvo_id: int | None = None
+    prijateljstvo_id: int | None = None
     procitano: bool
     created_at: Vreme
 

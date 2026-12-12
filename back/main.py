@@ -57,6 +57,7 @@ with engine.begin() as conn:
         conn.execute(text("ALTER TABLE radionice ADD COLUMN IF NOT EXISTS uputstvo text NOT NULL DEFAULT ''"))
         conn.execute(text("ALTER TABLE signali ADD COLUMN IF NOT EXISTS teme varchar(255) NOT NULL DEFAULT ''"))
         conn.execute(text("ALTER TABLE prijave ADD COLUMN IF NOT EXISTS dokaz text"))
+        conn.execute(text("ALTER TABLE obavestenja ADD COLUMN IF NOT EXISTS prijateljstvo_id integer REFERENCES prijateljstva(id) ON DELETE CASCADE"))
     # sesije starije od 30 dana ne važe — počisti ih
     conn.execute(text("DELETE FROM sesije WHERE created_at < :g"), {"g": sad() - SESIJA_TRAJE})
 
@@ -865,6 +866,19 @@ def accept_signal(id: int, user: models.User = Depends(current_user), db: Sessio
 def obavesti(db: Session, user_id: int, tip: str, tekst: str, mentorstvo_id: int | None = None):
     db.add(models.Obavestenje(user_id=user_id, tip=tip, tekst=tekst[:300], mentorstvo_id=mentorstvo_id))
 
+def obavesti_poruka(db: Session, user_id: int, od: str, tekst: str, *, mentorstvo_id: int | None = None,
+                    prijateljstvo_id: int | None = None):
+    """Jedno nepročitano obaveštenje po razgovoru; nova poruka mu samo osveži pregled i vreme."""
+    pregled = tekst if len(tekst) <= 120 else tekst[:119] + "…"
+    sadrzaj = f"Nova poruka od {od}: „{pregled}“"[:300]
+    O = models.Obavestenje
+    o = db.query(O).filter_by(user_id=user_id, tip="poruka", procitano=False,
+                              mentorstvo_id=mentorstvo_id, prijateljstvo_id=prijateljstvo_id).first()
+    if o:
+        o.tekst, o.created_at = sadrzaj, sad()
+    else:
+        db.add(O(user_id=user_id, tip="poruka", tekst=sadrzaj, mentorstvo_id=mentorstvo_id, prijateljstvo_id=prijateljstvo_id))
+
 def druga_strana(m: models.Mentorstvo, ja: models.User) -> models.User:
     return m.mentor if ja.id == m.ucenik_id else m.ucenik
 def mentorstvo_out(m: models.Mentorstvo, ja: models.User) -> schemas.MentorstvoOut:
@@ -1095,10 +1109,8 @@ def send_poruka(id: int, data: schemas.PorukaIn, user: models.User = Depends(cur
         raise HTTPException(400, "Poruka je prazna")
     p = models.Poruka(mentorstvo_id=m.id, autor_id=user.id, tekst=tekst)
     db.add(p)
-    drugi = druga_strana(m, user)
-    # jedno nepročitano obaveštenje po razgovoru, ne po svakoj poruci
-    if not db.query(models.Obavestenje).filter_by(user_id=drugi.id, mentorstvo_id=m.id, tip="poruka", procitano=False).first():
-        obavesti(db, drugi.id, "poruka", f"Nova poruka od {user.anon_code} ({m.oblast.naziv}).", m.id)   # šifra, ne ime: mentorstvo još nije otključano za identitet
+    # šifra, ne ime: zvonce vidi samo primalac, ali ime ne treba ni tu
+    obavesti_poruka(db, druga_strana(m, user).id, f"{user.anon_code} · {m.oblast.naziv}", tekst, mentorstvo_id=m.id)
     db.commit()
     return schemas.PorukaOut(id=p.id, tekst=p.tekst, moja=True, created_at=p.created_at)
 
@@ -1495,6 +1507,8 @@ def list_poruke_prijatelju(id: int, user: models.User = Depends(current_user), d
         raise HTTPException(409, "Razgovor se otključava kad prijateljstvo bude prihvaćeno")
     P = models.PorukaPrijatelju
     db.query(P).filter(P.prijateljstvo_id == r.id, P.autor_id != user.id, P.procitana.is_(False)).update({"procitana": True})
+    db.query(models.Obavestenje).filter_by(user_id=user.id, prijateljstvo_id=r.id, tip="poruka", procitano=False) \
+        .update({"procitano": True})
     q = db.query(P).filter(P.prijateljstvo_id == r.id, P.id.notin_(skrivene(db, user, "prijatelj"))) \
           .order_by(P.id.desc()).limit(200).all()
     db.commit()
@@ -1511,6 +1525,7 @@ def send_poruka_prijatelju(id: int, data: schemas.PorukaPrijateljuIn, user: mode
         raise HTTPException(400, "Poruka je prazna")
     p = models.PorukaPrijatelju(prijateljstvo_id=r.id, autor_id=user.id, tekst=tekst)
     db.add(p)
+    obavesti_poruka(db, r.za_id if r.od_id == user.id else r.od_id, f"prijatelja {user.anon_code}", tekst, prijateljstvo_id=r.id)
     db.commit()
     return schemas.PorukaOut(id=p.id, tekst=p.tekst, moja=True, created_at=p.created_at)
 
