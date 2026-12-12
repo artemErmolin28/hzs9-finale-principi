@@ -21,6 +21,7 @@ class UserCreate(BaseModel):
     email: str = Field(max_length=100, pattern=r"^[^@\s]+@[^@\s]+\.[^@\s]+$")
     password: str = Field(min_length=8, max_length=200)
     ime: str = Field(min_length=2, max_length=100)
+    godine: int = Field(ge=10, le=99)
     grad: str | None = Field(None, max_length=80)
     skola: str | None = Field(None, max_length=160)
     kontakt: str | None = Field(None, max_length=160)
@@ -50,6 +51,7 @@ class Kontakt(Out):
     """Lični podaci — vraćaju se samo meni i drugoj strani otključanog mentorstva."""
     ime: str
     email: str
+    godine: int | None = None
     grad: str | None
     skola: str | None
     kontakt: str | None
@@ -103,6 +105,7 @@ class TokenOut(BaseModel):
 
 class JaUpdate(BaseModel):
     ime: str | None = Field(None, min_length=2, max_length=100)
+    godine: int | None = Field(None, ge=10, le=99)
     grad: str | None = Field(None, max_length=80)
     skola: str | None = Field(None, max_length=160)
     kontakt: str | None = Field(None, max_length=160)

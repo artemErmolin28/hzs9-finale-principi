@@ -15,28 +15,31 @@ kodovi = {}
 main.posta.posalji_kod = lambda email, ime, kod: kodovi.__setitem__(email, kod)
 
 def reg(email, ime):
-    j = ok(c.post("/auth/registracija", json={"email": email, "password": "lozinka123", "ime": ime, "kontakt": "@" + ime}))
+    j = ok(c.post("/auth/registracija", json={"email": email, "password": "lozinka123", "ime": ime, "godine": 17, "kontakt": "@" + ime}))
     assert j["kod_poslat"] and "token" not in j
     j = ok(c.post("/auth/potvrdi", json={"email": email, "kod": kodovi[email]}))
     return {"Authorization": "Bearer " + j["token"]}, j["korisnik"]
 
+ok(c.post("/auth/registracija", json={"email": "mali@x.rs", "password": "lozinka123", "ime": "Mali", "godine": 7}), 422)
+ok(c.post("/auth/registracija", json={"email": "bez@x.rs", "password": "lozinka123", "ime": "Bez"}), 422)
+
 # potvrda emaila: pogrešan kod, nepotvrđen nalog na prijavi, pauza za novi kod, ponovna registracija
-ok(c.post("/auth/registracija", json={"email": "novi@x.rs", "password": "lozinka123", "ime": "Novi"}))
+ok(c.post("/auth/registracija", json={"email": "novi@x.rs", "password": "lozinka123", "ime": "Novi", "godine": 16}))
 prvi = kodovi["novi@x.rs"]
 r = c.post("/auth/potvrdi", json={"email": "novi@x.rs", "kod": "000000" if prvi != "000000" else "111111"})
 assert r.status_code == 400 and "Preostalo pokušaja: 4" in r.text, r.text
 ok(c.post("/auth/kod-ponovo", json={"email": "novi@x.rs"}), 429)
 ok(c.post("/auth/prijava", json={"email": "novi@x.rs", "password": "lozinka123"}), 429)   # kod je upravo poslat
-ok(c.post("/auth/registracija", json={"email": "novi@x.rs", "password": "lozinka456", "ime": "Novi"}))   # nepotvrđen se zamenjuje
+ok(c.post("/auth/registracija", json={"email": "novi@x.rs", "password": "lozinka456", "ime": "Novi", "godine": 16}))   # nepotvrđen se zamenjuje
 j = ok(c.post("/auth/potvrdi", json={"email": "novi@x.rs", "kod": kodovi["novi@x.rs"]}))
 assert j["token"]
 ok(c.post("/auth/potvrdi", json={"email": "novi@x.rs", "kod": kodovi["novi@x.rs"]}), 400)   # kod je jednokratan
-ok(c.post("/auth/registracija", json={"email": "novi@x.rs", "password": "lozinka123", "ime": "Novi"}), 409)
+ok(c.post("/auth/registracija", json={"email": "novi@x.rs", "password": "lozinka123", "ime": "Novi", "godine": 16}), 409)
 for i in range(3):   # još 3 ponovne registracije nepotvrđenog naloga → 5 kodova na adresu za sat
-    ok(c.post("/auth/registracija", json={"email": "spam@x.rs", "password": "lozinka123", "ime": "Spam"}))
-ok(c.post("/auth/registracija", json={"email": "spam@x.rs", "password": "lozinka123", "ime": "Spam"}))
-ok(c.post("/auth/registracija", json={"email": "spam@x.rs", "password": "lozinka123", "ime": "Spam"}))
-ok(c.post("/auth/registracija", json={"email": "spam@x.rs", "password": "lozinka123", "ime": "Spam"}), 429)
+    ok(c.post("/auth/registracija", json={"email": "spam@x.rs", "password": "lozinka123", "ime": "Spam", "godine": 20}))
+ok(c.post("/auth/registracija", json={"email": "spam@x.rs", "password": "lozinka123", "ime": "Spam", "godine": 20}))
+ok(c.post("/auth/registracija", json={"email": "spam@x.rs", "password": "lozinka123", "ime": "Spam", "godine": 20}))
+ok(c.post("/auth/registracija", json={"email": "spam@x.rs", "password": "lozinka123", "ime": "Spam", "godine": 20}), 429)
 assert "token" in ok(c.post("/auth/prijava", json={"email": "novi@x.rs", "password": "lozinka456"}))
 M, mj = reg("mentor@x.rs", "Mila")
 U, uj = reg("ucenik@x.rs", "Uros")
@@ -66,7 +69,7 @@ sig = ok(c.post("/signali", headers=U, json={"oblast": "it", "naslov": "C++ i al
 assert [s["id"] for s in ok(c.get("/signali/tabla", headers=M))] == [sig["id"]]
 ms = ok(c.post(f"/signali/{sig['id']}/prihvati", headers=M))
 ok(c.post(f"/mentorstva/{ms['id']}/ocena", headers=U, json={"zvezdice": 5}), 409)
-r = ok(c.post(f"/mentorstva/{ms['id']}/prihvati", headers=U)); assert r["otkljucano"] and r["druga_strana"]["ime"] == "Mila"
+r = ok(c.post(f"/mentorstva/{ms['id']}/prihvati", headers=U)); assert r["otkljucano"] and r["druga_strana"]["ime"] == "Mila" and r["druga_strana"]["godine"] == 17
 ok(c.post(f"/mentorstva/{ms['id']}/zavrsi", headers=U))
 ok(c.post(f"/mentorstva/{ms['id']}/ocena", headers=M, json={"zvezdice": 5}), 403)
 r = ok(c.post(f"/mentorstva/{ms['id']}/ocena", headers=U, json={"zvezdice": 4, "pohvale": ["Jasno objašnjava"], "komentar": "super"})); assert r["ocenjeno"]

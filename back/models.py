@@ -11,6 +11,7 @@ class User(Base):
     email: Mapped[str] = mapped_column(String(100), unique=True)
     password_hash: Mapped[str] = mapped_column(String(255))
     ime: Mapped[str] = mapped_column(String(100))
+    godine: Mapped[int | None]                                         # starost (upisuje se pri registraciji)
     grad: Mapped[str | None] = mapped_column(String(80))
     skola: Mapped[str | None] = mapped_column(String(160))
     kontakt: Mapped[str | None] = mapped_column(String(160))   # telefon, Discord… (privatno)

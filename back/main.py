@@ -45,6 +45,7 @@ with engine.begin() as conn:
         conn.execute(text("ALTER TABLE vibe_profili ALTER COLUMN stil TYPE varchar(120)"))
         # nalozi napravljeni pre potvrde emaila važe kao potvrđeni
         conn.execute(text("ALTER TABLE users ADD COLUMN IF NOT EXISTS verifikovan boolean NOT NULL DEFAULT true"))
+        conn.execute(text("ALTER TABLE users ADD COLUMN IF NOT EXISTS godine integer"))
     # sesije starije od 30 dana ne važe — počisti ih
     conn.execute(text("DELETE FROM sesije WHERE created_at < :g"), {"g": sad() - SESIJA_TRAJE})
 

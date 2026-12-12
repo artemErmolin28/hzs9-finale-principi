@@ -13,6 +13,7 @@ const imePolja = (ime = "", prezime = "") => `<div class="grid-2">
   <div><label for="ime" class="label">Ime</label><input id="ime" name="ime" class="field" required minlength="2" maxlength="50" autocomplete="given-name" value="${esc(ime)}"></div>
   <div><label for="prezime" class="label">Prezime</label><input id="prezime" name="prezime" class="field" required minlength="2" maxlength="50" autocomplete="family-name" value="${esc(prezime)}"></div>
 </div>`;
+const godinePolje = (v = "") => `<div><label for="godine" class="label">Koliko imaš godina?</label><input id="godine" name="godine" type="number" inputmode="numeric" class="field" required min="10" max="99" value="${esc(v)}"></div>`;
 
 // Posle prijave: pošalji anketu popunjenu pre prijave (ako je ima) i idi na tablu.
 async function afterLogin() {
@@ -34,7 +35,7 @@ function loginForm() {
       <button type="button" role="tab" class="tab ${tab === "registracija" ? "on" : ""}" aria-selected="${tab === "registracija"}" data-tab="registracija">${ic("user-plus")}Registracija</button>
     </div>
     <form class="stack mt-16" data-form="${tab}">
-      ${tab === "registracija" ? imePolja() : ""}
+      ${tab === "registracija" ? imePolja() + godinePolje() : ""}
       <div><label for="email" class="label">Email</label><input id="email" name="email" type="email" class="field" required maxlength="100" autocomplete="email"></div>
       <div><label for="password" class="label">Lozinka</label><input id="password" name="password" type="password" class="field" required ${tab === "registracija" ? 'minlength="8"' : ""} maxlength="200" autocomplete="${tab === "registracija" ? "new-password" : "current-password"}">
         ${tab === "registracija" ? `<p class="muted xs mt-4">Najmanje 8 znakova.</p>` : ""}</div>
@@ -43,7 +44,7 @@ function loginForm() {
         <div><label for="skola" class="label">Škola / fakultet (opciono)</label><input id="skola" name="skola" class="field" maxlength="160"></div>
       </div>
       <div><label for="kontakt" class="label">Kontakt za mentorstvo (opciono)</label><input id="kontakt" name="kontakt" class="field" maxlength="160" placeholder="telefon, Discord, Instagram…">
-        <p class="muted xs mt-4">Ime, škola, grad i kontakt vidi samo druga strana, i to tek kad oboje prihvatite mentorstvo.</p></div>` : ""}
+        <p class="muted xs mt-4">Ime, godine, škola, grad i kontakt vidi samo druga strana, i to tek kad oboje prihvatite mentorstvo.</p></div>` : ""}
       <button type="submit" class="btn btn-primary btn-block">${tab === "registracija" ? "Napravi nalog" : "Prijavi se"}</button>
     </form>
   </div>`;
@@ -61,6 +62,7 @@ function profile() {
         ${imePolja(...imeDelovi(me.ime))}
         <div class="grid-2">
           <div><label class="label">Email</label><input class="field" value="${esc(me.email)}" disabled></div>
+          ${godinePolje(me.godine ?? "")}
           <div><label for="grad" class="label">Grad</label><input id="grad" name="grad" class="field" maxlength="80" value="${esc(me.grad)}"></div>
           <div><label for="skola" class="label">Škola / fakultet</label><input id="skola" name="skola" class="field" maxlength="160" value="${esc(me.skola)}"></div>
         </div>
@@ -133,6 +135,7 @@ app.addEventListener("submit", async (e) => {
   e.preventDefault();
   const form = e.target;
   const data = Object.fromEntries([...new FormData(form)].map(([k, v]) => [k, k === "password" ? v : v.trim() || null]));
+  if (data.godine) data.godine = Number(data.godine);
   if (data.prezime) {
     data.ime = `${data.ime} ${data.prezime}`;
     delete data.prezime;

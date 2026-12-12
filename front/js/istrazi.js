@@ -25,7 +25,7 @@ function setFilter(key, value) {
 // ---------- Mentorstvo (ista kartica za obe strane) ----------
 function contactBox(k) {
   return `<div class="ok-box small stack-sm">
-    <p class="ok-title">${ic("lock-open")}${esc(k.ime)}</p>
+    <p class="ok-title">${ic("lock-open")}${esc(k.ime)}${k.godine ? `, ${k.godine} god.` : ""}</p>
     <p>${[k.skola, k.grad].filter(Boolean).map(esc).join(" · ")}</p>
     <p>${ic("mail", "inline-ic")} <a href="mailto:${esc(k.email)}">${esc(k.email)}</a>${k.kontakt ? ` · ${esc(k.kontakt)}` : ""}</p>
   </div>`;
