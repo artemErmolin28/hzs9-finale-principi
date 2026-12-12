@@ -3,7 +3,7 @@
 # Ovaj posao ga "pinguje" na svakih 5 minuta, pa posetioci dobijaju odgovor odmah.
 # GitHub pokreće zakazane poslove samo sa podrazumevane grane (main).
 # Adresa backend-a: promenljiva API_URL (Settings → Secrets and variables → Actions → Variables),
-# podrazumevano https://mentorhub-api.onrender.com
+# podrazumevano https://mentorhub-api-ymwb.onrender.com
 name: Budi server
 
 on:
@@ -16,7 +16,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 3
     env:
-      API_URL: ${{ vars.API_URL || 'https://mentorhub-api.onrender.com' }}
+      API_URL: ${{ vars.API_URL || 'https://mentorhub-api-ymwb.onrender.com' }}
     steps:
       - name: Ping /oblasti
         run: |
