@@ -197,6 +197,7 @@ class SignalOut(BaseModel):
     status: str
     created_at: Vreme
     autor_code: str
+    autor_vestine: list[str] = []   # šta učenik uči po anketi (uže teme, ili oblast ako tema nema) — bez imena
 
 # ---------- mentorstva ----------
 class MentorstvoIn(BaseModel):

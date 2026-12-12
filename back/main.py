@@ -704,9 +704,18 @@ def public_stats(db: Session = Depends(get_db)):
         radionica=db.query(R).filter(R.status != "otkazana").count())
 
 # ---------- signali ----------
+def vestine_ucenika(u: models.User) -> list[str]:
+    """Iz ankete: uže teme koje učenik uči, a za oblast bez tema sam naziv oblasti."""
+    out = []
+    for v in u.vestine:
+        if v.uloga == "uci":
+            out += [x.strip() for x in v.teme.split(",") if x.strip()] or [v.oblast.naziv]
+    return list(dict.fromkeys(out))
+
 def signal_out(s: models.Signal) -> schemas.SignalOut:
     return schemas.SignalOut(id=s.id, oblast=s.oblast, naslov=s.naslov, opis=s.opis, nivo=s.nivo,
-                             status=s.status, created_at=s.created_at, autor_code=s.autor.anon_code)
+                             status=s.status, created_at=s.created_at, autor_code=s.autor.anon_code,
+                             autor_vestine=vestine_ucenika(s.autor))
 
 @app.post("/signali", response_model=schemas.SignalOut)
 def create_signal(data: schemas.SignalIn, user: models.User = Depends(current_user), db: Session = Depends(get_db)):
