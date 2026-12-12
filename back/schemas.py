@@ -127,7 +127,7 @@ class ProfilIn(BaseModel):
     ciljevi: str = Field("", max_length=500)
 
 class AnketaIn(BaseModel):
-    vestine: list[VestinaIn] = Field(min_length=1, max_length=16)
+    vestine: list[VestinaIn] = Field(max_length=16)   # prazno = učenik počinje od nule
     profil: ProfilIn
 
 class VerifikacijaIn(BaseModel):

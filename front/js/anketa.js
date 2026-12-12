@@ -7,6 +7,7 @@ let subtags = [];
 let level = null;
 let goal = "";
 let styles = [];
+let odNule = false; // učenik: „još ne znam ništa“ — bez veština, preskače korak sa nivoom
 
 const toggle = (list, item) => (list.includes(item) ? list.filter((x) => x !== item) : [...list, item]);
 const app = document.getElementById("app");
@@ -21,6 +22,7 @@ function stepOne() {
     <div class="pick-grid pick-4">
       ${CATEGORIES.map((c) => `<button type="button" class="pick ${categories.includes(c.id) ? "on" : ""}" aria-pressed="${categories.includes(c.id)}" data-cat="${c.id}">${ic(c.icon, "icon-lg c-" + c.id)}<span class="pick-title">${c.label}</span></button>`).join("")}
     </div>
+    ${mentor() ? "" : `<button type="button" class="pick pick-nula mt-12 ${odNule ? "on" : ""}" aria-pressed="${odNule}" data-a="nula">${ic("sprout", "icon-lg c-primary")}<span><span class="pick-title">Još ne znam ništa</span><span class="muted xs">Počinjem od nule, i to je sasvim u redu.</span></span></button>`}
     ${categories.length ? `<div class="mt-24">
       <h2 class="small strong">${mentor() ? "Uže oblasti (opciono)" : "Šta tačno znaš (opciono)"}</h2>
       <div class="chips mt-8">${tags.map((t) => `<button type="button" class="chip ${subtags.includes(t) ? "on" : ""}" aria-pressed="${subtags.includes(t)}" data-sub="${t}">${t}</button>`).join("")}</div>
@@ -58,9 +60,9 @@ function profileCard() {
     <article class="card profile mt-20">
       <header class="profile-head">${ic("clipboard-list", "c-primary")}<h2>${mentor() ? "Profil mentora" : "Tvoje veštine"}</h2></header>
       <div class="profile-body">
-        <div><h3 class="kicker">${mentor() ? "Oblasti" : "Znaš"}</h3><div class="chips mt-8">${categories.map(catBadge).join("")}${subtags.map(tagSpan).join("")}</div></div>
+        <div><h3 class="kicker">${mentor() ? "Oblasti" : "Znaš"}</h3>${odNule ? `<p class="display-strong mt-4">Počinješ od nule</p>` : `<div class="chips mt-8">${categories.map(catBadge).join("")}${subtags.map(tagSpan).join("")}</div>`}</div>
         <div class="grid-2">
-          <div><h3 class="kicker">Nivo</h3><p class="display-strong mt-4">${levelLabel(level)}</p></div>
+          ${odNule ? "" : `<div><h3 class="kicker">Nivo</h3><p class="display-strong mt-4">${levelLabel(level)}</p></div>`}
           <div><h3 class="kicker">Preporučen format</h3><p class="display-strong mt-4">${styles.includes("grupa") ? "Radionica u maloj grupi" : "Mentorstvo 1 na 1"}</p></div>
         </div>
         <div><h3 class="kicker">${mentor() ? "Stil rada" : "Stil učenja"}</h3><div class="chips mt-8">${styles.map((s) => tagSpan(styleLabel(s))).join("")}</div></div>
@@ -76,7 +78,8 @@ function profileCard() {
 
 function render() {
   const done = step > TOTAL;
-  const canNext = (step === 1 && categories.length > 0) || (step === 2 && level !== null) || (step === 3 && styles.length > 0);
+  if (mentor()) odNule = false; // mentor ne može „od nule“ (npr. promenio mod usred ankete)
+  const canNext = (step === 1 && (categories.length > 0 || odNule)) || (step === 2 && level !== null) || (step === 3 && styles.length > 0);
   app.innerHTML = `
     ${done ? "" : `<div>
       <p class="mono small strong" aria-live="polite">Korak ${step} od ${TOTAL}</p>
@@ -95,7 +98,14 @@ app.addEventListener("click", (e) => {
   const b = e.target.closest("button");
   if (!b) return;
   const d = b.dataset;
+  if (d.a === "nula") {
+    odNule = !odNule;
+    categories = [];
+    subtags = [];
+    level = null;
+  }
   if (d.cat) {
+    odNule = false;
     categories = toggle(categories, d.cat);
     const allowed = CATEGORIES.filter((c) => categories.includes(c.id)).flatMap((c) => c.subtags);
     subtags = subtags.filter((t) => allowed.includes(t));
@@ -105,8 +115,8 @@ app.addEventListener("click", (e) => {
   if (d.goal) goal = d.goal;
   if (d.style) styles = toggle(styles, d.style);
   if (d.a === "back" && step === 1) return (location.href = "/"); // sa prvog koraka nazad na početnu
-  if (d.a === "back") step--;
-  if (d.a === "next") step++;
+  if (d.a === "back") step -= odNule && step === 3 ? 2 : 1; // od nule: nema koraka sa nivoom
+  if (d.a === "next") step += odNule && step === 1 ? 2 : 1;
   if (d.a === "edit") step = TOTAL;
   if (d.a === "enter") {
     const uloga = mentor() ? "predaje" : "zna";

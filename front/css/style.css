@@ -879,3 +879,7 @@ details > summary { cursor: pointer; }
 .arh-procenat { padding: 2px 8px; border-radius: 999px; background: var(--primary); color: var(--primary-fg); font-size: 12px; }
 @media (max-width: 560px) { .arh-filteri { grid-template-columns: 1fr; } }
 
+/* Anketa: „Još ne znam ništa“ */
+.pick-nula { display: flex; flex-direction: row; align-items: center; gap: 14px; width: 100%; text-align: left; }
+.pick-nula > span { display: grid; gap: 2px; }
+

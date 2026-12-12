@@ -390,4 +390,9 @@ assert ok(c.get("/kursevi", headers=Z))[0]["za_tebe"][:1] == ["Python"]
 
 print("istorija:", [(x["tekst"], x["poeni"]) for x in st["istorija"]])
 print("pravila:", ok(c.get("/poeni")))
+# anketa „Još ne znam ništa“: učenik bez ijedne veštine, samo stil učenja
+N, _ = reg("nula@x.rs", "Nula")
+j = ok(c.put("/anketa", headers=N, json={"vestine": [], "profil": {"stilovi": ["korak"]}}))
+assert j["vestine"] == [] and j["profil"], j
+ok(c.post("/signali", headers=N, json={"oblast": "it", "opis": "Ne znam ništa o programiranju, odakle da počnem?", "nivo": "pocetni"}))
 print("SVI API TESTOVI PROŠLI")
