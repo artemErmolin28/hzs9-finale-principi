@@ -1,30 +1,49 @@
 <!DOCTYPE html>
-<html lang="sr">
+<html lang="sr-Latn">
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>Anketa — Mentorstvo 2.0</title>
-  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700;800&display=swap" rel="stylesheet">
+  <title>Anketa u 3 koraka — Mentorstvo 2.0</title>
+  <meta name="description" content="Izaberi oblasti, nivo i stil učenja i dobij svoj demonstracioni Skill &amp; Vibe profil.">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=DM+Sans:opsz,wght@9..40,400;9..40,500;9..40,600&family=JetBrains+Mono:wght@400;500;600&family=Plus+Jakarta+Sans:wght@500;600;700;800&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="css/style.css">
   <link rel="icon" href="img/favicon.svg" type="image/svg+xml">
 </head>
 <body>
 
-  <nav class="navbar">
+  <header class="navbar">
     <div class="w nav-in">
-      <a href="index.html" class="logo">Mentorstvo 2.0</a>
-      <div class="nav-links">
-        <a href="istrazi.html">Istraži</a>
-        <a href="anketa.html">Anketa</a>
+      <a href="index.html" class="logo">
+        <svg viewBox="0 0 32 32" aria-hidden="true" class="logo-mark"><rect width="32" height="32" rx="8" class="f-primary"/><circle cx="12.5" cy="16" r="6.5" fill="none" stroke-width="2.5" class="s-bg"/><circle cx="19.5" cy="16" r="6.5" fill="none" stroke-width="2.5" class="s-denim"/></svg>
+        <span>Mentorstvo 2.0</span>
+      </a>
+      <div class="mode-toggle" role="group" aria-label="Mod prikaza">
+        <button type="button" data-mode="ucenik"><i data-lucide="graduation-cap"></i><span class="hide-sm">Mod&nbsp;</span>Učenik</button>
+        <button type="button" data-mode="mentor"><i data-lucide="rocket"></i><span class="hide-sm">Mod&nbsp;</span>Mentor</button>
       </div>
+      <nav class="nav-links" aria-label="Glavna navigacija">
+        <a href="index.html">Početna</a>
+        <a href="istrazi.html">Istraži / Tabla</a>
+        <a href="grupe.html">AI Grupe</a>
+      </nav>
     </div>
-  </nav>
+  </header>
 
-  <!-- shortcut: strana u izradi, popuniti kad stigne dizajn -->
-  <section class="w section">
-    <h1>Anketa</h1>
-    <p class="lead">Ekran u izradi.</p>
-  </section>
+  <!-- sadržaj crta js/anketa.js -->
+  <main id="app" class="w page page-narrow"></main>
 
+  <footer class="footer">
+    <div class="w footer-in">
+      <p>Mentorstvo 2.0 — interaktivni prototip</p>
+      <p class="demo-note"><i data-lucide="info"></i><span>Simulirani podaci — bez slanja fajlova ili čuvanja naloga</span></p>
+    </div>
+  </footer>
+
+  <script src="https://unpkg.com/lucide@0.469.0/dist/umd/lucide.min.js"></script>
+  <script src="js/data.js"></script>
+  <script src="js/app.js"></script>
+  <script src="js/anketa.js"></script>
 </body>
 </html>
