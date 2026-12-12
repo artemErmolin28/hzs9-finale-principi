@@ -102,7 +102,18 @@ function renderNav() {
     b.setAttribute("aria-pressed", on);
   });
   const link = document.querySelector("[data-nalog]");
-  if (link) link.innerHTML = me ? `${ic("user")}${esc(me.anon_code)}` : `${ic("log-in")}Prijava`;
+  if (!link) return;
+  link.innerHTML = me ? `<span class="nav-av">${esc(inicijali(me.ime))}</span>` : `${ic("log-in")}Prijava`;
+  link.classList.toggle("nav-av-link", !!me);
+  if (me) link.setAttribute("aria-label", `Moj nalog: ${me.ime}`);
+  else link.removeAttribute("aria-label");
+  link.title = me ? me.ime : "";
+}
+
+// "Mila Petrović" → "MP", "Mila" → "M"
+function inicijali(ime) {
+  const d = String(ime ?? "").trim().split(/\s+/).filter(Boolean);
+  return d.length >= 2 ? (d[0][0] + d[d.length - 1][0]).toUpperCase() : (d[0]?.[0] ?? "?").toUpperCase();
 }
 
 // Kratka poruka u dnu ekrana (uspeh ili greška).
