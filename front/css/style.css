@@ -609,7 +609,7 @@ details > summary { cursor: pointer; }
 .who-link:hover { text-decoration: underline; text-underline-offset: 3px; }
 
 /* ---------- Poruke ---------- */
-.chat { display: flex; flex-direction: column; gap: 8px; height: min(50dvh, 420px); overflow-y: auto; padding: 12px; border: 1px solid var(--border); border-radius: 12px; background: var(--background); }
+.chat { display: flex; flex-direction: column; gap: 8px; height: min(50dvh, 420px); overflow-y: auto; overscroll-behavior: contain; padding: 12px; border: 1px solid var(--border); border-radius: 12px; background: var(--background); }
 .msg { max-width: 80%; align-self: flex-start; padding: 8px 12px; border-radius: 14px 14px 14px 4px; background: var(--card); border: 1px solid var(--border); }
 .msg p { font-size: 14px; white-space: pre-wrap; overflow-wrap: anywhere; }
 .msg time { display: block; margin-top: 2px; color: var(--muted-fg); }
@@ -806,16 +806,18 @@ details > summary { cursor: pointer; }
 .razg-broj { min-width: 20px; height: 20px; padding: 0 6px; border-radius: 999px; background: var(--cat-zanati); color: #fff; font-size: 11px; font-weight: 700; line-height: 20px; text-align: center; }
 .razg-pregled { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; color: var(--muted-fg); }
 .zahtev { display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 8px; padding: 10px; border: 1px solid var(--border); border-radius: 12px; }
-.chat-kolona { min-height: 460px; display: flex; }
+/* visina je fiksna: skroluju se samo poruke, zaglavlje i polje za unos stoje */
+.chat-kolona { height: min(72dvh, 680px); display: flex; overflow: hidden; }
 .chat-prazan { margin: auto; text-align: center; padding: 32px; display: grid; justify-items: center; }
-.chat { display: flex; flex-direction: column; flex: 1; min-width: 0; }
+.razg-chat { display: flex; flex-direction: column; flex: 1; min-width: 0; min-height: 0; }
 .chat-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; flex-wrap: wrap; padding-bottom: 12px; border-bottom: 1px solid var(--border); }
-.chat-poruke { flex: 1; min-height: 280px; max-height: 60vh; overflow-y: auto; display: flex; flex-direction: column; gap: 8px; padding: 16px 4px; }
+.chat-poruke { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; display: flex; flex-direction: column; gap: 8px; padding: 16px 4px; }
 .chat-prazan-msg { margin: auto; }
 .poruka { align-self: flex-start; max-width: 78%; padding: 8px 12px; border-radius: 14px 14px 14px 4px; background: var(--secondary); }
 .poruka.moja { align-self: flex-end; border-radius: 14px 14px 4px 14px; background: color-mix(in oklch, var(--accent) 18%, var(--card)); }
 .poruka p { font-size: 14px; white-space: pre-wrap; overflow-wrap: anywhere; }
 .msg-del, .poruka-del { display: inline-flex; align-items: center; margin-top: 2px; padding: 2px 4px; border-radius: 6px; color: var(--muted-fg); opacity: 0.7; }
+.msg.moja .msg-del { color: var(--primary-fg); }
 .msg-del:hover, .poruka-del:hover { opacity: 1; color: var(--foreground); background: var(--secondary); }
 .msg-del svg.lucide, .poruka-del svg.lucide { width: 13px; height: 13px; }
 .poruka-del { float: right; margin-left: 8px; }
@@ -823,7 +825,7 @@ details > summary { cursor: pointer; }
 .chat-unos .field { flex: 1; min-width: 0; }
 @media (max-width: 839px) {
   .poruke-grid { grid-template-columns: 1fr; }
-  .chat-kolona { min-height: 0; }
+  .chat-kolona { height: 75dvh; }
 }
 .sig-oznaka { font-weight: 600; color: var(--accent); }
 .sig-preview { padding: 10px 12px; border-radius: 10px; background: color-mix(in oklch, var(--accent) 7%, transparent); }

@@ -70,7 +70,7 @@ async function otvori(tip, id) {
   const r = razgovori.find((x) => x.tip === tip && x.id === id);
   if (!r) return;
   aktivan = { tip, id, code: r.code, naslov: r.naslov };
-  app.querySelector("[data-desno]").innerHTML = `<div class="chat">
+  app.querySelector("[data-desno]").innerHTML = `<div class="razg-chat">
     <header class="chat-head">
       <div>
         <p class="strong">${aktivan.tip === "prijatelj" ? "Prijatelj" : "Mentor"} <span class="mono">${esc(aktivan.code)}</span></p>
