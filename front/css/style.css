@@ -856,3 +856,10 @@ details > summary { cursor: pointer; }
 .sig-preview { padding: 10px 12px; border-radius: 10px; background: color-mix(in oklch, var(--accent) 7%, transparent); }
 .dokaz { padding: 8px 12px; border-left: 3px solid var(--accent); background: var(--background); white-space: pre-wrap; overflow-wrap: anywhere; }
 
+/* Pokretna magla iza hero dela (js/magla.js), samo na svetloj temi */
+.hero-pozadina { position: relative; isolation: isolate; }
+#magla { position: absolute; inset: 0; z-index: -1; overflow: hidden; pointer-events: none; opacity: 0; transition: opacity 0.8s ease; }
+#magla.radi { opacity: 1; }
+#magla::after { content: ""; position: absolute; left: 0; right: 0; bottom: 0; height: 140px; background: linear-gradient(transparent, var(--background)); }
+:root[data-theme="dark"] #magla { display: none; }
+
