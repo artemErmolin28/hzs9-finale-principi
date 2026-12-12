@@ -143,6 +143,16 @@ ok(c.post(f"/radionice/{rad['id']}/ocena", headers=U, json={"zvezdice": 5}), 409
 ok(c.post(f"/radionice/{rad['id']}/odrzana", headers=U), 403)
 r = ok(c.post(f"/radionice/{rad['id']}/odrzana", headers=M)); assert r["status"] == "odrzana" and r["moja"]
 r = ok(c.post(f"/radionice/{rad['id']}/ocena", headers=U, json={"zvezdice": 5})); assert r["ocenjeno"]
+# izmena radionice: samo njen mentor, ne posle održane, mesta ne ispod broja prijavljenih
+izmena = {"oblast": "it", "naslov": "Velika grupa 2", "nivo": "srednji", "vreme": "2026-12-22T19:00:00+01:00", "max_ucesnika": 1, "link": "https://zoom.us/y", "uputstvo": "Novo"}
+ok(c.patch(f"/radionice/{r20['id']}", headers=U, json=izmena), 403)
+r = ok(c.patch(f"/radionice/{r20['id']}", headers=M, json=izmena))
+assert r["naslov"] == "Velika grupa 2" and r["link"] == "https://zoom.us/y" and r["max_ucesnika"] == 1 and r["status"] == "otvorena", r
+r = ok(c.post(f"/radionice/{r20['id']}/prijava", headers=U)); assert r["status"] == "popunjena"
+ok(c.patch(f"/radionice/{r20['id']}", headers=M, json={**izmena, "max_ucesnika": 0}), 422)
+r = ok(c.patch(f"/radionice/{r20['id']}", headers=M, json={**izmena, "max_ucesnika": 5})); assert r["status"] == "otvorena"
+ok(c.delete(f"/radionice/{r20['id']}/prijava", headers=U))
+ok(c.patch(f"/radionice/{rad['id']}", headers=M, json=izmena), 409)
 st = ok(c.get("/auth/ja", headers=M))["statistika"]
 assert st["poeni"] == 125 + 20 + 10 and st["broj_ocena"] == 3, st
 # javni profil mentora: bez imena; posle 3 ocene vide se pohvale i komentari
@@ -191,6 +201,17 @@ D, _ = reg("dizajn@x.rs", "Dara")      # uči samo dizajn
 ok(c.put("/anketa", headers=P, json={"vestine": [{"oblast": "it", "uloga": "uci", "nivo": "pocetni", "teme": "Python, Baze podataka"}], "profil": {"stilovi": ["prakticni"]}}))
 ok(c.put("/anketa", headers=R, json={"vestine": [{"oblast": "it", "uloga": "uci", "nivo": "pocetni", "teme": "C++ i algoritmi"}], "profil": {"stilovi": ["brz"]}}))
 ok(c.put("/anketa", headers=D, json={"vestine": [{"oblast": "dizajn", "uloga": "uci", "nivo": "pocetni"}], "profil": {"stilovi": ["vizuelni"]}}))
+# tabla mentora: signal učenika sa istom temom (Python) ide ispred novijeg bez nje
+ja = ok(c.get("/auth/ja", headers=M))
+ok(c.put("/anketa", headers=M, json={"vestine": [{"oblast": v["oblast"]["slug"], "uloga": v["uloga"], "nivo": v["nivo"], "teme": "Python, Web" if v["oblast"]["slug"] == "it" and v["uloga"] == "predaje" else v["teme"]} for v in ja["vestine"]],
+                                       "profil": {"stilovi": ja["profil"]["stil"].split(",")}}))
+assert all(v["verifikacija"] == "potvrdjena" for v in ok(c.get("/auth/ja", headers=M))["vestine"] if v["oblast"]["slug"] == "it" and v["uloga"] == "predaje")
+s_p = ok(c.post("/signali", headers=P, json={"oblast": "it", "naslov": "Petlje u Pythonu", "nivo": "pocetni"}))
+s_r = ok(c.post("/signali", headers=R, json={"oblast": "it", "naslov": "Pokazivači u C++", "nivo": "pocetni"}))
+ok(c.put("/auth/ja/mod", headers=M, json={"mod": "mentor"}))
+tabla = [x for x in ok(c.get("/signali/tabla", headers=M)) if x["id"] in (s_p["id"], s_r["id"])]
+assert [x["id"] for x in tabla] == [s_p["id"], s_r["id"]] and tabla[0]["iste_teme"] == ["python"] and tabla[1]["iste_teme"] == [], tabla
+assert main.iste_teme("Python, web ", "python,C++") == {"python"} and main.iste_teme("", None) == set()
 kurs_body = {"oblast": "it", "naslov": "Python od nule", "opis": "6 lekcija", "nivo": "pocetni", "teme": ["Python"],
              "stilovi": ["prakticni"], "trajanje": "6 lekcija", "link": "https://drive.google.com/x", "vodic": "  1. Instaliraj Python  "}
 ok(c.post("/kursevi", headers=P, json=kurs_body), 403)                       # nije mentor
@@ -209,6 +230,13 @@ assert ok(c.get("/obavestenja", headers=U))["neprocitano"] == 1
 ok(c.post("/obavestenja/procitana", headers=P))
 assert ok(c.get("/obavestenja", headers=P))["neprocitano"] == 0
 ok(c.get("/obavestenja"), 401)
+# izmena kursa: samo autor, bez novih obaveštenja
+ok(c.patch(f"/kursevi/{k['id']}", headers=P, json=kurs_body), 403)
+r = ok(c.patch(f"/kursevi/{k['id']}", headers=M, json={**kurs_body, "naslov": "Python od nule, 2. izdanje", "teme": ["Python", "Web"], "link": None}))
+assert r["naslov"] == "Python od nule, 2. izdanje" and r["teme"] == ["Python", "Web"] and r["link"] is None and r["moj"], r
+ok(c.patch(f"/kursevi/{k['id']}", headers=M, json={**kurs_body, "oblast": "sport"}), 403)
+assert ok(c.get("/obavestenja", headers=P))["neprocitano"] == 0
+ok(c.patch(f"/kursevi/{k['id']}", headers=M, json={**kurs_body}))   # vrati link za proveru ispod
 # lista: za_tebe i link samo upisanima
 lk = ok(c.get("/kursevi", headers=P)); assert lk[0]["za_tebe"][:1] == ["Python"] and lk[0]["link"] is None, lk
 assert ok(c.get("/kursevi", headers=R))[0]["za_tebe"] == []

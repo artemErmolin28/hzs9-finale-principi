@@ -202,8 +202,14 @@ def skor(ucenik: models.User, mentor: models.User, oblast_id: int) -> float:
     if ucenik.profil and mentor.profil:
         zajednicki = set(ucenik.profil.stil.split(",")) & set(mentor.profil.stil.split(","))
         s += min(0.1 * len(zajednicki), 0.3)
+    if u is not None:
+        s += min(0.1 * len(iste_teme(u.teme, m.teme)), 0.2)
     s += 0.05 if m.verifikacija == "potvrdjena" else 0
     return round(min(s, 1.0), 2)
+
+def iste_teme(a: str | None, b: str | None) -> set[str]:
+    """Uže teme iz ankete ("Python, Web") koje imaju i učenik i mentor, bez obzira na mala/velika slova."""
+    return {t.strip().lower() for t in (a or "").split(",") if t.strip()} & {t.strip().lower() for t in (b or "").split(",") if t.strip()}
 
 # ---------- poeni i ocene ----------
 def odrzani_casovi(db: Session, *uslov) -> list[tuple[models.Mentorstvo, models.Termin | None]]:
@@ -712,10 +718,15 @@ def vestine_ucenika(u: models.User) -> list[str]:
             out += [x.strip() for x in v.teme.split(",") if x.strip()] or [v.oblast.naziv]
     return list(dict.fromkeys(out))
 
-def signal_out(s: models.Signal) -> schemas.SignalOut:
-    return schemas.SignalOut(id=s.id, oblast=s.oblast, naslov=s.naslov, opis=s.opis, nivo=s.nivo,
-                             status=s.status, created_at=s.created_at, autor_code=s.autor.anon_code,
-                             autor_vestine=vestine_ucenika(s.autor))
+def signal_out(s: models.Signal, mentor: models.User | None = None) -> schemas.SignalOut:
+    out = schemas.SignalOut(id=s.id, oblast=s.oblast, naslov=s.naslov, opis=s.opis, nivo=s.nivo,
+                            status=s.status, created_at=s.created_at, autor_code=s.autor.anon_code,
+                            autor_vestine=vestine_ucenika(s.autor))
+    m = mentor and predaje(mentor, s.oblast_id)
+    u = next((v for v in s.autor.vestine if v.uloga == "uci" and v.oblast_id == s.oblast_id), None)
+    if m and u:
+        out.iste_teme = sorted(iste_teme(u.teme, m.teme))
+    return out
 
 @app.post("/signali", response_model=schemas.SignalOut)
 def create_signal(data: schemas.SignalIn, user: models.User = Depends(current_user), db: Session = Depends(get_db)):
@@ -742,7 +753,10 @@ def signal_board(user: models.User = Depends(current_user), db: Session = Depend
     q = db.query(S).join(models.User, S.user_id == models.User.id) \
           .filter(S.status == "otvoren", S.oblast_id.in_(oblasti), S.user_id != user.id, nije_banovan()) \
           .order_by(S.created_at.desc())
-    return [signal_out(s) for s in q] if oblasti else []
+    if not oblasti:
+        return []
+    # najbolje poklapanje (nivo, stil, iste teme) prvo; sort je stabilan, pa jednaki ostaju od najnovijeg
+    return [signal_out(s, user) for s in sorted(q, key=lambda s: skor(s.autor, user, s.oblast_id), reverse=True)]
 
 @app.post("/signali/{id}/otkazi", response_model=schemas.SignalOut)
 def cancel_signal(id: int, user: models.User = Depends(current_user), db: Session = Depends(get_db)):
@@ -1055,6 +1069,26 @@ def create_radionica(data: schemas.RadionicaIn, user: models.User = Depends(curr
     db.commit()
     return radionica_out(r, user)
 
+@app.patch("/radionice/{id}", response_model=schemas.RadionicaOut)
+def edit_radionica(id: int, data: schemas.RadionicaIn, user: models.User = Depends(current_user),
+                   db: Session = Depends(get_db)):
+    r = get_or_404(db, models.Radionica, id)
+    if r.mentor_id != user.id:
+        raise HTTPException(403, "Radionicu menja samo mentor koji je vodi")
+    if r.status not in ("otvorena", "popunjena"):
+        raise HTTPException(409, "Održana ili otkazana radionica ne može da se menja")
+    o = oblast_po_slugu(db, data.oblast)
+    if not predaje(user, o.id):
+        raise HTTPException(403, "Radionicu može da vodi samo mentor te oblasti")
+    if data.max_ucesnika < max(data.min_ucesnika, len(r.ucesnici)):
+        raise HTTPException(422, f"Već je prijavljeno {len(r.ucesnici)} učenika, pa mesta ne može biti manje")
+    for k, v in data.model_dump(exclude={"oblast", "vreme"}).items():
+        setattr(r, k, v)
+    r.oblast_id, r.vreme = o.id, u_utc(data.vreme)
+    r.status = "popunjena" if len(r.ucesnici) >= r.max_ucesnika else "otvorena"
+    db.commit()
+    return radionica_out(r, user)
+
 @app.post("/radionice/{id}/prijava", response_model=schemas.RadionicaOut)
 def join_radionica(id: int, user: models.User = Depends(current_user), db: Session = Depends(get_db)):
     r = get_or_404(db, models.Radionica, id)
@@ -1164,6 +1198,11 @@ def list_kursevi(oblast: str | None = None, nivo: schemas.Nivo | None = None,
         return statistike[k.mentor_id]
     return [kurs_out(k, user, st=st(k)) for k in q.order_by(K.created_at.desc(), K.id.desc())]
 
+def kurs_polja(data: schemas.KursIn) -> dict:
+    return dict(naslov=data.naslov.strip(), opis=data.opis.strip(), nivo=data.nivo, teme=", ".join(data.teme),
+                stilovi=",".join(data.stilovi), trajanje=data.trajanje.strip(),
+                link=(data.link or "").strip() or None, vodic=data.vodic.strip())
+
 @app.post("/kursevi", response_model=schemas.KursObjavljen)
 def create_kurs(data: schemas.KursIn, user: models.User = Depends(current_user), db: Session = Depends(get_db)):
     o = oblast_po_slugu(db, data.oblast)
@@ -1171,9 +1210,7 @@ def create_kurs(data: schemas.KursIn, user: models.User = Depends(current_user),
     # samo potvrđeni mentori: objava kursa šalje obaveštenja drugim ljudima, pa da ne postane spam
     if v is None or v.verifikacija != "potvrdjena":
         raise HTTPException(403, "Kurs objavljuje mentor sa potvrđenom oblašću")
-    k = models.Kurs(mentor_id=user.id, oblast_id=o.id, naslov=data.naslov.strip(), opis=data.opis.strip(),
-                    nivo=data.nivo, teme=", ".join(data.teme), stilovi=",".join(data.stilovi),
-                    trajanje=data.trajanje.strip(), link=(data.link or "").strip() or None, vodic=data.vodic.strip())
+    k = models.Kurs(mentor_id=user.id, oblast_id=o.id, **kurs_polja(data))
     db.add(k)
     db.flush()
     # ko uči ovu oblast (iz ankete) → proveri poklapanje i pošalji obaveštenje
@@ -1191,6 +1228,23 @@ def create_kurs(data: schemas.KursIn, user: models.User = Depends(current_user),
     out = kurs_out(k, user, schemas.KursObjavljen)
     out.obavesteno = broj
     return out
+
+@app.patch("/kursevi/{id}", response_model=schemas.KursOut)
+def edit_kurs(id: int, data: schemas.KursIn, user: models.User = Depends(current_user), db: Session = Depends(get_db)):
+    """Izmena ne šalje nova obaveštenja (stižu samo pri objavi)."""
+    k = aktivan_kurs(db, id)
+    if k.mentor_id != user.id:
+        raise HTTPException(403, "Kurs menja samo mentor koji ga je objavio")
+    o = oblast_po_slugu(db, data.oblast)
+    v = predaje(user, o.id)
+    if v is None or v.verifikacija != "potvrdjena":
+        raise HTTPException(403, "Kurs objavljuje mentor sa potvrđenom oblašću")
+    k.oblast_id = o.id
+    for polje, vrednost in kurs_polja(data).items():
+        setattr(k, polje, vrednost)
+    db.commit()
+    db.refresh(k)
+    return kurs_out(k, user)
 
 @app.post("/kursevi/{id}/upis", response_model=schemas.KursOut)
 def enroll_kurs(id: int, user: models.User = Depends(current_user), db: Session = Depends(get_db)):

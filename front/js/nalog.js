@@ -15,12 +15,14 @@ const imePolja = (ime = "", prezime = "") => `<div class="grid-2">
 </div>`;
 const godinePolje = (v = "") => `<div><label for="godine" class="label">Koliko imaš godina?</label><input id="godine" name="godine" type="number" inputmode="numeric" class="field" required min="10" max="99" value="${esc(v)}"></div>`;
 
-// Grad i škola: obično polje + padajući meni sa predlozima iz mesta.js (upis ostaje slobodan).
-const predlogPolje = (name, label, max, value = "") => `<div class="predlog-wrap">
+// Grad i škola: polje + padajući meni sa predlozima iz mesta.js. Grad mora biti sa spiska, škola može i ručno.
+const SKOLA_NAPOMENA = "Nema je na spisku? Upiši pun naziv.";
+const predlogPolje = (name, label, max, value = "", napomena = "") => `<div class="predlog-wrap">
   <label for="${name}" class="label">${label}</label>
   <input id="${name}" name="${name}" class="field" maxlength="${max}" value="${esc(value)}" autocomplete="off"
     role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="${name}-lista" data-predlog="${name}">
   <ul id="${name}-lista" class="predlozi" role="listbox" hidden></ul>
+  ${napomena ? `<p class="muted xs mt-4">${napomena}</p>` : ""}
 </div>`;
 
 // Posle prijave: pošalji anketu popunjenu pre prijave (ako je ima) i idi na tablu.
@@ -52,7 +54,7 @@ function loginForm() {
         ${tab === "registracija" ? `<p class="muted xs mt-4">Najmanje 8 znakova.</p>` : ""}</div>
       ${tab === "registracija" ? `<div class="grid-2">
         ${predlogPolje("grad", "Grad (opciono)", 80)}
-        ${predlogPolje("skola", "Škola / fakultet (opciono)", 160)}
+        ${predlogPolje("skola", "Škola / fakultet (opciono)", 160, "", SKOLA_NAPOMENA)}
       </div>
       <div><label for="kontakt" class="label">Kontakt za mentorstvo (opciono)</label><input id="kontakt" name="kontakt" class="field" maxlength="160" placeholder="telefon, Discord, Instagram…">
         <p class="muted xs mt-4">Ime, godine, škola, grad i kontakt vidi samo druga strana, i to tek kad oboje prihvatite mentorstvo.</p></div>` : ""}
@@ -75,7 +77,7 @@ function profile() {
           <div><label class="label">Email</label><input class="field" value="${esc(me.email)}" disabled></div>
           ${godinePolje(me.godine ?? "")}
           ${predlogPolje("grad", "Grad", 80, me.grad ?? "")}
-          ${predlogPolje("skola", "Škola / fakultet", 160, me.skola ?? "")}
+          ${predlogPolje("skola", "Škola / fakultet", 160, me.skola ?? "", SKOLA_NAPOMENA)}
         </div>
         <div><label for="kontakt" class="label">Kontakt za mentorstvo</label><input id="kontakt" name="kontakt" class="field" maxlength="160" value="${esc(me.kontakt)}" placeholder="telefon, Discord, Instagram…"></div>
         <button type="submit" class="btn btn-primary">Sačuvaj</button>
@@ -147,6 +149,16 @@ app.addEventListener("submit", async (e) => {
   const form = e.target;
   const data = Object.fromEntries([...new FormData(form)].map(([k, v]) => [k, k === "password" ? v : v.trim() || null]));
   if (data.godine) data.godine = Number(data.godine);
+  // grad samo sa spiska; škola se poravna na naziv sa spiska ako postoji, inače ostaje kako je upisana
+  if (data.grad) {
+    data.grad = saSpiska(GRADOVI, data.grad);
+    if (!data.grad) {
+      const polje = form.querySelector("#grad");
+      polje.setCustomValidity("Izaberi grad sa spiska (počni da kucaš, npr. „Be“).");
+      return polje.reportValidity();
+    }
+  }
+  if (data.skola) data.skola = saSpiska(SKOLE, data.skola) ?? data.skola;
   if (data.prezime) {
     data.ime = `${data.ime} ${data.prezime}`;
     delete data.prezime;
@@ -198,11 +210,14 @@ function pokaziPredloge(input) {
 
 function izaberiPredlog(input, li) {
   input.value = li.textContent;
+  input.setCustomValidity("");
   zatvoriPredloge(input);
 }
 
 app.addEventListener("input", (e) => {
-  if (e.target.dataset.predlog) pokaziPredloge(e.target);
+  if (!e.target.dataset.predlog) return;
+  e.target.setCustomValidity("");
+  pokaziPredloge(e.target);
 });
 
 app.addEventListener("keydown", (e) => {

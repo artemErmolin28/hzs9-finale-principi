@@ -198,6 +198,7 @@ class SignalOut(BaseModel):
     created_at: Vreme
     autor_code: str
     autor_vestine: list[str] = []   # šta učenik uči po anketi (uže teme, ili oblast ako tema nema) — bez imena
+    iste_teme: list[str] = []       # samo na tabli mentora: teme koje učenik uči, a mentor predaje (mala slova)
 
 # ---------- mentorstva ----------
 class MentorstvoIn(BaseModel):

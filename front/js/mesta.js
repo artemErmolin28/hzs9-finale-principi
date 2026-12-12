@@ -92,3 +92,6 @@ function predlozi(lista, upis, saRecima) {
   const reci = saRecima ? lista.filter((x) => !pocetak.includes(x) && kljuc(x).split(/[\s„“(),-]+/).some((r) => r.startsWith(u))).sort(abc) : [];
   return [...pocetak, ...reci].slice(0, 8);
 }
+
+// Tačan naziv sa spiska za upis bez obzira na slova i kvačice ("cacak" → "Čačak"), ili null ako ga nema.
+const saSpiska = (lista, upis) => lista.find((x) => bezKvacica(x) === bezKvacica(upis.trim())) ?? null;

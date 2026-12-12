@@ -265,7 +265,8 @@ function signalRow(s, { ja = false, akcija = "" } = {}) {
     </div>
     <div class="sig-skills">
       <p class="sig-lbl">Šta uči</p>
-      ${s.autor_vestine?.length ? `<p class="sig-tags">${s.autor_vestine.map((v) => `<span>${esc(v)}</span>`).join("")}</p>` : `<p class="muted xs">još nije popunio anketu</p>`}
+      ${s.autor_vestine?.length ? `<p class="sig-tags">${s.autor_vestine.map((v) => s.iste_teme?.includes(v.toLowerCase()) ? `<span class="isto" title="I ti predaješ ovu temu">${ic("check")}${esc(v)}</span>` : `<span>${esc(v)}</span>`).join("")}</p>` : `<p class="muted xs">još nije popunio anketu</p>`}
+      ${s.iste_teme?.length ? `<p class="xs strong c-success mt-4">Iste teme kao tvoje</p>` : ""}
     </div>
     <div class="sig-body">
       <p class="sig-lbl">Signal</p>

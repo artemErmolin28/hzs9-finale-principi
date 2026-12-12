@@ -89,6 +89,7 @@ function courseCard(k) {
   let actions;
   if (k.moj)
     actions = `<p class="muted small">Upisanih učenika: ${k.broj_upisanih}</p>
+      <button type="button" class="btn btn-outline btn-block" data-izmeni="${k.id}">${ic("pencil")}Izmeni kurs</button>
       <button type="button" class="btn btn-ghost btn-sm" data-ukloni="${k.id}">${ic("trash-2")}Ukloni kurs</button>`;
   else if (k.upisan)
     actions = `<p class="ok-box ok-strong icon-text">${ic("check")}Upisan si</p>
@@ -248,9 +249,12 @@ function istakniIzAdrese() {
   setTimeout(() => el.classList.remove("istaknut"), 2500);
 }
 
-function openCourseForm() {
+// Bez argumenta objavljuje novi kurs, sa kursom (izm) ga menja. Prilozi se pri izmeni dodaju i brišu u pregledu kursa.
+function openCourseForm(izm = null) {
   const potvrdjene = me.vestine.filter((v) => v.uloga === "predaje" && v.verifikacija === "potvrdjena");
-  const m = openModal({ title: "Dodaj kurs ili vodič", description: "Napiši uputstvo i/ili dodaj PDF i PPTX. Učenici čija se anketa poklapa sa temama dobiće obaveštenje.", wide: true, onClose: refresh });
+  const m = openModal(izm
+    ? { title: "Izmeni kurs", description: "Izmena ne šalje nova obaveštenja. PDF i PPTX dodaješ i brišeš u pregledu kursa.", wide: true, onClose: refresh }
+    : { title: "Dodaj kurs ili vodič", description: "Napiši uputstvo i/ili dodaj PDF i PPTX. Učenici čija se anketa poklapa sa temama dobiće obaveštenje.", wide: true, onClose: refresh });
   if (!potvrdjene.length) {
     m.body.innerHTML = `<div class="stack"><p class="small">Kurs objavljuju mentori sa potvrđenom oblašću (mini-test ili sertifikat).</p>
       <button type="button" class="btn btn-primary btn-block">Potvrdi oblast</button></div>`;
@@ -260,24 +264,24 @@ function openCourseForm() {
     };
     return m.draw();
   }
-  let oblast = potvrdjene[0].oblast.slug;
-  let teme = [];
-  let stilovi = [];
+  let oblast = izm?.oblast.slug ?? potvrdjene[0].oblast.slug;
+  let teme = izm ? [...izm.teme] : [];
+  let stilovi = izm ? [...izm.stilovi] : [];
   let prilozi = [];
   const opts = (list, sel) => list.map(([v, l]) => `<option value="${v}" ${v === sel ? "selected" : ""}>${l}</option>`).join("");
   const chipBtn = (attr, val, text, on) => `<button type="button" class="chip ${on ? "on" : ""}" data-${attr}="${esc(val)}" aria-pressed="${on}">${esc(text)}</button>`;
 
   m.body.innerHTML = `<form class="stack">
     <div><label for="k-title" class="label">Naziv kursa</label>
-      <input id="k-title" name="naslov" required minlength="3" maxlength="160" class="field" placeholder="npr. Python od nule kroz male igre"></div>
-    <div><label for="k-opis" class="label">Opis (opciono)</label><textarea id="k-opis" name="opis" rows="3" maxlength="5000" class="field" placeholder="Šta će učenik znati na kraju, kako izgleda jedna lekcija…"></textarea></div>
+      <input id="k-title" name="naslov" required minlength="3" maxlength="160" class="field" placeholder="npr. Python od nule kroz male igre" value="${esc(izm?.naslov ?? "")}"></div>
+    <div><label for="k-opis" class="label">Opis (opciono)</label><textarea id="k-opis" name="opis" rows="3" maxlength="5000" class="field" placeholder="Šta će učenik znati na kraju, kako izgleda jedna lekcija…">${esc(izm?.opis ?? "")}</textarea></div>
     <div class="grid-2">
       <div><label for="k-cat" class="label">Oblast</label><select id="k-cat" name="oblast" class="field">${opts(potvrdjene.map((v) => [v.oblast.slug, v.oblast.naziv]), oblast)}</select></div>
-      <div><label for="k-level" class="label">Nivo</label><select id="k-level" name="nivo" class="field">${opts(LEVELS.map((l) => [l.id, l.label]), "pocetni")}</select></div>
+      <div><label for="k-level" class="label">Nivo</label><select id="k-level" name="nivo" class="field">${opts(LEVELS.map((l) => [l.id, l.label]), izm?.nivo ?? "pocetni")}</select></div>
     </div>
     <fieldset><legend class="label">Teme kursa — po njima tražimo učenike za obaveštenje</legend><div class="chips mt-8" data-box="teme"></div></fieldset>
     <fieldset><legend class="label">Stil rada (opciono)</legend>
-      <div class="chips mt-8">${STYLES.map((s) => chipBtn("stil", s.id, s.label, false)).join("")}</div></fieldset>
+      <div class="chips mt-8">${STYLES.map((s) => chipBtn("stil", s.id, s.label, stilovi.includes(s.id))).join("")}</div></fieldset>
     <div><label for="k-vodic" class="label">Pisani vodič — „Kako se to radi“</label>
       <textarea id="k-vodic" name="vodic" rows="9" maxlength="20000" class="field vodic-unos" placeholder="# Pre nego što počneš
 Instaliraj Python sa python.org.
@@ -287,17 +291,17 @@ Instaliraj Python sa python.org.
 2. Napiši print(&quot;Zdravo&quot;)
 3. Pokreni fajl
 
-- Savet: greške čitaj od poslednjeg reda"></textarea>
+- Savet: greške čitaj od poslednjeg reda">${esc(izm?.vodic ?? "")}</textarea>
       <p class="xs muted mt-4">Prazan red = novi pasus · „# “ = podnaslov · „1. “ ili „- “ = lista</p></div>
-    <fieldset><legend class="label">Prilozi (.pdf i .pptx)</legend>
+    ${izm ? "" : `<fieldset><legend class="label">Prilozi (.pdf i .pptx)</legend>
       <div class="mt-8">${dropZona("k-fajlovi")}</div>
-      <ul class="fajlovi mt-8" data-box="prilozi"></ul></fieldset>
+      <ul class="fajlovi mt-8" data-box="prilozi"></ul></fieldset>`}
     <div class="grid-2">
-      <div><label for="k-traj" class="label">Trajanje (opciono)</label><input id="k-traj" name="trajanje" maxlength="60" class="field" placeholder="npr. 6 lekcija · 4 nedelje"></div>
-      <div><label for="k-link" class="label">Link ka materijalu (vide samo upisani)</label><input id="k-link" name="link" maxlength="255" class="field" placeholder="https://…"></div>
+      <div><label for="k-traj" class="label">Trajanje (opciono)</label><input id="k-traj" name="trajanje" maxlength="60" class="field" placeholder="npr. 6 lekcija · 4 nedelje" value="${esc(izm?.trajanje ?? "")}"></div>
+      <div><label for="k-link" class="label">Link ka materijalu (vide samo upisani)</label><input id="k-link" name="link" maxlength="255" class="field" placeholder="https://…" value="${esc(izm?.link ?? "")}"></div>
     </div>
-    <p class="muted small" data-box="broj"></p>
-    <button type="submit" class="btn btn-primary btn-block">${ic("send")}Objavi kurs</button>
+    <p class="muted small" data-box="broj" ${izm ? "hidden" : ""}></p>
+    <button type="submit" class="btn btn-primary btn-block">${izm ? `${ic("save")}Sačuvaj izmene` : `${ic("send")}Objavi kurs`}</button>
   </form>`;
   const drawPrilozi = () => {
     m.body.querySelector('[data-box="prilozi"]').innerHTML = prilozi.map((f, i) => `<li class="fajl">
@@ -306,7 +310,7 @@ Instaliraj Python sa python.org.
       <button type="button" class="btn btn-ghost btn-sm" data-skini="${i}" aria-label="Ukloni ${esc(f.name)}">${ic("x")}</button></li>`).join("");
     lucide.createIcons();
   };
-  vezajDropZonu(m.body, (novi) => {
+  if (!izm) vezajDropZonu(m.body, (novi) => {
     prilozi = [...prilozi, ...novi].slice(0, 5);
     drawPrilozi();
   });
@@ -351,10 +355,14 @@ Instaliraj Python sa python.org.
     const btn = e.target.querySelector('[type="submit"]');
     btn.disabled = true;
     try {
-      const k = await api("/kursevi", {
-        method: "POST",
+      const k = await api(izm ? `/kursevi/${izm.id}` : "/kursevi", {
+        method: izm ? "PATCH" : "POST",
         body: { oblast, nivo: f.nivo, naslov: f.naslov.trim(), opis: f.opis.trim(), vodic: f.vodic.trim(), teme, stilovi, trajanje: f.trajanje.trim(), link: f.link.trim() || null },
       });
+      if (izm) {
+        flash("Izmene su sačuvane");
+        return m.close();
+      }
       const neuspeli = [];
       for (const p of prilozi) await posalji(k.id, p).catch((err) => neuspeli.push(`${p.name}: ${err.message}`));
       if (neuspeli.length) flash("Kurs je objavljen, ali neki prilozi nisu: " + neuspeli.join(" · "), true);
@@ -398,6 +406,7 @@ app.addEventListener("click", (e) => {
   }
   if (d.a === "new") return me ? openCourseForm() : (location.href = "/nalog");
   if (d.otvori) return openKurs(Number(d.otvori));
+  if (d.izmeni) return openCourseForm(kursevi.find((k) => k.id === Number(d.izmeni)));
   if (d.upis) return me ? act(() => api(`/kursevi/${d.upis}/upis`, { method: "POST" }), "Upisan si na kurs") : (location.href = "/nalog");
   if (d.ispis) return act(() => api(`/kursevi/${d.ispis}/upis`, { method: "DELETE" }), "Ispisan si sa kursa");
   if (d.report) return openReport(d.report, d.gde);

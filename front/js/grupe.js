@@ -1,6 +1,7 @@
 // Grupe: lista radionica; učenik se prijavljuje i posle održane ocenjuje, mentor zakazuje svoje.
 
 const app = document.getElementById("app");
+let radionice = [];
 
 const dan = (iso) => {
   const d = new Date(iso).toLocaleDateString("sr-Latn-RS", { weekday: "long", day: "numeric", month: "long" });
@@ -26,7 +27,8 @@ function workshopCard(w) {
     actions = w.status === "odrzana"
       ? `<p class="ok-box ok-strong icon-text">${ic("check")}Održana · ${w.broj_ucesnika} učenika</p>`
       : `<p class="muted small">Prijavljenih učenika: ${w.broj_ucesnika}</p>
-         <button type="button" class="btn btn-primary btn-block" data-wdone="${w.id}">${ic("calendar-check")}Radionica je održana</button>`;
+         <button type="button" class="btn btn-primary btn-block" data-wdone="${w.id}">${ic("calendar-check")}Radionica je održana</button>
+         <button type="button" class="btn btn-outline btn-block" data-izmeni="${w.id}">${ic("pencil")}Izmeni radionicu</button>`;
   else if (w.status === "odrzana")
     actions = !w.prijavljen
       ? `<p class="info-box muted">Radionica je održana.</p>`
@@ -64,7 +66,7 @@ function workshopCard(w) {
 }
 
 async function render() {
-  const radionice = await api("/radionice");
+  radionice = await api("/radionice");
   const sve = radionice.filter((w) => w.status !== "odrzana").sort((a, b) => new Date(a.vreme) - new Date(b.vreme));
   const moje = sve.filter((w) => w.prijavljen || w.moja);
   const predstojece = sve.filter((w) => !w.prijavljen && !w.moja);
@@ -106,9 +108,16 @@ async function render() {
   </div>`;
 }
 
-function openWorkshopForm() {
-  const potvrdjene = me.vestine.filter((v) => v.uloga === "predaje" && v.verifikacija === "potvrdjena");
-  const m = openModal({ title: "Kreiraj radionicu", description: "Termin i pristupni podaci se prikazuju samo prijavljenim učenicima.", wide: true, onClose: refresh });
+// Lokalno vreme za <input type="datetime-local">: "2026-12-20T18:00".
+const zaPolje = (iso) => {
+  const d = new Date(iso);
+  return new Date(d.getTime() - d.getTimezoneOffset() * 60000).toISOString().slice(0, 16);
+};
+
+// Bez argumenta pravi novu radionicu, sa radionicom (w) je menja.
+function openWorkshopForm(w = null) {
+  const potvrdjene = me.vestine.filter((v) => v.uloga === "predaje" && (v.verifikacija === "potvrdjena" || v.oblast.slug === w?.oblast.slug));
+  const m = openModal({ title: w ? "Izmeni radionicu" : "Kreiraj radionicu", description: "Termin i pristupni podaci se prikazuju samo prijavljenim učenicima.", wide: true, onClose: refresh });
   if (!potvrdjene.length) {
     m.body.innerHTML = `<div class="stack"><p class="small">Prvo potvrdi oblast koju predaješ (mini-test ili sertifikat).</p>
       <button type="button" class="btn btn-primary btn-block">Potvrdi oblast</button></div>`;
@@ -119,22 +128,23 @@ function openWorkshopForm() {
     return m.draw();
   }
   const opts = (list, sel) => list.map(([v, l]) => `<option value="${v}" ${v === sel ? "selected" : ""}>${l}</option>`).join("");
+  const trajanja = [...new Set([45, 60, 90, 120, w?.trajanje_min ?? 60])].sort((a, b) => a - b).map((t) => [String(t), `${t} min`]);
   m.body.innerHTML = `<form class="stack">
     <div><label for="w-title" class="label">Naziv radionice</label>
-      <input id="w-title" name="naslov" required minlength="3" maxlength="160" class="field" placeholder="npr. Uvod u Python kroz male igre"></div>
-    <div><label for="w-opis" class="label">Šta ćemo raditi</label><textarea id="w-opis" name="opis" rows="3" maxlength="2000" class="field" placeholder="npr. Pravimo igru pogađanja brojeva od nule. Za početnike, bez prethodnog znanja."></textarea></div>
+      <input id="w-title" name="naslov" required minlength="3" maxlength="160" class="field" placeholder="npr. Uvod u Python kroz male igre" value="${esc(w?.naslov ?? "")}"></div>
+    <div><label for="w-opis" class="label">Šta ćemo raditi</label><textarea id="w-opis" name="opis" rows="3" maxlength="2000" class="field" placeholder="npr. Pravimo igru pogađanja brojeva od nule. Za početnike, bez prethodnog znanja.">${esc(w?.opis ?? "")}</textarea></div>
     <div class="grid-2">
-      <div><label for="w-cat" class="label">Oblast (tvoje potvrđene)</label><select id="w-cat" name="oblast" class="field">${opts(potvrdjene.map((v) => [v.oblast.slug, v.oblast.naziv]))}</select></div>
-      <div><label for="w-level" class="label">Nivo grupe</label><select id="w-level" name="nivo" class="field">${opts(LEVELS.map((l) => [l.id, l.label]), "pocetni")}</select></div>
-      <div><label for="w-cap" class="label">Maksimalan broj učesnika</label><input id="w-cap" name="max_ucesnika" type="number" min="2" max="50" step="1" value="20" required class="field" inputmode="numeric"></div>
-      <div><label for="w-dur" class="label">Trajanje</label><select id="w-dur" name="trajanje_min" class="field">${opts([["45", "45 min"], ["60", "60 min"], ["90", "90 min"], ["120", "120 min"]], "60")}</select></div>
+      <div><label for="w-cat" class="label">Oblast (tvoje potvrđene)</label><select id="w-cat" name="oblast" class="field">${opts(potvrdjene.map((v) => [v.oblast.slug, v.oblast.naziv]), w?.oblast.slug)}</select></div>
+      <div><label for="w-level" class="label">Nivo grupe</label><select id="w-level" name="nivo" class="field">${opts(LEVELS.map((l) => [l.id, l.label]), w?.nivo ?? "pocetni")}</select></div>
+      <div><label for="w-cap" class="label">Maksimalan broj učesnika</label><input id="w-cap" name="max_ucesnika" type="number" min="${Math.max(2, w?.broj_ucesnika ?? 0)}" max="50" step="1" value="${w?.max_ucesnika ?? 20}" required class="field" inputmode="numeric"></div>
+      <div><label for="w-dur" class="label">Trajanje</label><select id="w-dur" name="trajanje_min" class="field">${opts(trajanja, String(w?.trajanje_min ?? 60))}</select></div>
     </div>
-    <div><label for="w-when" class="label">Datum i vreme održavanja</label><input id="w-when" name="vreme" type="datetime-local" required class="field"></div>
+    <div><label for="w-when" class="label">Datum i vreme održavanja</label><input id="w-when" name="vreme" type="datetime-local" required class="field" value="${w ? zaPolje(w.vreme) : ""}"></div>
     <fieldset class="stack-sm"><legend class="label icon-text">${ic("lock-keyhole")}Način učestvovanja — vide samo prijavljeni</legend>
-      <div><label for="w-link" class="label-sm">Link (Google Meet, Zoom, Discord) ili adresa</label><input id="w-link" name="link" maxlength="255" class="field" placeholder="https://meet.google.com/… ili Biblioteka grada, sala 2"></div>
-      <div><label for="w-upu" class="label-sm">Uputstvo za pripremu (opciono)</label><textarea id="w-upu" name="uputstvo" rows="2" maxlength="2000" class="field" placeholder="npr. Instaliraj Python 3 i ponesi slušalice. Uđi 5 minuta ranije."></textarea></div>
+      <div><label for="w-link" class="label-sm">Link (Google Meet, Zoom, Discord) ili adresa</label><input id="w-link" name="link" maxlength="255" class="field" placeholder="https://meet.google.com/… ili Biblioteka grada, sala 2" value="${esc(w?.link ?? "")}"></div>
+      <div><label for="w-upu" class="label-sm">Uputstvo za pripremu (opciono)</label><textarea id="w-upu" name="uputstvo" rows="2" maxlength="2000" class="field" placeholder="npr. Instaliraj Python 3 i ponesi slušalice. Uđi 5 minuta ranije.">${esc(w?.uputstvo ?? "")}</textarea></div>
     </fieldset>
-    <button type="submit" class="btn btn-primary btn-block">${ic("calendar-plus")}Kreiraj radionicu</button>
+    <button type="submit" class="btn btn-primary btn-block">${w ? `${ic("save")}Sačuvaj izmene` : `${ic("calendar-plus")}Kreiraj radionicu`}</button>
   </form>`;
   m.draw();
 
@@ -153,8 +163,8 @@ function openWorkshopForm() {
       vreme: new Date(f.vreme).toISOString(), // lokalno vreme → UTC
     };
     try {
-      await api("/radionice", { method: "POST", body });
-      flash("Radionica je zakazana");
+      await api(w ? `/radionice/${w.id}` : "/radionice", { method: w ? "PATCH" : "POST", body });
+      flash(w ? "Izmene su sačuvane" : "Radionica je zakazana");
       m.close();
     } catch (err) {
       flash(err.message, true);
@@ -167,6 +177,7 @@ app.addEventListener("click", (e) => {
   if (!b) return;
   const d = b.dataset;
   if (d.a === "new") return me ? openWorkshopForm() : (location.href = "/nalog");
+  if (d.izmeni) return openWorkshopForm(radionice.find((w) => w.id === Number(d.izmeni)));
   if (d.join) return me ? act(() => api(`/radionice/${d.join}/prijava`, { method: "POST" }), "Prijavljen si! Termin i pristup su otključani.") : (location.href = "/nalog");
   if (d.leave) return act(() => api(`/radionice/${d.leave}/prijava`, { method: "DELETE" }), "Odjavljen si");
   if (d.wdone) return act(() => api(`/radionice/${d.wdone}/odrzana`, { method: "POST" }), "Radionica je označena kao održana");
