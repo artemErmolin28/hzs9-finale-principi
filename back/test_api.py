@@ -44,7 +44,7 @@ assert "token" in ok(c.post("/auth/prijava", json={"email": "novi@x.rs", "passwo
 M, mj = reg("mentor@x.rs", "Mila")
 U, uj = reg("ucenik@x.rs", "Uros")
 A, aj = reg("admin@x.rs", "Admin")
-assert aj["admin"] and not mj["admin"]
+assert aj["uloga"] == "admin" and mj["uloga"] == "korisnik"
 assert [o["slug"] for o in ok(c.get("/oblasti"))][:2] == ["it", "dizajn"]
 # anketa sa više stilova
 ok(c.put("/anketa", headers=U, json={"vestine": [{"oblast": "it", "uloga": "uci", "nivo": "pocetni"}], "profil": {"stilovi": ["prakticni", "korak"]}}))
@@ -90,6 +90,38 @@ r = ok(c.post(f"/radionice/{rad['id']}/odrzana", headers=M)); assert r["status"]
 r = ok(c.post(f"/radionice/{rad['id']}/ocena", headers=U, json={"zvezdice": 5})); assert r["ocenjeno"]
 st = ok(c.get("/auth/ja", headers=M))["statistika"]
 assert st["poeni"] == 125 + 10 and st["broj_ocena"] == 2, st
+# ---------- moderacija ----------
+ok(c.get("/admin/korisnici", headers=U), 403)
+ok(c.post("/prijave", headers=U, json={"anon_code": mj["anon_code"], "gde": "kartica mentora", "razlog": "neprijatan"}))
+ok(c.post("/prijave", headers=U, json={"anon_code": mj["anon_code"], "razlog": "opet"}), 409)
+ok(c.post("/prijave", headers=U, json={"anon_code": uj["anon_code"], "razlog": "sebe"}), 400)
+pr = ok(c.get("/admin/prijave", headers=A)); assert len(pr) == 1 and pr[0]["korisnik"]["ime"] == "Mila" and pr[0]["prijavio_code"] == uj["anon_code"]
+ast = ok(c.get("/admin/statistika", headers=A)); assert ast["otvorenih_prijava"] == 1 and ast["korisnika"] >= 3, ast
+lista = ok(c.get("/admin/korisnici?q=uros", headers=A)); assert [k["ime"] for k in lista] == ["Uros"]
+# admin postavlja Urosa za moderatora; moderator ne može da banuje admina ni da postavlja uloge
+ok(c.put(f"/admin/korisnici/{uj['id']}/uloga", headers=A, json={"uloga": "moderator"}))
+assert ok(c.get("/auth/ja", headers=U))["uloga"] == "moderator"
+ok(c.post(f"/admin/korisnici/{aj['id']}/ban", headers=U, json={"dana": 3, "razlog": "test"}), 403)
+ok(c.put(f"/admin/korisnici/{mj['id']}/uloga", headers=U, json={"uloga": "moderator"}), 403)
+ok(c.post(f"/admin/korisnici/{uj['id']}/ban", headers=U, json={"razlog": "sebe"}), 400)
+# moderator banuje Milu na 7 dana: odjavljena, ne vidi se među mentorima, ne može da se prijavi
+k = ok(c.post(f"/admin/korisnici/{mj['id']}/ban", headers=U, json={"dana": 7, "razlog": "neprijatna poruka"}))
+assert k["banovan"] and k["broj_prijava"] == 1
+ok(c.get("/auth/ja", headers=M), 401)
+r = c.post("/auth/prijava", json={"email": "mentor@x.rs", "password": "lozinka123"})
+assert r.status_code == 403 and "blokiran" in r.text and "neprijatna poruka" in r.text, r.text
+assert ok(c.get("/mentori?oblast=it")) == []
+assert ok(c.get("/radionice")) == []
+assert ok(c.get("/admin/prijave", headers=A)) == []   # prijava rešena banom
+ok(c.post("/mentorstva", headers=U, json={"mentor_code": mj["anon_code"], "oblast": "it"}), 404)
+k = ok(c.delete(f"/admin/korisnici/{mj['id']}/ban", headers=U)); assert not k["banovan"]
+r = ok(c.post("/auth/prijava", json={"email": "mentor@x.rs", "password": "lozinka123"})); M = {"Authorization": "Bearer " + r["token"]}
+assert len(ok(c.get("/mentori?oblast=it"))) == 1
+log = ok(c.get("/admin/dnevnik", headers=A)); assert [x["akcija"] for x in log][:4] == ["skinut_ban", "ban", "uloga", "sertifikat"], [x["akcija"] for x in log]
+rad2 = ok(c.post("/radionice", headers=M, json={"oblast": "it", "naslov": "Za brisanje", "nivo": "pocetni", "vreme": "2026-12-21T18:00:00+01:00"}))
+ok(c.delete(f"/admin/radionice/{rad2['id']}", headers=U))
+assert all(r["id"] != rad2["id"] for r in ok(c.get("/radionice")))
+
 print("istorija:", [(x["tekst"], x["poeni"]) for x in st["istorija"]])
 print("pravila:", ok(c.get("/poeni")))
 print("SVI API TESTOVI PROŠLI")

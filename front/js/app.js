@@ -44,6 +44,7 @@ async function loadMe() {
   } catch (e) {
     if (e.status !== 401) throw e;
     me = null;
+    if (e.message.includes("blokiran")) setTimeout(() => flash(e.message, true), 300);
   }
   return me;
 }
@@ -102,12 +103,58 @@ function renderNav() {
     b.setAttribute("aria-pressed", on);
   });
   const link = document.querySelector("[data-nalog]");
+  // link ka admin panelu samo za moderatore i admine
+  let adm = document.querySelector("[data-admin-link]");
+  if (je_mod() && !adm && link) {
+    adm = document.createElement("a");
+    adm.href = "/admin";
+    adm.dataset.adminLink = "";
+    adm.textContent = "Admin";
+    if (location.pathname.replace(/\.html$/, "").endsWith("/admin")) adm.className = "active";
+    link.before(adm);
+  }
+  if (!je_mod()) adm?.remove();
   if (!link) return;
-  link.innerHTML = me ? `<span class="nav-av">${esc(inicijali(me.ime))}</span>` : `${ic("log-in")}Prijava`;
+  link.innerHTML = me ? `<span class="nav-av" data-uloga="${me.uloga}">${esc(inicijali(me.ime))}</span>` : `${ic("log-in")}Prijava`;
   link.classList.toggle("nav-av-link", !!me);
   if (me) link.setAttribute("aria-label", `Moj nalog: ${me.ime}`);
   else link.removeAttribute("aria-label");
-  link.title = me ? me.ime : "";
+  link.title = me ? `${me.ime} · ${ULOGE[me.uloga]}` : "";
+}
+
+// ---------- Uloge i prijave ----------
+const ULOGE = { korisnik: "Korisnik", moderator: "Moderator", admin: "Admin" };
+const je_mod = () => ["moderator", "admin"].includes(me?.uloga);
+const ulogaBadge = (u) => `<span class="uloga uloga-${u}">${ic(u === "admin" ? "shield-check" : u === "moderator" ? "shield" : "user")}${ULOGE[u] ?? u}</span>`;
+
+// Dugme "Prijavi" na tuđim karticama (šalje se javna šifra, ne ime).
+const reportBtn = (code, gde) =>
+  me && code && code !== me.anon_code
+    ? `<button type="button" class="btn btn-ghost btn-icon" data-report="${esc(code)}" data-gde="${esc(gde)}" aria-label="Prijavi korisnika ${esc(code)}" title="Prijavi korisnika">${ic("flag")}</button>`
+    : "";
+
+function openReport(code, gde) {
+  const m = openModal({ title: "Prijavi korisnika", description: `${code} — moderatori će pogledati prijavu. Tvoje ime ne vidi prijavljeni.` });
+  m.body.innerHTML = `<form class="stack">
+    <div><label for="rep-razlog" class="label">Šta se desilo?</label>
+      <textarea id="rep-razlog" rows="4" class="field" required minlength="3" maxlength="500" placeholder="npr. neprimerene poruke, lažni podaci, spam…"></textarea></div>
+    <div class="modal-actions">
+      <button type="button" class="btn btn-outline" data-a="close">Odustani</button>
+      <button type="submit" class="btn btn-primary">${ic("flag")}Pošalji prijavu</button>
+    </div>
+  </form>`;
+  m.draw();
+  m.body.querySelector('[data-a="close"]').onclick = () => m.close();
+  m.body.querySelector("form").addEventListener("submit", async (e) => {
+    e.preventDefault();
+    try {
+      await api("/prijave", { method: "POST", body: { anon_code: code, gde: (gde || "").slice(0, 80), razlog: m.body.querySelector("#rep-razlog").value.trim() } });
+      flash("Prijava je poslata moderatorima");
+      m.close();
+    } catch (err) {
+      flash(err.message, true);
+    }
+  });
 }
 
 // "Mila Petrović" → "MP", "Mila" → "M"

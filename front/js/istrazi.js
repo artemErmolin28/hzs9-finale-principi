@@ -53,9 +53,10 @@ function mentorstvoCard(m) {
   if (m.status === "odbijeno") body = `<p class="info-box muted">Odbijeno.</p>`;
 
   return `<article class="card item">
-    <div class="who">
+    <div class="who who-3">
       ${geoAvatar(m.druga_strana_code, "avatar-sm")}
       <div class="who-text"><h3>${ucenik ? "Mentor" : "Učenik"} ${esc(m.druga_strana_code)}</h3><p class="muted xs">${fmtDate(m.created_at)}</p></div>
+      ${reportBtn(m.druga_strana_code, "mentorstvo")}
     </div>
     <div class="chips mt-12">${catBadge(m.oblast.slug)}<span class="tag">${{ ceka: "na čekanju", aktivno: "aktivno", zavrseno: "završeno", odbijeno: "odbijeno" }[m.status]}</span></div>
     <div class="item-foot" aria-live="polite">${body}</div>
@@ -75,9 +76,10 @@ function mentorCard(k, mojaMentorstva, f) {
         <button type="button" class="btn btn-primary" data-request="${esc(k.anon_code)}" data-oblast="${oblast.oblast.slug}">${ic("check")}Zatraži mentorstvo</button>
       </div>`;
   return `<article class="card item">
-    <div class="who">
+    <div class="who who-3">
       ${geoAvatar(k.anon_code)}
       <div class="who-text"><h3>${ic("lock", "muted")}Mentor ${esc(k.anon_code)}</h3><p class="muted xs">Identitet skriven do obostranog prihvatanja</p></div>
+      ${reportBtn(k.anon_code, "kartica mentora")}
     </div>
     <div class="chips mt-16">${predaje.map((v) => catBadge(v.oblast.slug)).join("")}${reasonChips(matchReasons(k, me))}</div>
     ${k.profil?.ciljevi ? `<p class="small mt-12">${esc(k.profil.ciljevi)}</p>` : ""}
@@ -171,12 +173,7 @@ async function studentDashboard() {
 async function mentorDashboard() {
   if (!me) return `<div class="stack-lg"><div><p class="eye">Mentor</p><h1 class="page-title mt-4">Mentorska tabla</h1></div>${loginNeeded("mentorsku tablu")}</div>`;
   me = await api("/auth/ja");
-  const [tabla, mentorstva, pravila, admin] = await Promise.all([
-    api("/signali/tabla"),
-    api("/mentorstva"),
-    api("/poeni"),
-    me.admin ? api("/admin/verifikacije") : [],
-  ]);
+  const [tabla, mentorstva, pravila] = await Promise.all([api("/signali/tabla"), api("/mentorstva"), api("/poeni")]);
   const moja = mentorstva.filter((m) => m.moja_uloga === "mentor" && m.status !== "odbijeno");
   const st = me.statistika;
   const predaje = me.vestine.filter((v) => v.uloga === "predaje");
@@ -233,24 +230,19 @@ async function mentorDashboard() {
         : !tabla.length
           ? `<div class="card empty"><p class="strong">Trenutno nema otvorenih signala u tvojim oblastima.</p></div>`
           : `<ul class="cards cards-2">${tabla.map((s) => `<li><article class="card item">
-              <div class="who">
+              <div class="who who-3">
                 ${geoAvatar(s.autor_code, "avatar-sm")}
                 <div class="who-text"><h3>Učenik ${esc(s.autor_code)}</h3><p class="muted xs">${fmtDate(s.created_at)}</p></div>
+                ${reportBtn(s.autor_code, "signal: " + s.naslov)}
               </div>
               <p class="small strong mt-12">${esc(s.naslov)}</p>
               ${s.opis ? `<p class="small mt-4">${esc(s.opis)}</p>` : ""}
               <div class="chips chips-tight mt-12">${catBadge(s.oblast.slug)}${tagSpan(levelLabel(s.nivo))}</div>
-              <div class="item-foot"><button type="button" class="btn btn-primary" data-accept="${s.id}">${ic("check")}Prihvati signal</button></div>
+              <div class="item-foot row-actions"><button type="button" class="btn btn-primary" data-accept="${s.id}">${ic("check")}Prihvati signal</button>
+                ${je_mod() ? `<button type="button" class="btn btn-ghost btn-sm" data-ukloni-sig="${s.id}">${ic("trash-2")}Ukloni (moderator)</button>` : ""}</div>
             </article></li>`).join("")}</ul>`}
     </section>
 
-    ${me.admin ? `<section aria-labelledby="admin-naslov" class="card pad">
-      <h2 id="admin-naslov" class="small strong icon-text mb-8">${ic("shield")}Admin: dokazi na proveri</h2>
-      ${admin.length ? `<ul class="stack-sm">${admin.map((v) => `<li class="row-between small">
-        <span>${catBadge(v.oblast.slug)} ${esc(v.ime)} (${esc(v.anon_code)}) — ${/^https?:\/\//.test(v.dokaz) ? `<a href="${esc(v.dokaz)}" target="_blank" rel="noopener noreferrer">${esc(v.dokaz)}</a>` : esc(v.dokaz)}</span>
-        <span class="row-actions"><button type="button" class="btn btn-outline btn-sm" data-admin="${v.id}" data-ok="0">Odbij</button><button type="button" class="btn btn-primary btn-sm" data-admin="${v.id}" data-ok="1">Potvrdi</button></span>
-      </li>`).join("")}</ul>` : `<p class="muted small">Nema dokaza na čekanju.</p>`}
-    </section>` : ""}
   </div>`;
 }
 
@@ -365,7 +357,9 @@ app.addEventListener("click", async (e) => {
   }
   if (d.cancel) return act(() => api(`/signali/${d.cancel}/otkazi`, { method: "POST" }), "Signal je otkazan");
   if (d.accept) return act(() => api(`/signali/${d.accept}/prihvati`, { method: "POST" }), "Prihvaćeno — čeka se potvrda učenika");
-  if (d.admin) return act(() => api(`/admin/verifikacije/${d.admin}`, { method: "POST", body: { potvrdi: d.ok === "1" } }), "Sačuvano");
+  if (d.report) return openReport(d.report, d.gde);
+  if (d.ukloniSig && confirm("Ukloniti ovaj signal? Upisuje se u dnevnik moderacije."))
+    return act(() => api(`/admin/signali/${d.ukloniSig}`, { method: "DELETE" }), "Signal je uklonjen");
 });
 
 app.addEventListener("change", (e) => {

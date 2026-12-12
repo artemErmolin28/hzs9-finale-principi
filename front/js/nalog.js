@@ -56,7 +56,7 @@ function profile() {
     <div class="card pad stack">
       <div class="who">
         ${geoAvatar(me.anon_code)}
-        <div class="who-text"><h2 class="h-lg">${esc(me.ime)}</h2><p class="muted xs">Tvoja javna šifra: <strong class="mono">${esc(me.anon_code)}</strong> — drugi vide samo nju dok ne prihvatite mentorstvo.</p></div>
+        <div class="who-text"><h2 class="h-lg icon-text">${esc(me.ime)} ${ulogaBadge(me.uloga)}</h2><p class="muted xs">Tvoja javna šifra: <strong class="mono">${esc(me.anon_code)}</strong> — drugi vide samo nju dok ne prihvatite mentorstvo.</p></div>
       </div>
       <form class="stack" data-form="profil">
         ${imePolja(...imeDelovi(me.ime))}

@@ -18,6 +18,9 @@ class User(Base):
     anon_code: Mapped[str] = mapped_column(String(12), unique=True)   # npr. M-7F3K
     mod: Mapped[str] = mapped_column(String(20), default="ucenik")    # ucenik | mentor (prekidač u vrhu)
     verifikovan: Mapped[bool] = mapped_column(default=False)          # potvrdio email kodom
+    uloga: Mapped[str] = mapped_column(String(20), default="korisnik", server_default="korisnik")  # korisnik | moderator (admin = ADMIN_EMAILS)
+    banovan_do: Mapped[datetime | None]                               # zabrana važi do ovog trenutka (9999. = trajno)
+    ban_razlog: Mapped[str | None] = mapped_column(String(300))
     created_at: Mapped[datetime] = mapped_column(server_default=func.now())
     vestine: Mapped[list["Vestina"]] = relationship(cascade="all, delete-orphan", order_by="Vestina.id")
     profil: Mapped["VibeProfil | None"] = relationship(cascade="all, delete-orphan")
@@ -161,4 +164,27 @@ class Ocena(Base):
     zvezdice: Mapped[int]
     pohvale: Mapped[str] = mapped_column(String(200), default="")   # odvojene zarezom
     komentar: Mapped[str] = mapped_column(String(500), default="")
+    created_at: Mapped[datetime] = mapped_column(server_default=func.now())
+
+class Prijava(Base):
+    """Korisnik prijavljuje drugog korisnika (po javnoj šifri) moderatorima."""
+    __tablename__ = "prijave"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    prijavio_id: Mapped[int | None] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"))
+    korisnik_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"))
+    gde: Mapped[str] = mapped_column(String(80), default="")        # npr. "signal: C++ i algoritmi"
+    razlog: Mapped[str] = mapped_column(String(500))
+    status: Mapped[str] = mapped_column(String(20), default="otvorena")   # otvorena | resena | odbacena
+    created_at: Mapped[datetime] = mapped_column(server_default=func.now())
+    korisnik: Mapped["User"] = relationship(foreign_keys=[korisnik_id])
+    prijavio: Mapped["User | None"] = relationship(foreign_keys=[prijavio_id])
+
+class ModAkcija(Base):
+    """Dnevnik moderacije. Imena se čuvaju kao tekst, da zapis ostane i kad se nalog obriše."""
+    __tablename__ = "mod_dnevnik"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    moderator: Mapped[str] = mapped_column(String(100))
+    akcija: Mapped[str] = mapped_column(String(30))
+    korisnik: Mapped[str | None] = mapped_column(String(120))
+    opis: Mapped[str] = mapped_column(String(600), default="")
     created_at: Mapped[datetime] = mapped_column(server_default=func.now())

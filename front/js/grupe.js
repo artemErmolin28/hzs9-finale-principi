@@ -25,7 +25,7 @@ function workshopCard(w) {
   return `<article class="card item ${w.moja ? "own" : ""}">
     <div class="row-between">
       ${catBadge(w.oblast.slug)}
-      <span class="stat">${ic("users", "muted")}${w.broj_ucesnika}/${w.max_ucesnika} mesta</span>
+      <span class="row-actions"><span class="stat">${ic("users", "muted")}${w.broj_ucesnika}/${w.max_ucesnika} mesta</span>${w.moja ? "" : reportBtn(w.mentor_code, "radionica: " + w.naslov)}</span>
     </div>
     <h2 class="h-lg mt-12">${esc(w.naslov)}</h2>
     ${w.opis ? `<p class="muted small mt-4">${esc(w.opis)}</p>` : ""}
@@ -33,7 +33,8 @@ function workshopCard(w) {
       <div class="icon-text">${ic("presentation", "muted")}<dt class="sr-only">Mentor</dt><dd>${w.moja ? "Ti" : `Mentor ${esc(w.mentor_code)}`} · ${levelLabel(w.nivo)}</dd></div>
       <div class="icon-text">${ic("calendar", "muted")}<dt class="sr-only">Termin</dt><dd class="mono xs">${fmtDate(w.vreme)} · ${w.trajanje_min} min</dd></div>
     </dl>
-    <div class="item-foot stack-sm" aria-live="polite">${actions}</div>
+    <div class="item-foot stack-sm" aria-live="polite">${actions}
+      ${je_mod() && !w.moja && w.status !== "odrzana" ? `<button type="button" class="btn btn-ghost btn-sm" data-ukloni="${w.id}">${ic("trash-2")}Otkaži radionicu (moderator)</button>` : ""}</div>
   </article>`;
 }
 
@@ -117,6 +118,9 @@ app.addEventListener("click", (e) => {
   if (d.join) return me ? act(() => api(`/radionice/${d.join}/prijava`, { method: "POST" }), "Prijavljen si na radionicu") : (location.href = "/nalog");
   if (d.leave) return act(() => api(`/radionice/${d.leave}/prijava`, { method: "DELETE" }), "Odjavljen si");
   if (d.wdone) return act(() => api(`/radionice/${d.wdone}/odrzana`, { method: "POST" }), "Radionica je označena kao održana");
+  if (d.report) return openReport(d.report, d.gde);
+  if (d.ukloni && confirm("Otkazati ovu radionicu? Upisuje se u dnevnik moderacije."))
+    return act(() => api(`/admin/radionice/${d.ukloni}`, { method: "DELETE" }), "Radionica je otkazana");
   if (d.rate) {
     const id = Number(d.rate);
     openRating({ title: "Grupna radionica", subtitle: "posle održane radionice", send: (o) => api(`/radionice/${id}/ocena`, { method: "POST", body: o }) });

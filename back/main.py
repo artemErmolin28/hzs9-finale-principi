@@ -46,6 +46,9 @@ with engine.begin() as conn:
         # nalozi napravljeni pre potvrde emaila važe kao potvrđeni
         conn.execute(text("ALTER TABLE users ADD COLUMN IF NOT EXISTS verifikovan boolean NOT NULL DEFAULT true"))
         conn.execute(text("ALTER TABLE users ADD COLUMN IF NOT EXISTS godine integer"))
+        conn.execute(text("ALTER TABLE users ADD COLUMN IF NOT EXISTS uloga varchar(20) NOT NULL DEFAULT 'korisnik'"))
+        conn.execute(text("ALTER TABLE users ADD COLUMN IF NOT EXISTS banovan_do timestamp"))
+        conn.execute(text("ALTER TABLE users ADD COLUMN IF NOT EXISTS ban_razlog varchar(300)"))
     # sesije starije od 30 dana ne važe — počisti ih
     conn.execute(text("DELETE FROM sesije WHERE created_at < :g"), {"g": sad() - SESIJA_TRAJE})
 
@@ -111,6 +114,25 @@ def najdi_sesiju(cred, db) -> models.Sesija | None:
         db.delete(sesija); db.commit(); sesija = None
     return sesija
 
+# ---------- uloge i zabrana ----------
+TRAJNO = datetime(9999, 1, 1)
+
+def uloga_od(user: models.User) -> str:
+    """Admini su email-ovi iz ADMIN_EMAILS; moderatore postavlja admin u panelu."""
+    return "admin" if user.email in ADMINI else user.uloga
+
+def je_mod(user: models.User) -> bool:
+    return uloga_od(user) in ("moderator", "admin")
+
+def je_banovan(user: models.User) -> bool:
+    return user.banovan_do is not None and user.banovan_do > sad()
+
+nije_banovan = lambda: or_(models.User.banovan_do.is_(None), models.User.banovan_do <= sad())
+
+def ban_poruka(user: models.User) -> str:
+    do = "trajno" if user.banovan_do >= TRAJNO else "do " + user.banovan_do.strftime("%d.%m.%Y.")
+    return f"Nalog je blokiran {do}. Razlog: {user.ban_razlog or 'kršenje pravila'}."
+
 def current_user(cred: HTTPAuthorizationCredentials | None = Depends(bearer),
                  db: Session = Depends(get_db)) -> models.User:
     """Zavisnost za sve rute koje traže prijavu: korisnik se uzima iz tokena, ne iz tela zahteva."""
@@ -119,13 +141,15 @@ def current_user(cred: HTTPAuthorizationCredentials | None = Depends(bearer),
     sesija = najdi_sesiju(cred, db)
     if sesija is None:
         raise HTTPException(401, "Sesija je istekla, prijavi se ponovo")
+    if je_banovan(sesija.user):
+        raise HTTPException(401, ban_poruka(sesija.user))
     return sesija.user
 
 def optional_user(cred: HTTPAuthorizationCredentials | None = Depends(bearer),
                   db: Session = Depends(get_db)) -> models.User | None:
     """Za javne rute koje prijavljenom korisniku prikazuju nešto više (skor, link radionice)."""
     sesija = najdi_sesiju(cred, db)
-    return sesija.user if sesija else None
+    return sesija.user if sesija and not je_banovan(sesija.user) else None
 
 # ---------- pomoćne ----------
 def get_or_404(db, model, id):
@@ -201,7 +225,7 @@ def statistika(db: Session, user: models.User, istorija: bool = False) -> schema
 
 def ja_out(db: Session, user: models.User) -> schemas.Ja:
     ja = schemas.Ja.model_validate(user)
-    ja.admin = user.email in ADMINI
+    ja.uloga = uloga_od(user)
     ja.statistika = statistika(db, user, istorija=True)
     return ja
 
@@ -274,6 +298,8 @@ def login(data: schemas.Login, db: Session = Depends(get_db)):
     ok = check_password(data.password, user.password_hash if user else LAZNI_HES)
     if not user or not ok:
         raise HTTPException(401, "Pogrešan email ili lozinka")
+    if je_banovan(user):
+        raise HTTPException(403, ban_poruka(user))
     if not user.verifikovan:
         return posalji_novi_kod(db, user, posle_lozinke=True)
     return new_session(db, user)
@@ -423,14 +449,23 @@ def quiz_check(oblast: str, data: schemas.ProveraIn, user: models.User = Depends
         poslednji_pad[(user.id, oblast)] = sad()
     return schemas.ProveraOut(tacno=tacno, ukupno=len(pitanja), polozeno=polozeno, korisnik=ja_out(db, user))
 
-# ---------- admin: pregled sertifikata ----------
-def admin(user: models.User = Depends(current_user)) -> models.User:
-    if user.email not in ADMINI:
-        raise HTTPException(403, "Samo za administratore")
+# ---------- admin panel ----------
+def moderator(user: models.User = Depends(current_user)) -> models.User:
+    if not je_mod(user):
+        raise HTTPException(403, "Samo za moderatore i admine")
     return user
 
+def admin(user: models.User = Depends(current_user)) -> models.User:
+    if uloga_od(user) != "admin":
+        raise HTTPException(403, "Samo za admine")
+    return user
+
+def zapisi(db: Session, mod: models.User, akcija: str, cilj: models.User | None, opis: str = ""):
+    db.add(models.ModAkcija(moderator=f"{mod.ime} ({mod.anon_code})", akcija=akcija,
+                            korisnik=f"{cilj.ime} ({cilj.anon_code})" if cilj else None, opis=opis[:600]))
+
 @app.get("/admin/verifikacije", response_model=list[schemas.VerifikacijaAdminOut])
-def pending_verifications(_: models.User = Depends(admin), db: Session = Depends(get_db)):
+def pending_verifications(_: models.User = Depends(moderator), db: Session = Depends(get_db)):
     V = models.Vestina
     q = db.query(V).filter(V.verifikacija == "ceka").order_by(V.id)
     return [schemas.VerifikacijaAdminOut(id=v.id, oblast=v.oblast, dokaz=v.dokaz or "",
@@ -438,14 +473,152 @@ def pending_verifications(_: models.User = Depends(admin), db: Session = Depends
                                          ime=db.get(models.User, v.user_id).ime) for v in q]
 
 @app.post("/admin/verifikacije/{id}")
-def decide_verification(id: int, data: schemas.OdlukaIn, _: models.User = Depends(admin),
+def decide_verification(id: int, data: schemas.OdlukaIn, mod: models.User = Depends(moderator),
                         db: Session = Depends(get_db)):
     v = get_or_404(db, models.Vestina, id)
     if v.verifikacija != "ceka":
         raise HTTPException(409, "Ova provera je već rešena")
     v.verifikacija = "potvrdjena" if data.potvrdi else "odbijena"
+    zapisi(db, mod, "sertifikat", db.get(models.User, v.user_id),
+           f"{'Potvrđen' if data.potvrdi else 'Odbijen'} sertifikat: {v.oblast.naziv}")
     db.commit()
     return {"ok": True, "verifikacija": v.verifikacija}
+
+def korisnik_admin(db: Session, u: models.User) -> schemas.KorisnikAdmin:
+    return schemas.KorisnikAdmin(
+        id=u.id, ime=u.ime, email=u.email, anon_code=u.anon_code, uloga=uloga_od(u), godine=u.godine,
+        verifikovan=u.verifikovan, created_at=u.created_at, banovan=je_banovan(u), banovan_do=u.banovan_do,
+        ban_razlog=u.ban_razlog, poeni=statistika(db, u).poeni,
+        broj_prijava=db.query(models.Prijava).filter_by(korisnik_id=u.id).count())
+
+@app.post("/prijave")
+def report_user(data: schemas.PrijavaIn, user: models.User = Depends(current_user), db: Session = Depends(get_db)):
+    """Svako može da prijavi drugog korisnika (po šifri) moderatorima."""
+    cilj = db.query(models.User).filter_by(anon_code=data.anon_code.strip()).first()
+    if not cilj:
+        raise HTTPException(404, "Korisnik ne postoji")
+    if cilj.id == user.id:
+        raise HTTPException(400, "Ne možeš da prijaviš sebe")
+    P = models.Prijava
+    if db.query(P).filter_by(prijavio_id=user.id, korisnik_id=cilj.id, status="otvorena").first():
+        raise HTTPException(409, "Već si prijavio ovog korisnika. Moderatori će pogledati.")
+    if db.query(P).filter(P.prijavio_id == user.id, P.created_at > sad() - timedelta(days=1)).count() >= 10:
+        raise HTTPException(429, "Poslao si previše prijava danas.")
+    db.add(P(prijavio_id=user.id, korisnik_id=cilj.id, gde=data.gde.strip(), razlog=data.razlog.strip()))
+    db.commit()
+    return {"ok": True}
+
+@app.get("/admin/statistika", response_model=schemas.AdminStatistika)
+def admin_stats(_: models.User = Depends(moderator), db: Session = Depends(get_db)):
+    U, V = models.User, models.Vestina
+    return schemas.AdminStatistika(
+        korisnika=db.query(U).filter(U.verifikovan.is_(True)).count(),
+        mentora=db.query(V.user_id).filter(V.uloga == "predaje").distinct().count(),
+        banovanih=db.query(U).filter(U.banovan_do > sad()).count(),
+        otvorenih_prijava=db.query(models.Prijava).filter_by(status="otvorena").count(),
+        sertifikata_na_proveri=db.query(V).filter(V.verifikacija == "ceka").count(),
+        otvorenih_signala=db.query(models.Signal).filter_by(status="otvoren").count(),
+        aktivnih_mentorstava=db.query(models.Mentorstvo).filter_by(status="aktivno").count(),
+        radionica=db.query(models.Radionica).filter(models.Radionica.status != "otkazana").count(),
+        ocena=db.query(models.Ocena).count())
+
+@app.get("/admin/korisnici", response_model=list[schemas.KorisnikAdmin])
+def list_users(q: str = "", samo_banovani: bool = False, _: models.User = Depends(moderator),
+               db: Session = Depends(get_db)):
+    U = models.User
+    upit = db.query(U).filter(U.verifikovan.is_(True))
+    if q.strip():
+        t = f"%{q.strip()}%"
+        upit = upit.filter(or_(U.ime.ilike(t), U.email.ilike(t), U.anon_code.ilike(t)))
+    if samo_banovani:
+        upit = upit.filter(U.banovan_do > sad())
+    return [korisnik_admin(db, u) for u in upit.order_by(U.created_at.desc()).limit(100)]
+
+def meta_moderacije(db: Session, mod: models.User, id: int) -> models.User:
+    """Niko ne moderiše sebe ni admina; moderator ne moderiše drugog moderatora."""
+    cilj = get_or_404(db, models.User, id)
+    if cilj.id == mod.id:
+        raise HTTPException(400, "Ne možeš to da uradiš sebi")
+    if uloga_od(cilj) == "admin" or (uloga_od(cilj) == "moderator" and uloga_od(mod) != "admin"):
+        raise HTTPException(403, "Ne možeš da moderišeš ovog korisnika")
+    return cilj
+
+@app.post("/admin/korisnici/{id}/ban", response_model=schemas.KorisnikAdmin)
+def ban_user(id: int, data: schemas.BanIn, mod: models.User = Depends(moderator), db: Session = Depends(get_db)):
+    """Zabrana na N dana ili trajno. Korisnik odmah gubi pristup, a mentori, signali i radionice mu se ne vide."""
+    cilj = meta_moderacije(db, mod, id)
+    cilj.banovan_do = TRAJNO if data.dana is None else sad() + timedelta(days=data.dana)
+    cilj.ban_razlog = data.razlog.strip()
+    # sesije ostaju: current_user ih odbija dok traje ban i korisnik vidi razlog
+    db.query(models.Prijava).filter_by(korisnik_id=cilj.id, status="otvorena").update({"status": "resena"})
+    zapisi(db, mod, "ban", cilj, f"{'Trajno' if data.dana is None else f'{data.dana} dana'} — {cilj.ban_razlog}")
+    db.commit()
+    return korisnik_admin(db, cilj)
+
+@app.delete("/admin/korisnici/{id}/ban", response_model=schemas.KorisnikAdmin)
+def unban_user(id: int, mod: models.User = Depends(moderator), db: Session = Depends(get_db)):
+    cilj = meta_moderacije(db, mod, id)
+    cilj.banovan_do = cilj.ban_razlog = None
+    zapisi(db, mod, "skinut_ban", cilj)
+    db.commit()
+    return korisnik_admin(db, cilj)
+
+@app.put("/admin/korisnici/{id}/uloga", response_model=schemas.KorisnikAdmin)
+def set_role(id: int, data: schemas.UlogaIn, adm: models.User = Depends(admin), db: Session = Depends(get_db)):
+    """Samo admin postavlja moderatore. Admini se ne postavljaju ovde, već preko ADMIN_EMAILS."""
+    cilj = meta_moderacije(db, adm, id)
+    if cilj.uloga != data.uloga:
+        zapisi(db, adm, "uloga", cilj, f"{cilj.uloga} → {data.uloga}")
+        cilj.uloga = data.uloga
+        db.commit()
+    return korisnik_admin(db, cilj)
+
+@app.delete("/admin/korisnici/{id}")
+def delete_user(id: int, adm: models.User = Depends(admin), db: Session = Depends(get_db)):
+    cilj = meta_moderacije(db, adm, id)
+    zapisi(db, adm, "obrisan_nalog", cilj)
+    db.delete(cilj)
+    db.commit()
+    return {"ok": True}
+
+@app.get("/admin/prijave", response_model=list[schemas.PrijavaOut])
+def list_reports(status: str = "otvorena", _: models.User = Depends(moderator), db: Session = Depends(get_db)):
+    P = models.Prijava
+    q = db.query(P) if status == "sve" else db.query(P).filter_by(status=status)
+    return [schemas.PrijavaOut(id=p.id, korisnik=korisnik_admin(db, p.korisnik),
+                               prijavio_code=p.prijavio.anon_code if p.prijavio else None,
+                               gde=p.gde, razlog=p.razlog, status=p.status, created_at=p.created_at)
+            for p in q.order_by(P.id.desc()).limit(200)]
+
+@app.post("/admin/prijave/{id}/odbaci")
+def dismiss_report(id: int, mod: models.User = Depends(moderator), db: Session = Depends(get_db)):
+    p = get_or_404(db, models.Prijava, id)
+    if p.status != "otvorena":
+        raise HTTPException(409, "Ova prijava je već rešena")
+    p.status = "odbacena"
+    zapisi(db, mod, "odbacena_prijava", p.korisnik, p.razlog)
+    db.commit()
+    return {"ok": True}
+
+@app.delete("/admin/signali/{id}")
+def remove_signal(id: int, mod: models.User = Depends(moderator), db: Session = Depends(get_db)):
+    s = get_or_404(db, models.Signal, id)
+    s.status = "otkazan"
+    zapisi(db, mod, "uklonjen_signal", s.autor, s.naslov)
+    db.commit()
+    return {"ok": True}
+
+@app.delete("/admin/radionice/{id}")
+def remove_workshop(id: int, mod: models.User = Depends(moderator), db: Session = Depends(get_db)):
+    r = get_or_404(db, models.Radionica, id)
+    r.status = "otkazana"
+    zapisi(db, mod, "otkazana_radionica", r.mentor, r.naslov)
+    db.commit()
+    return {"ok": True}
+
+@app.get("/admin/dnevnik", response_model=list[schemas.ModAkcijaOut])
+def mod_log(_: models.User = Depends(moderator), db: Session = Depends(get_db)):
+    return db.query(models.ModAkcija).order_by(models.ModAkcija.id.desc()).limit(200).all()
 
 # ---------- mentori (Istraži) ----------
 @app.get("/mentori", response_model=list[schemas.MentorKartica])
@@ -454,7 +627,7 @@ def list_mentori(oblast: str | None = None, nivo: schemas.Nivo | None = None,
                  user: models.User | None = Depends(optional_user), db: Session = Depends(get_db)):
     """Anonimni mentori. Prijavljenom korisniku sa izabranom oblašću sortira po skoru."""
     V = models.Vestina
-    q = db.query(models.User).join(V, V.user_id == models.User.id).filter(V.uloga == "predaje")
+    q = db.query(models.User).join(V, V.user_id == models.User.id).filter(V.uloga == "predaje", nije_banovan())
     o = oblast_po_slugu(db, oblast) if oblast else None
     if o:
         q = q.filter(V.oblast_id == o.id)
@@ -499,7 +672,8 @@ def signal_board(user: models.User = Depends(current_user), db: Session = Depend
     """Tabla mentora: otvoreni signali u oblastima koje korisnik predaje."""
     oblasti = [v.oblast_id for v in user.vestine if v.uloga == "predaje"]
     S = models.Signal
-    q = db.query(S).filter(S.status == "otvoren", S.oblast_id.in_(oblasti), S.user_id != user.id) \
+    q = db.query(S).join(models.User, S.user_id == models.User.id) \
+          .filter(S.status == "otvoren", S.oblast_id.in_(oblasti), S.user_id != user.id, nije_banovan()) \
           .order_by(S.created_at.desc())
     return [signal_out(s) for s in q] if oblasti else []
 
@@ -562,7 +736,7 @@ def request_mentorstvo(data: schemas.MentorstvoIn, user: models.User = Depends(c
                        db: Session = Depends(get_db)):
     """Učenik traži mentorstvo od anonimnog mentora (po šifri)."""
     mentor = db.query(models.User).filter_by(anon_code=data.mentor_code).first()
-    if not mentor or mentor.id == user.id:
+    if not mentor or mentor.id == user.id or je_banovan(mentor):
         raise HTTPException(404, "Mentor ne postoji")
     o = oblast_po_slugu(db, data.oblast)
     if not predaje(mentor, o.id):
@@ -673,7 +847,7 @@ def radionica_out(r: models.Radionica, ja: models.User | None) -> schemas.Radion
 def list_radionice(oblast: str | None = None, nivo: schemas.Nivo | None = None,
                    user: models.User | None = Depends(optional_user), db: Session = Depends(get_db)):
     R = models.Radionica
-    q = db.query(R).filter(R.status != "otkazana")
+    q = db.query(R).join(models.User, R.mentor_id == models.User.id).filter(R.status != "otkazana", nije_banovan())
     if oblast:
         q = q.filter(R.oblast_id == oblast_po_slugu(db, oblast).id)
     if nivo:

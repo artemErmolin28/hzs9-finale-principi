@@ -94,7 +94,7 @@ class Ja(Kontakt):
     id: int
     anon_code: str
     mod: str
-    admin: bool = False
+    uloga: str = "korisnik"          # korisnik | moderator | admin
     vestine: list[VestinaOut]
     profil: ProfilOut | None
     statistika: Statistika | None = None
@@ -261,3 +261,61 @@ class RadionicaOut(BaseModel):
     moja: bool = False               # ja vodim ovu radionicu
     ocenjeno: bool = False           # ja sam već ocenio ovu radionicu
     link: str | None                 # samo mentoru i prijavljenima
+
+# ---------- moderacija ----------
+Uloga = Literal["korisnik", "moderator", "admin"]
+
+class PrijavaIn(BaseModel):
+    anon_code: str = Field(max_length=12)
+    gde: str = Field("", max_length=80)
+    razlog: str = Field(min_length=3, max_length=500)
+
+class KorisnikAdmin(BaseModel):
+    id: int
+    ime: str
+    email: str
+    anon_code: str
+    uloga: str
+    godine: int | None
+    verifikovan: bool
+    created_at: Vreme
+    banovan: bool
+    banovan_do: Vreme | None
+    ban_razlog: str | None
+    broj_prijava: int = 0
+    poeni: int = 0
+
+class PrijavaOut(BaseModel):
+    id: int
+    korisnik: KorisnikAdmin
+    prijavio_code: str | None
+    gde: str
+    razlog: str
+    status: str
+    created_at: Vreme
+
+class BanIn(BaseModel):
+    dana: int | None = Field(None, ge=1, le=3650)   # None = trajno
+    razlog: str = Field(min_length=3, max_length=300)
+
+class UlogaIn(BaseModel):
+    uloga: Literal["korisnik", "moderator"]
+
+class ModAkcijaOut(Out):
+    id: int
+    moderator: str
+    akcija: str
+    korisnik: str | None
+    opis: str
+    created_at: Vreme
+
+class AdminStatistika(BaseModel):
+    korisnika: int
+    mentora: int
+    banovanih: int
+    otvorenih_prijava: int
+    sertifikata_na_proveri: int
+    otvorenih_signala: int
+    aktivnih_mentorstava: int
+    radionica: int
+    ocena: int

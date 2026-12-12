@@ -37,6 +37,7 @@ hzs9-finale-principi/
 │   ├── istrazi.html            # Istraži (Mod Učenik) / Tabla signala (Mod Mentor)
 │   ├── grupe.html              # grupne radionice
 │   ├── nalog.html              # prijava, registracija, moj nalog
+│   ├── admin.html              # admin panel (moderatori i admini)
 │   ├── .htaccess               # podešavanja za Loopia (Apache)
 │   ├── css/style.css
 │   ├── img/favicon.svg
@@ -45,6 +46,7 @@ hzs9-finale-principi/
 │       ├── data.js             # oblasti, nivoi, stilovi, razlozi poklapanja
 │       ├── anketa.js
 │       ├── istrazi.js
+│       ├── admin.js
 │       ├── grupe.js
 │       └── nalog.js
 │
@@ -150,6 +152,16 @@ Nivoi: Novi mentor (0), Iskusni (200), Pro (600), Elitni (1500).
 
 Primer: Mila položi mini-test iz IT-a (+50), održi 8 časova (+160) i jednu radionicu sa 5 učenika (+50). Ima 260 poena, pa je **Iskusni mentor**. Učenici su joj dali 5, 5, 4 i 5, pa joj na kartici stoji ★ 4.8 (4).
 
+## Uloge i admin panel
+
+| Uloga | Ko | Šta može |
+|---|---|---|
+| Korisnik | svako posle registracije | sve obično; prijavljuje druge korisnike (zastavica na kartici) |
+| Moderator | postavlja ga admin u panelu | admin panel: ban/skidanje bana korisnicima, prijave, sertifikati, uklanjanje signala i radionica, dnevnik |
+| Admin | email-ovi iz `ADMIN_EMAILS` | sve što moderator, plus postavlja moderatore i briše naloge |
+
+Banovan korisnik ne može da se prijavi (vidi razlog i do kad traje), a njegovi mentori, signali i radionice se ne vide. Admin panel je na **/admin**.
+
 ## API
 
 Rute koje traže prijavu primaju zaglavlje `Authorization: Bearer <token>`. Token se dobija pri registraciji ili prijavi i važi 30 dana.
@@ -166,7 +178,13 @@ Rute koje traže prijavu primaju zaglavlje `Authorization: Bearer <token>`. Toke
 | PUT | `/anketa` | veštine (`uci`/`predaje`, nivo) i vibe profil |
 | POST | `/anketa/verifikacija` | mentor šalje link ka sertifikatu (čeka admina) |
 | GET / POST | `/provera/{oblast}` | mini-test: pitanja bez tačnih odgovora / predaja odgovora (2 od 3 potvrđuje oblast) |
-| GET / POST | `/admin/verifikacije`, `/admin/verifikacije/{id}` | admin vidi i rešava poslate sertifikate |
+| GET / POST | `/admin/verifikacije`, `/admin/verifikacije/{id}` | moderator vidi i rešava poslate sertifikate |
+| POST | `/prijave` | korisnik prijavljuje drugog korisnika (po šifri) moderatorima |
+| GET | `/admin/statistika`, `/admin/korisnici?q=&samo_banovani=`, `/admin/prijave`, `/admin/dnevnik` | admin panel (moderator i admin) |
+| POST / DELETE | `/admin/korisnici/{id}/ban` | ban na N dana ili trajno / skidanje bana |
+| PUT | `/admin/korisnici/{id}/uloga` | samo admin: `korisnik` ↔ `moderator` |
+| DELETE | `/admin/korisnici/{id}`, `/admin/signali/{id}`, `/admin/radionice/{id}` | brisanje naloga (admin), uklanjanje signala i radionica (moderator) |
+| POST | `/admin/prijave/{id}/odbaci` | odbacuje prijavu |
 | GET | `/poeni` | pravila za poene i nivoe mentora |
 | GET | `/mentori?oblast=&nivo=&stil=&samo_verifikovani=` | anonimni mentori sa poenima i prosekom ocena; prijavljenom i skor |
 | POST | `/signali` | učenik šalje signal |
@@ -214,6 +232,9 @@ erDiagram
 | `termini` | Dogovoreni termini mentorstva |
 | `radionice`, `ucesnici` | Grupne radionice i prijave na njih; status `otvorena`, `popunjena`, `odrzana` ili `otkazana` |
 | `ocene` | Ocena učenika mentoru posle mentorstva ili radionice: zvezdice 1–5, pohvale, komentar |
+| `kodovi` | Heš koda za potvrdu emaila (važi 10 min, 5 pokušaja) |
+| `prijave` | Prijave korisnika moderatorima; status `otvorena`, `resena` ili `odbacena` |
+| `mod_dnevnik` | Ko je koga banovao, kome promenio ulogu, šta uklonio |
 
 Ime, email, grad, škola i kontakt se nikad ne vraćaju u javnim spiskovima. Drugoj strani se prikazuju tek kad oboje prihvate mentorstvo.
 
