@@ -17,6 +17,8 @@ DirectoryIndex index.html
 # Lepe adrese: /nalog umesto /nalog.html.
 <IfModule mod_rewrite.c>
   RewriteEngine On
+  # strana Istraži je preimenovana u Signali; stari linkovi vode na novu adresu (upit ?kat=… ostaje)
+  RewriteRule ^istrazi(\.html)?$ https://%{HTTP_HOST}/signali [R=301,L]
   # stare adrese sa .html → bez .html (upit ?kat=… ostaje); THE_REQUEST da se ne vrti u krug
   RewriteCond %{THE_REQUEST} \s/+index\.html[\s?]
   RewriteRule ^ https://%{HTTP_HOST}/ [R=301,L]

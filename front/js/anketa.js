@@ -121,7 +121,7 @@ app.addEventListener("click", (e) => {
     anketa.vestine.push(...me.vestine.filter((v) => v.uloga === "predaje").map((v) => ({ oblast: v.oblast.slug, uloga: "predaje", nivo: v.nivo, teme: v.teme })));
     return act(async () => {
       me = await api("/anketa", { method: "PUT", body: anketa });
-      location.href = "/istrazi";
+      location.href = "/signali";
     });
   }
   refresh();

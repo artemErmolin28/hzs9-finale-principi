@@ -69,7 +69,7 @@ async function setMode(m) {
   if (me) me = await api("/auth/ja/mod", { method: "PUT", body: { mod: m } }).catch(() => ({ ...me, mod: m }));
   const page = location.pathname.split("/").pop().replace(/\.html$/, "");
   // Mod menja table, pa posetioca vodimo na jednu od njih.
-  if (!["istrazi", "grupe", "kursevi"].includes(page)) location.href = "/istrazi";
+  if (!["signali", "grupe", "kursevi"].includes(page)) location.href = "/signali";
   else refresh();
 }
 
@@ -236,7 +236,7 @@ async function openObavestenja() {
   await loadObavestenja();
   const m = openModal({ title: "Obaveštenja", description: "Zahtevi, termini, poruke i novi kursevi za tvoju anketu." });
   const IKONA = { kurs: "book-open", mentorstvo: "handshake", termin: "calendar-clock", poruka: "message-circle" };
-  const href = (o) => (o.kurs_id ? `/kursevi#kurs-${o.kurs_id}` : o.mentorstvo_id ? `/istrazi#m-${o.mentorstvo_id}${o.tip === "poruka" ? "-poruke" : ""}` : "#");
+  const href = (o) => (o.kurs_id ? `/kursevi#kurs-${o.kurs_id}` : o.mentorstvo_id ? `/signali#m-${o.mentorstvo_id}${o.tip === "poruka" ? "-poruke" : ""}` : "#");
   m.body.innerHTML = obav.stavke.length
     ? `<ul class="obav-lista">${obav.stavke.map((o) => `<li>
         <a href="${href(o)}" class="obav ${o.procitano ? "" : "novo"}">
@@ -550,7 +550,7 @@ function openVerification() {
         : `<p class="info-box muted">Potrebna su najmanje 2 tačna odgovora. Novi pokušaj za minut.</p>`}
       <div class="row-actions">
         ${result.polozeno ? "" : `<button type="button" class="btn btn-outline" data-a="reset">${ic("rotate-ccw")}Nazad</button>`}
-        <button type="button" class="btn btn-primary" data-a="close">Idi na mentorsku tablu</button>
+        <button type="button" class="btn btn-primary" data-a="close">Idi na signale učenika</button>
       </div>
     </div>`;
   }
