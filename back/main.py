@@ -632,7 +632,7 @@ def remove_workshop(id: int, mod: models.User = Depends(moderator), db: Session 
 def mod_log(_: models.User = Depends(moderator), db: Session = Depends(get_db)):
     return db.query(models.ModAkcija).order_by(models.ModAkcija.id.desc()).limit(200).all()
 
-# ---------- mentori (Istraži) ----------
+# ---------- mentori (strana Signali, mod Učenik) ----------
 @app.get("/mentori", response_model=list[schemas.MentorKartica])
 def list_mentori(oblast: str | None = None, nivo: schemas.Nivo | None = None,
                  stil: schemas.Stil | None = None, samo_verifikovani: bool = False,
@@ -707,6 +707,8 @@ def signal_out(s: models.Signal) -> schemas.SignalOut:
 
 @app.post("/signali", response_model=schemas.SignalOut)
 def create_signal(data: schemas.SignalIn, user: models.User = Depends(current_user), db: Session = Depends(get_db)):
+    if user.mod != "ucenik":
+        raise HTTPException(403, "Signal šalješ u režimu Učenik (prekidač u vrhu stranice)")
     o = oblast_po_slugu(db, data.oblast)
     s = models.Signal(user_id=user.id, oblast_id=o.id, naslov=data.naslov, opis=data.opis, nivo=data.nivo)
     db.add(s)
@@ -720,8 +722,10 @@ def my_signals(user: models.User = Depends(current_user), db: Session = Depends(
 
 @app.get("/signali/tabla", response_model=list[schemas.SignalOut])
 def signal_board(user: models.User = Depends(current_user), db: Session = Depends(get_db)):
-    """Tabla mentora: otvoreni signali u oblastima koje korisnik predaje."""
-    oblasti = [v.oblast_id for v in user.vestine if v.uloga == "predaje"]
+    """Tabla mentora: otvoreni signali samo u oblastima koje je mentor potvrdio (mini-test ili sertifikat)."""
+    if user.mod != "mentor":
+        return []
+    oblasti = [v.oblast_id for v in user.vestine if v.uloga == "predaje" and v.verifikacija == "potvrdjena"]
     S = models.Signal
     q = db.query(S).join(models.User, S.user_id == models.User.id) \
           .filter(S.status == "otvoren", S.oblast_id.in_(oblasti), S.user_id != user.id, nije_banovan()) \
@@ -747,8 +751,11 @@ def accept_signal(id: int, user: models.User = Depends(current_user), db: Sessio
         raise HTTPException(409, "Signal je već preuzet ili zatvoren")
     if s.user_id == user.id:
         raise HTTPException(400, "Ne možeš prihvatiti svoj signal")
-    if not predaje(user, s.oblast_id):
-        raise HTTPException(403, "Ne predaješ ovu oblast")
+    if user.mod != "mentor":
+        raise HTTPException(403, "Signal prihvataš u režimu Mentor")
+    v = predaje(user, s.oblast_id)
+    if v is None or v.verifikacija != "potvrdjena":
+        raise HTTPException(403, "Signal prihvataš samo u oblasti koju si potvrdio")
     m = models.Mentorstvo(ucenik_id=s.user_id, mentor_id=user.id, oblast_id=s.oblast_id, signal_id=s.id,
                           pokrenuo="mentor", skor=skor(s.autor, user, s.oblast_id), mentor_prihvatio_at=sad())
     s.status = "preuzet"
