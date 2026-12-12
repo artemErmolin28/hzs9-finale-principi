@@ -1,5 +1,5 @@
 // Poruke: komunikacioni centar. Leva kolona: prijatelji, zahtevi i otključani mentori. Desno: razgovor.
-// Prijatelji se vide samo po šifri. Razgovor sa mentorom je isti kao u Signali (mentorstvo).
+// Dok zahtev za prijateljstvo čeka, vidi se samo šifra; kad se prihvati — pravo ime. Razgovor sa mentorom je isti kao u Signali (mentorstvo).
 
 const app = document.getElementById("app");
 let filter = "sve"; // sve | prijatelji | mentori
@@ -7,6 +7,12 @@ let aktivan = null; // { tip: "prijatelj" | "mentor", id, code, naslov }
 let razgovori = [];
 let prijatelji = [];
 let tajmer = null;
+let porukeKljuc = ""; // šta je trenutno nacrtano u čatu, da se ne crta isto svakih 5 s
+
+// Ime (kad je poznato) + šifra sitno; inače "Prijatelj"/"Mentor" + šifra.
+const imeHtml = (r) => r.ime
+  ? `${esc(r.ime)} <span class="mono xs muted">${esc(r.code)}</span>`
+  : `${r.tip === "prijatelj" ? "Prijatelj" : "Mentor"} <span class="mono xs muted">${esc(r.code)}</span>`;
 
 const FILTERI = [["sve", "Svi razgovori"], ["prijatelji", "Prijatelji"], ["mentori", "Moji mentori"]];
 
@@ -20,9 +26,9 @@ function listaHtml() {
           data-otvori-tip="${r.tip}" data-otvori-id="${r.id}">
           <span class="razg-av">${geoAvatar(r.code, "avatar-sm")}</span>
           <span class="razg-tekst">
-            <span class="razg-top"><span class="strong small">${r.tip === "prijatelj" ? "Prijatelj" : "Mentor"} <span class="mono xs muted">${esc(r.code)}</span></span>
+            <span class="razg-top"><span class="strong small">${imeHtml(r)}</span>
               ${r.neprocitano ? `<span class="razg-broj">${r.neprocitano}</span>` : ""}</span>
-            <span class="xs muted block">${esc(r.naslov)}</span>
+            <span class="xs muted block">${r.tip === "prijatelj" ? "Prijatelj" : `Mentorstvo · ${esc(r.naslov)}`}</span>
             <span class="small block razg-pregled">${r.poslednja ? esc(r.poslednja) : "Još nema poruka"}</span>
           </span></button></li>`).join("")}</ul>`
     : `<div class="stack-sm"><p class="small">${filter === "prijatelji" ? "Još nemaš prijatelja." : filter === "mentori" ? "Još nemaš otključanog mentora." : "Još nema razgovora."}</p>
@@ -69,12 +75,13 @@ function praznoDesno() {
 async function otvori(tip, id) {
   const r = razgovori.find((x) => x.tip === tip && x.id === id);
   if (!r) return;
-  aktivan = { tip, id, code: r.code, naslov: r.naslov };
-  app.querySelector("[data-desno]").innerHTML = `<div class="chat">
+  aktivan = { tip, id, code: r.code, ime: r.ime, naslov: r.naslov };
+  porukeKljuc = "";
+  app.querySelector("[data-desno]").innerHTML = `<div class="chat-okvir">
     <header class="chat-head">
       <div>
-        <p class="strong">${aktivan.tip === "prijatelj" ? "Prijatelj" : "Mentor"} <span class="mono">${esc(aktivan.code)}</span></p>
-        <p class="xs muted">${esc(aktivan.naslov)}</p>
+        <p class="strong">${imeHtml(aktivan)}</p>
+        <p class="xs muted">${aktivan.tip === "prijatelj" ? "Prijatelj" : `Mentorstvo · ${esc(aktivan.naslov)}`}</p>
       </div>
       <div class="row-actions">
         ${tip === "prijatelj"
@@ -82,7 +89,10 @@ async function otvori(tip, id) {
           : `<a href="/signali#m-${id}" class="btn btn-ghost btn-sm">${ic("handshake")}Mentorstvo</a>`}
       </div>
     </header>
-    <div class="chat-poruke" data-poruke aria-live="polite"></div>
+    <div class="chat-telo">
+      <div class="chat-poruke" data-poruke aria-live="polite"></div>
+      <button type="button" class="chat-dole" data-dole hidden>${ic("arrow-down")}Nove poruke</button>
+    </div>
     <form class="chat-unos" data-posalji>
       <label for="poruka-tekst" class="sr-only">Poruka</label>
       <input id="poruka-tekst" class="field" maxlength="1000" autocomplete="off" placeholder="Napiši poruku…">
@@ -90,7 +100,11 @@ async function otvori(tip, id) {
     </form>
   </div>`;
   lucide.createIcons();
-  await ucitajPoruke();
+  const box = app.querySelector("[data-poruke]");
+  box.addEventListener("scroll", () => { if (naDnu(box)) app.querySelector("[data-dole]").hidden = true; });
+  await ucitajPoruke(true);
+  // na telefonu je čat ispod liste — dovedi ga u vidno polje
+  if (matchMedia("(max-width: 839px)").matches) app.querySelector("[data-desno]").scrollIntoView({ behavior: "smooth", block: "start" });
   await osveziRazgovore();
   drawList();
   clearInterval(tajmer);
@@ -99,16 +113,28 @@ async function otvori(tip, id) {
 
 const putanja = () => (aktivan.tip === "prijatelj" ? `/prijatelji/${aktivan.id}/poruke` : `/mentorstva/${aktivan.id}/poruke`);
 
-async function ucitajPoruke() {
+const naDnu = (box) => box.scrollHeight - box.scrollTop - box.clientHeight < 80;
+
+// dole = true: posle otvaranja i slanja uvek na poslednju poruku.
+// Inače (osvežavanje na 5 s): pomeri se samo ako si već bio na dnu; ako čitaš starije, pokaži „Nove poruke“.
+async function ucitajPoruke(dole = false) {
   const box = app.querySelector("[data-poruke]");
   if (!box || !aktivan) return;
-  const blizu = box.scrollHeight - box.scrollTop - box.clientHeight < 80;
   const por = await api(putanja()).catch(() => null);
-  if (!por) return;
+  if (!por || !document.body.contains(box)) return;
+  const kljuc = por.map((p) => p.id).join(",");
+  if (kljuc === porukeKljuc) {
+    if (dole) box.scrollTop = box.scrollHeight;
+    return;
+  }
+  const bilo = porukeKljuc;
+  const blizu = naDnu(box);
+  porukeKljuc = kljuc;
   box.innerHTML = por.length
     ? por.map((p) => `<div class="poruka ${p.moja ? "moja" : ""}"><p>${esc(p.tekst)}</p><span class="xs muted">${fmtDate(p.created_at)}</span></div>`).join("")
     : `<p class="muted small chat-prazan-msg">Još nema poruka. Počni razgovor.</p>`;
-  if (blizu || por.length <= 1) box.scrollTop = box.scrollHeight;
+  if (dole || blizu || !bilo) box.scrollTop = box.scrollHeight;
+  else app.querySelector("[data-dole]").hidden = false;
 }
 
 async function osveziAktivan() {
@@ -170,6 +196,12 @@ app.addEventListener("click", async (e) => {
     return refresh();
   }
   if (d.otvoriTip) return otvori(d.otvoriTip, Number(d.otvoriId));
+  if ("dole" in d) {
+    const box = app.querySelector("[data-poruke]");
+    box.scrollTo({ top: box.scrollHeight, behavior: "smooth" });
+    b.hidden = true;
+    return;
+  }
   if (d.prihvati) return act(async () => { await api(`/prijatelji/${d.prihvati}/prihvati`, { method: "POST" }); await render(); }, "Sad ste prijatelji");
   if (d.odbij) return act(async () => { await api(`/prijatelji/${d.odbij}`, { method: "DELETE" }); await render(); }, "Zahtev je uklonjen");
   if (d.prekini && confirm("Prekinuti prijateljstvo? Razgovor se briše za oba.")) {
@@ -207,12 +239,12 @@ app.addEventListener("submit", async (e) => {
       const body = { tekst };
       await api(aktivan.tip === "prijatelj" ? `/prijatelji/${aktivan.id}/poruke` : `/mentorstva/${aktivan.id}/poruke`, { method: "POST", body });
       input.value = "";
-      await ucitajPoruke();
+      await ucitajPoruke(true);
     } catch (err) {
       flash(err.message, true);
     }
     btn.disabled = false;
-    input.focus();
+    input.focus({ preventScroll: true });   // bez skoka cele stranice
   }
 });
 

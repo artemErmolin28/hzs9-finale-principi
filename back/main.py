@@ -1397,6 +1397,7 @@ def prijatelj_out(r: models.Prijateljstvo, ja: models.User) -> schemas.Prijatelj
         neprocitano = object_session(r).query(models.PorukaPrijatelju) \
             .filter_by(prijateljstvo_id=r.id, procitana=False).filter(models.PorukaPrijatelju.autor_id != ja.id).count()
     return schemas.PrijateljOut(id=r.id, status=r.status, smer=smer, code=drugi.anon_code,
+                                ime=drugi.ime if r.status == "prihvaceno" else None,
                                 oblasti=oblasti, neprocitano=neprocitano)
 
 @app.post("/prijatelji", response_model=schemas.PrijateljOut)
@@ -1477,7 +1478,7 @@ def list_razgovori(user: models.User = Depends(current_user), db: Session = Depe
             continue
         last = db.query(PP).filter_by(prijateljstvo_id=r.id).order_by(PP.id.desc()).first()
         stavke.append(schemas.RazgovorOut(
-            tip="prijatelj", id=r.id, code=drugi.anon_code, naslov="Prijatelj",
+            tip="prijatelj", id=r.id, code=drugi.anon_code, ime=drugi.ime, naslov="Prijatelj",
             poslednja=last.tekst if last else None, vreme=last.created_at if last else r.created_at,
             neprocitano=db.query(PP).filter(PP.prijateljstvo_id == r.id, PP.procitana.is_(False), PP.autor_id != user.id).count()))
     for m in db.query(M).filter(M.otkljucano_at.isnot(None), M.status.in_(["aktivno", "zavrseno"]),
@@ -1488,7 +1489,7 @@ def list_razgovori(user: models.User = Depends(current_user), db: Session = Depe
         last = db.query(models.Poruka).filter_by(mentorstvo_id=m.id).order_by(models.Poruka.id.desc()).first()
         neprocitano = db.query(models.Obavestenje).filter_by(user_id=user.id, mentorstvo_id=m.id, tip="poruka", procitano=False).count()
         stavke.append(schemas.RazgovorOut(
-            tip="mentor", id=m.id, code=drugi.anon_code, naslov=m.oblast.naziv,
+            tip="mentor", id=m.id, code=drugi.anon_code, ime=drugi.ime, naslov=m.oblast.naziv,
             poslednja=last.tekst if last else None, vreme=last.created_at if last else m.otkljucano_at,
             neprocitano=neprocitano))
     stavke.sort(key=lambda x: x.vreme, reverse=True)

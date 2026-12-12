@@ -816,9 +816,15 @@ details > summary { cursor: pointer; }
 .zahtev { display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 8px; padding: 10px; border: 1px solid var(--border); border-radius: 12px; }
 .chat-kolona { min-height: 460px; display: flex; }
 .chat-prazan { margin: auto; text-align: center; padding: 32px; display: grid; justify-items: center; }
-.chat { display: flex; flex-direction: column; flex: 1; min-width: 0; }
+/* ne .chat: ta klasa je mali čat u mentorstvu (fiksna visina + svoj skrol) — ovde bi dala dupli skrol */
+.chat-okvir { display: flex; flex-direction: column; flex: 1; min-width: 0; padding: 16px; }
 .chat-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; flex-wrap: wrap; padding-bottom: 12px; border-bottom: 1px solid var(--border); }
-.chat-poruke { flex: 1; min-height: 280px; max-height: 60vh; overflow-y: auto; display: flex; flex-direction: column; gap: 8px; padding: 16px 4px; }
+.chat-telo { position: relative; flex: 1; display: flex; flex-direction: column; min-height: 0; }
+.chat-poruke { flex: 1; min-height: 280px; max-height: 60vh; overflow-y: auto; overscroll-behavior: contain; display: flex; flex-direction: column; gap: 8px; padding: 16px 4px; }
+.chat-poruke > .poruka:first-child { margin-top: auto; }   /* malo poruka → stoje dole, uz polje za unos */
+.chat-dole { position: absolute; left: 50%; bottom: 12px; transform: translateX(-50%); display: inline-flex; align-items: center; gap: 6px; padding: 6px 12px; border-radius: 999px; background: var(--primary); color: var(--primary-fg); font-size: 13px; font-weight: 600; box-shadow: 0 6px 18px -8px rgb(0 0 0 / .35); }
+.chat-dole[hidden] { display: none; }
+.chat-dole svg { width: 15px; height: 15px; }
 .chat-prazan-msg { margin: auto; }
 .poruka { align-self: flex-start; max-width: 78%; padding: 8px 12px; border-radius: 14px 14px 14px 4px; background: var(--secondary); }
 .poruka.moja { align-self: flex-end; border-radius: 14px 14px 4px 14px; background: color-mix(in oklch, var(--accent) 18%, var(--card)); }
@@ -827,7 +833,8 @@ details > summary { cursor: pointer; }
 .chat-unos .field { flex: 1; min-width: 0; }
 @media (max-width: 839px) {
   .poruke-grid { grid-template-columns: 1fr; }
-  .chat-kolona { min-height: 0; }
+  .chat-kolona { min-height: 0; scroll-margin-top: 76px; }
+  .chat-poruke { max-height: calc(100svh - 260px); }
 }
 .sig-oznaka { font-weight: 600; color: var(--accent); }
 .sig-preview { padding: 10px 12px; border-radius: 10px; background: color-mix(in oklch, var(--accent) 7%, transparent); }
