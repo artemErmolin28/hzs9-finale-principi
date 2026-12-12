@@ -587,3 +587,56 @@ details > summary { cursor: pointer; }
 .page-title { font-size: 36px; }
 .cta h2 { font-size: 30px; font-weight: 500; }
 @media (prefers-reduced-motion: reduce) { .hl::after { animation: none; } }
+
+/* ---------- Manje kutija, više vazduha ----------
+   Grupišemo razmakom i tipografijom umesto okvira: bez ivica oko svega,
+   bez kutija u kutijama, tagovi kao običan tekst, dugmad po meri teksta. */
+
+/* Početna: koraci kao vremenska linija, bez kartica */
+.steps { position: relative; gap: 28px; margin-top: 24px; }
+/* linija od kruga do sledećeg kruga, samo između koraka */
+.step:not(:last-child)::before { content: ""; position: absolute; left: 21px; top: 50px; bottom: -24px; width: 2px; background: color-mix(in oklch, var(--accent) 30%, transparent); }
+.step, .step-dark { position: relative; padding: 0; border: 0; border-radius: 0; background: none; box-shadow: none; color: inherit; }
+.step-icon, .step-dark .step-icon { width: 44px; height: 44px; border: 0; border-radius: 50%; background: var(--background); box-shadow: 0 0 0 2px color-mix(in oklch, var(--accent) 45%, transparent); color: var(--accent); }
+.step-dark .step-num { color: var(--accent); }
+.step-dark .step-text { color: var(--muted-fg); }
+.step h3 { font-size: 18px; }
+
+/* Oblasti i funkcije: bez mreže okvira */
+.band { border: 0; background: none; padding: 8px 0 24px; }
+.tiles { gap: 4px 24px; border: 0; border-radius: 0; background: none; overflow: visible; }
+.tiles > li { background: none; }
+.cat { border-radius: 12px; padding: 12px; }
+.cat:hover { background: var(--secondary); }
+.features { gap: 40px 32px; }
+.features li { padding: 0; }
+.features svg.lucide { color: var(--accent); }
+.features h3 { margin-top: 12px; }
+
+/* Dve uloge: tekst u kolonama, bez okvira */
+.mode-card { padding: 0; border: 0; border-radius: 0; }
+.mode-card + .mode-card { padding-left: 32px; border-left: 1px solid color-mix(in oklch, var(--ink-fg) 15%, transparent); }
+
+/* Poziv na kraju: bez kutije, centrirano */
+.cta { flex-direction: column; justify-content: center; gap: 20px; padding: 40px 0 24px; border: 0; background: none; box-shadow: none; text-align: center; }
+.cta h2 { font-size: 40px; }
+
+/* Kartice u listama: bez ivice, meka senka; unutra bez novih kutija */
+.card { border: 0; border-radius: 20px; box-shadow: 0 1px 2px oklch(0.3 0.03 60 / 6%), 0 12px 32px -20px oklch(0.3 0.03 60 / 30%); }
+.card.own { box-shadow: inset 3px 0 0 var(--primary), 0 1px 2px oklch(0.3 0.03 60 / 6%), 0 12px 32px -20px oklch(0.3 0.03 60 / 30%); }
+.card.plain, .card.empty { padding-left: 0; padding-right: 0; background: none; box-shadow: none; }
+.card.notice { padding: 14px 18px; background: color-mix(in oklch, var(--accent) 9%, transparent); box-shadow: none; }
+.item { padding: 24px; }
+.cat-badge { padding: 0; border: 0; background: none; font-weight: 600; color: var(--muted-fg); }
+.tag { padding: 0; border: 0; background: none; color: var(--muted-fg); }
+.chips .tag + .tag::before, .cat-badge + .tag::before { content: "·"; margin-right: 8px; color: var(--muted-fg); opacity: 0.6; }
+.why { padding: 0; background: none; }
+.verified { padding: 0; border: 0; background: none; }
+.za-tebe { padding: 0; background: none; }
+.meta, .stats { margin-top: 14px; padding-top: 0; border-top: 0; }
+.item-foot { padding-top: 20px; }
+.item-foot .btn-block { width: fit-content; justify-self: start; }
+.card-btns { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; }
+.card-btns .btn-outline { order: 2; border-color: transparent; background: none; color: var(--muted-fg); }
+.card-btns .btn-outline:not(:disabled):hover { background: var(--secondary); color: var(--foreground); }
+.ok-box.ok-strong { width: fit-content; }

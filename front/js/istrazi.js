@@ -136,13 +136,13 @@ async function studentDashboard() {
       <ul class="cards cards-3 cards-top">${moja.map((m) => `<li>${mentorstvoCard(m)}</li>`).join("")}</ul>
     </section>` : ""}
 
-    ${otvoreni.length ? `<section aria-label="Tvoji signali" class="card pad">
+    ${otvoreni.length ? `<section aria-label="Tvoji signali" class="card pad plain">
       <h2 class="small strong icon-text mb-8">${ic("radio")}Tvoji otvoreni signali</h2>
       <ul class="stack-sm">${otvoreni.map((s) => `<li class="chips small">${catBadge(s.oblast.slug)}${tagSpan(s.naslov)}<span class="muted">${esc(s.opis)}</span>
         <button type="button" class="btn btn-ghost btn-sm" data-cancel="${s.id}">${ic("x")}Otkaži</button></li>`).join("")}</ul>
     </section>` : ""}
 
-    <details class="card pad filters-box" ${innerWidth >= 768 ? "open" : ""}>
+    <details class="card pad plain filters-box" ${innerWidth >= 768 ? "open" : ""}>
       <summary class="row-between">
         <span class="small strong icon-text">${ic("sliders-horizontal")}Filteri${Object.keys(f).length ? ` <span class="count">${Object.keys(f).length}</span>` : ""}</span>
         ${Object.keys(f).length ? `<button type="button" class="btn btn-ghost btn-sm" data-a="reset">Poništi filtere</button>` : ""}
