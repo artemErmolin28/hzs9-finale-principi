@@ -86,8 +86,12 @@ function profile() {
     </div>
     <div class="card pad">
       <h2 class="small strong mb-8">Moje oblasti</h2>
-      ${v.length ? `<div class="chips">${v.map((x) => `${catBadge(x.oblast.slug)}<span class="tag">${{ zna: "znam", uci: "učim", predaje: "predajem" }[x.uloga] ?? x.uloga} · ${levelLabel(x.nivo)}${x.uloga === "predaje" ? ` · ${{ potvrdjena: "potvrđeno", ceka: "na proveri", odbijena: "odbijeno", nema: "nije potvrđeno" }[x.verifikacija]}` : ""}</span>`).join("")}</div>` : `<p class="muted small">Još nemaš oblasti.</p>`}
-      <a href="/anketa" class="btn btn-outline mt-16">${ic("list-checks")}${me.profil ? "Ponovo popuni anketu" : "Popuni anketu"}</a>
+      ${v.length ? `<div class="chips">${v.map((x) => `${catBadge(x.oblast.slug)}<span class="tag">${{ zna: "znam", uci: "učim", predaje: "predajem" }[x.uloga] ?? x.uloga} · ${levelLabel(x.nivo)}${x.uloga === "predaje" ? ` · ${{ potvrdjena: "dokaz odobren", ceka: "dokaz na proveri", odbijena: "dokaz odbijen", nema: "bez dokaza" }[x.verifikacija]}` : ""}</span>`).join("")}</div>` : `<p class="muted small">Još nemaš oblasti.</p>`}
+      <div class="row-actions mt-16">
+        <a href="/anketa" class="btn btn-outline">${ic("list-checks")}${me.profil ? "Ponovo popuni anketu" : "Popuni anketu"}</a>
+        ${v.some((x) => x.uloga === "predaje") ? `<button type="button" class="btn btn-primary" data-a="dokaz">${ic("badge-check")}Dodaj dokaz znanja</button>` : ""}
+      </div>
+      ${v.some((x) => x.uloga === "predaje" && x.verifikacija !== "potvrdjena") ? `<p class="xs muted mt-8">GitHub, portfolio ili sertifikat (opciono): admin ga pregleda, a ti dobijaš bedž „Proveren“, poene i možeš da imaš više od 2 učenika.</p>` : ""}
     </div>
     ${poeniKartica()}
     <div class="row-actions">
@@ -168,6 +172,7 @@ app.addEventListener("click", async (e) => {
     return refresh();
   }
   if (b.dataset.a === "logout") return logout();
+  if (b.dataset.a === "dokaz") return openVerification();
   if (b.dataset.a === "nazad") {
     kodZa = null;
     zaborav = null;
