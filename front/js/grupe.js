@@ -18,7 +18,7 @@ function mojaGrupaRed(g) {
     <div class="mg-txt">
       <p class="xs muted">${vrsta} · <span class="mg-uloga ${g.uloga === "mentor" ? "vodis" : ""}">${g.uloga === "mentor" ? "vodiš" : "učiš"}</span></p>
       <p class="strong mg-naslov">${esc(g.naslov)}</p>
-      <p class="xs muted">${esc(g.oblast.naziv)} · ${g.tip === "mentorstvo" && g.drugi_code ? `sa ${esc(g.drugi_code)}` : brojClanova(g.clanova)} · ${STATUSI[g.status] ?? esc(g.status)}${kad}</p>
+      <p class="xs muted">${esc(g.oblast.naziv)} · ${g.tip === "mentorstvo" ? (g.drugi_code ? `sa ${esc(g.drugi_code)}` : brojClanova(g.clanova)) : ["otkazana", "uklonjen"].includes(g.status) ? brojClanova(g.clanova) : clanoviBtn(g.id, brojClanova(g.clanova))} · ${STATUSI[g.status] ?? esc(g.status)}${kad}</p>
     </div>
     <div class="mg-akcije">
       ${g.razgovor ? `<a class="btn btn-ghost btn-sm" href="${razgovorHref(g)}">${ic("message-circle")}Razgovor</a>` : ""}
@@ -50,7 +50,7 @@ function workshopCard(w) {
   if (w.moja)
     actions = w.status === "odrzana"
       ? `<p class="ok-box ok-strong icon-text">${ic("check")}Održana · ${w.broj_ucesnika} učenika</p>`
-      : `<p class="muted small">Prijavljenih učenika: ${w.broj_ucesnika}</p>
+      : `<p class="muted small">Prijavljenih učenika: ${w.broj_ucesnika ? clanoviBtn(w.id, w.broj_ucesnika) : 0}</p>
          <button type="button" class="btn btn-primary btn-block" data-wdone="${w.id}">${ic("calendar-check")}Radionica je održana</button>
          <button type="button" class="btn btn-outline btn-block" data-izmeni="${w.id}">${ic("pencil")}Izmeni radionicu</button>`;
   else if (w.status === "odrzana")
@@ -80,7 +80,9 @@ function workshopCard(w) {
     <h2 class="h-lg mt-12">${esc(w.naslov)}</h2>
     ${w.opis ? `<p class="muted small mt-4">${esc(w.opis)}</p>` : ""}
     <div class="seats mt-12" title="${w.broj_ucesnika} od ${w.max_ucesnika} mesta">
-      <span class="row-between"><span class="xs icon-text"><span class="muted">${ic("users")}</span><strong>${w.broj_ucesnika} / ${w.max_ucesnika}</strong>&nbsp;mesta popunjeno</span>
+      <span class="row-between">${(w.prijavljen || w.moja) && w.status !== "otkazana"
+        ? `<span class="xs">${clanoviBtn(w.id, `<strong>${w.broj_ucesnika} / ${w.max_ucesnika}</strong>&nbsp;mesta popunjeno`)}</span>`
+        : `<span class="xs icon-text"><span class="muted">${ic("users")}</span><strong>${w.broj_ucesnika} / ${w.max_ucesnika}</strong>&nbsp;mesta popunjeno</span>`}
         <span class="xs ${full ? "c-danger strong" : "muted"}">${full ? "Popunjeno" : `još ${w.max_ucesnika - w.broj_ucesnika} slobodno`}</span></span>
       <span class="bar ${full ? "bar-pun" : ""}" role="progressbar" aria-label="Popunjenost" aria-valuemin="0" aria-valuemax="${w.max_ucesnika}" aria-valuenow="${w.broj_ucesnika}"><span style="width:${Math.round((100 * w.broj_ucesnika) / w.max_ucesnika)}%"></span></span>
     </div>

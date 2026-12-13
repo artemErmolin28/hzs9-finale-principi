@@ -1849,6 +1849,14 @@ def grupa_za_razgovor(db: Session, id: int, user: models.User) -> models.Grupa:
 def ime_u_grupi(g: models.Grupa, autor_id: int, codes: dict[int, str]) -> str:
     return ("Mentor " if autor_id == g.mentor_id else "") + codes.get(autor_id, "bivši član")
 
+@app.get("/grupe/{id}/clanovi", response_model=list[schemas.ClanOut])
+def list_clanovi(id: int, user: models.User = Depends(current_user), db: Session = Depends(get_db)):
+    """Članovi radionice ili kursa, samo šifre; vide ih samo članovi. Mentor prvi."""
+    g = grupa_za_razgovor(db, id, user)
+    clanovi = [c for c in g.clanstva if not je_banovan(c.user)]
+    clanovi.sort(key=lambda c: (c.uloga != "mentor", c.created_at or sad()))
+    return [schemas.ClanOut(code=c.user.anon_code, uloga=c.uloga, ja=c.user_id == user.id) for c in clanovi]
+
 @app.get("/grupe/{id}/poruke", response_model=list[schemas.PorukaOut])
 def list_poruke_grupe(id: int, user: models.User = Depends(current_user), db: Session = Depends(get_db)):
     g = grupa_za_razgovor(db, id, user)

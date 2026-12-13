@@ -80,7 +80,7 @@ async function otvori(tip, id) {
   izbor.aktivan = false;
   izbor.ids.clear();
   // prijatelju pod imenom pišu njegove oblasti, mentoru oblast mentorstva
-  const oblasti = tip === "prijatelj" ? prijatelji.find((p) => p.id === id)?.oblasti ?? [] : tip === "grupa" ? [`${ko(r)} · ${brojClanova(r.clanova)} · vide se samo šifre`] : [aktivan.naslov];
+  const oblasti = tip === "prijatelj" ? prijatelji.find((p) => p.id === id)?.oblasti ?? [] : tip === "grupa" ? null : [aktivan.naslov];
   const grupaHref = r.vrsta === "kurs" ? `/kursevi#kurs-${id}` : `/grupe#r-${id}`;
   app.querySelector("[data-desno]").innerHTML = `<div class="razg-chat">
     <header class="chat-head">
@@ -89,7 +89,7 @@ async function otvori(tip, id) {
         ${avatar(r)}
         <div>
           <p class="strong">${tip === "grupa" ? esc(r.naslov) : `${aktivan.ime ? esc(aktivan.ime) : ko(r)} <span class="mono muted small">${esc(aktivan.code)}</span>`}</p>
-          <p class="xs muted">${oblasti.length ? oblasti.map(esc).join(" · ") : "Još nije popunio anketu"}</p>
+          <p class="xs muted">${!oblasti ? `${ko(r)} · ${clanoviBtn(id, brojClanova(r.clanova))} · vide se samo šifre` : oblasti.length ? oblasti.map(esc).join(" · ") : "Još nije popunio anketu"}</p>
         </div>
       </div>
       <div class="row-actions">

@@ -238,6 +238,11 @@ a.cat:hover .cat-go, a.cat:focus-visible .cat-go { opacity: 1; transform: none; 
 .item-foot { margin-top: auto; padding-top: 16px; }
 .who { display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: center; gap: 12px; }
 .who-3 { grid-template-columns: auto minmax(0, 1fr) auto; }
+.clanovi-btn { display: inline-flex; align-items: center; gap: 4px; padding: 0; border: 0; background: none; color: var(--primary); font: inherit; cursor: pointer; text-decoration: underline dotted; text-underline-offset: 3px; }
+.clanovi-btn:hover { text-decoration-style: solid; }
+.clanovi-btn svg.lucide { width: 14px; height: 14px; }
+.clanovi-lista { display: grid; gap: 10px; }
+.clanovi-lista li { display: flex; align-items: center; gap: 10px; }
 .profil-akcije { display: flex; align-items: center; gap: 8px; }
 @media (max-width: 639px) { .profil-akcije { grid-column: 1 / -1; } } /* na telefonu dugme ide u svoj red ispod šifre */
 .who-text { min-width: 0; }

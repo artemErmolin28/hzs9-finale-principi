@@ -88,7 +88,7 @@ const autor = (k) => `${k.moj ? "Ti" : `<a href="${mentorHref(k.mentor_code)}" c
 function courseCard(k) {
   let actions;
   if (k.moj)
-    actions = `<p class="muted small">Upisanih učenika: ${k.broj_upisanih}</p>
+    actions = `<p class="muted small">Upisanih učenika: ${k.broj_upisanih ? clanoviBtn(k.id, k.broj_upisanih) : 0}</p>
       <button type="button" class="btn btn-outline btn-block" data-izmeni="${k.id}">${ic("pencil")}Izmeni kurs</button>
       <button type="button" class="btn btn-ghost btn-sm" data-ukloni="${k.id}">${ic("trash-2")}Ukloni kurs</button>`;
   else if (k.upisan)
@@ -116,7 +116,7 @@ function courseCard(k) {
       <div class="icon-text">${ic("user-round", "muted")}<dt class="sr-only">Autor</dt><dd>${autor(k)}</dd></div>
       <div class="icon-text">${ic("signal", "muted")}<dt class="sr-only">Nivo</dt><dd class="xs">${levelLabel(k.nivo)}</dd></div>
       ${k.trajanje ? `<div class="icon-text">${ic("clock", "muted")}<dt class="sr-only">Trajanje</dt><dd class="xs">${esc(k.trajanje)}</dd></div>` : ""}
-      <div class="icon-text">${ic("users", "muted")}<dt class="sr-only">Upisani</dt><dd class="xs">${k.broj_upisanih} upisanih</dd></div>
+      <div class="icon-text">${ic("users", "muted")}<dt class="sr-only">Upisani</dt><dd class="xs">${k.moj || k.upisan ? clanoviBtn(k.id, `${k.broj_upisanih} upisanih`, false) : `${k.broj_upisanih} upisanih`}</dd></div>
     </dl>
     <div class="item-foot stack-sm" aria-live="polite">
       <button type="button" class="btn btn-outline btn-block" data-otvori="${k.id}">${ic("book-open")}Otvori kurs</button>

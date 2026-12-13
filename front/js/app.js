@@ -86,6 +86,27 @@ async function predjiURezim(m) {
 }
 // 1 član, 2–4 člana, 5+ članova (21 član, 22 člana, 11–14 članova)
 const brojClanova = (n) => `${n} ${n % 10 === 1 && n % 100 !== 11 ? "član" : n % 10 >= 2 && n % 10 <= 4 && (n % 100 < 12 || n % 100 > 14) ? "člana" : "članova"}`;
+// Broj članova kao dugme: otvara spisak šifara (samo za članove radionice ili kursa)
+const clanoviBtn = (id, tekst, ikona = true) => `<button type="button" class="clanovi-btn" data-clanovi="${id}" title="Pogledaj članove">${ikona ? ic("users") : ""}${tekst}</button>`;
+async function openClanovi(id) {
+  const m = openModal({ title: "Članovi", description: "Vide se samo šifre. Klikni na šifru za profil." });
+  m.body.innerHTML = `<p class="muted small">Učitavam…</p>`;
+  try {
+    const lista = await api(`/grupe/${id}/clanovi`);
+    m.body.innerHTML = `<ul class="clanovi-lista">${lista.map((c) => `<li>
+      ${geoAvatar(c.code, "avatar-sm")}
+      ${c.ja ? `<span class="strong small">Ti <span class="mono muted">${esc(c.code)}</span></span>` : `<a href="${mentorHref(c.code)}" class="who-link strong small">${esc(c.code)}</a>`}
+      ${c.uloga === "mentor" ? `<span class="tag">Mentor</span>` : ""}</li>`).join("")}</ul>`;
+  } catch (e) {
+    m.body.innerHTML = `<p class="small">${esc(e.message)}</p>`;
+  }
+  m.draw();
+}
+document.addEventListener("click", (e) => {
+  const b = e.target.closest("[data-clanovi]");
+  if (b) { e.preventDefault(); e.stopPropagation(); openClanovi(b.dataset.clanovi); }
+}, true);
+
 const mozeDaVodi = () => !!me?.vestine?.some((v) => v.uloga === "predaje" && v.verifikacija === "potvrdjena");
 
 // ---------- Osvežavanje strane ----------
