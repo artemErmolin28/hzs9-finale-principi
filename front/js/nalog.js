@@ -3,6 +3,7 @@
 const app = document.getElementById("app");
 let tab = new URLSearchParams(location.search).get("tab") === "registracija" ? "registracija" : "prijava";
 let kodZa = null; // email na koji je poslat kod za potvrdu
+let zaborav = null; // zaboravljena lozinka: null | { korak: "email" } | { korak: "kod", email }
 
 // Server čuva jedno polje "ime"; ovde su ime i prezime odvojeni (prezime = posle poslednjeg razmaka).
 const imeDelovi = (pun) => {
@@ -51,7 +52,7 @@ function loginForm() {
       ${tab === "registracija" ? imePolja() + godinePolje() : ""}
       <div><label for="email" class="label">Email</label><input id="email" name="email" type="email" class="field" required maxlength="100" autocomplete="email"></div>
       <div><label for="password" class="label">Lozinka</label><input id="password" name="password" type="password" class="field" required ${tab === "registracija" ? 'minlength="8"' : ""} maxlength="200" autocomplete="${tab === "registracija" ? "new-password" : "current-password"}">
-        ${tab === "registracija" ? `<p class="muted xs mt-4">Najmanje 8 znakova.</p>` : ""}</div>
+        ${tab === "registracija" ? `<p class="muted xs mt-4">Najmanje 8 znakova.</p>` : `<button type="button" class="link-btn xs mt-4" data-a="zaboravio">Zaboravio si lozinku?</button>`}</div>
       ${tab === "registracija" ? `<div class="grid-2">
         ${predlogPolje("grad", "Grad (opciono)", 80)}
         ${predlogPolje("skola", "Škola / fakultet (opciono)", 160, "", SKOLA_NAPOMENA)}
@@ -110,10 +111,33 @@ function codeForm() {
   </div>`;
 }
 
+// Zaboravljena lozinka: email → kod iz emaila + nova lozinka → prijavljen (stare prijave na drugim uređajima se gase).
+function zaboravForm() {
+  if (zaborav.korak === "email")
+    return `<div class="card pad auth"><form class="stack" data-form="zaboravio">
+      <p class="small">Upiši email naloga. Poslaćemo ti kod od 6 cifara za novu lozinku.</p>
+      <div><label for="email" class="label">Email</label><input id="email" name="email" type="email" class="field" required maxlength="100" autocomplete="email"></div>
+      <button type="submit" class="btn btn-primary btn-block">${ic("mail")}Pošalji kod</button>
+      <button type="button" class="btn btn-ghost btn-sm" data-a="nazad">${ic("arrow-left")}Nazad na prijavu</button>
+    </form></div>`;
+  return `<div class="card pad auth"><form class="stack" data-form="nova">
+    <p class="small">Ako nalog sa adresom <strong>${esc(zaborav.email)}</strong> postoji, poslali smo kod. Važi 10 minuta; ako ga ne vidiš, pogledaj i Spam.</p>
+    <div><label for="kod" class="label">Kod iz emaila</label>
+      <input id="kod" name="kod" class="field mono" required inputmode="numeric" autocomplete="one-time-code" pattern="\\d{6}" maxlength="6" placeholder="123456"></div>
+    <div><label for="password" class="label">Nova lozinka</label><input id="password" name="password" type="password" class="field" required minlength="8" maxlength="200" autocomplete="new-password">
+      <p class="muted xs mt-4">Najmanje 8 znakova. Posle čuvanja odjavljuješ se sa drugih uređaja.</p></div>
+    <button type="submit" class="btn btn-primary btn-block">${ic("key-round")}Sačuvaj novu lozinku</button>
+    <div class="row-between">
+      <button type="button" class="btn btn-ghost btn-sm" data-a="nazad">${ic("arrow-left")}Nazad</button>
+      <button type="button" class="btn btn-ghost btn-sm" data-a="zaborav-ponovo">${ic("rotate-ccw")}Pošalji kod ponovo</button>
+    </div>
+  </form></div>`;
+}
+
 async function render() {
-  const naslov = me ? "Moj nalog" : kodZa ? "Potvrdi email" : tab === "registracija" ? "Napravi nalog" : "Prijavi se";
-  app.innerHTML = `<p class="eye">Nalog</p><h1 class="page-title mt-4 mb-12">${naslov}</h1>${me ? profile() : kodZa ? codeForm() : loginForm()}`;
-  app.querySelector("#kod")?.focus();
+  const naslov = me ? "Moj nalog" : zaborav ? "Nova lozinka" : kodZa ? "Potvrdi email" : tab === "registracija" ? "Napravi nalog" : "Prijavi se";
+  app.innerHTML = `<p class="eye">Nalog</p><h1 class="page-title mt-4 mb-12">${naslov}</h1>${me ? profile() : zaborav ? zaboravForm() : kodZa ? codeForm() : loginForm()}`;
+  (app.querySelector("#kod") ?? (zaborav ? app.querySelector("#email") : null))?.focus();
 }
 
 app.addEventListener("click", async (e) => {
@@ -126,7 +150,21 @@ app.addEventListener("click", async (e) => {
   if (b.dataset.a === "logout") return logout();
   if (b.dataset.a === "nazad") {
     kodZa = null;
+    zaborav = null;
     return refresh();
+  }
+  if (b.dataset.a === "zaboravio") {
+    zaborav = { korak: "email" };
+    return refresh();
+  }
+  if (b.dataset.a === "zaborav-ponovo") {
+    try {
+      await api("/auth/zaboravljena-lozinka", { method: "POST", body: { email: zaborav.email } });
+      flash("Novi kod je poslat");
+    } catch (err) {
+      flash(err.message, true);
+    }
+    return;
   }
   if (b.dataset.a === "ponovo") {
     try {
@@ -171,6 +209,18 @@ app.addEventListener("submit", async (e) => {
       me = await api("/auth/ja", { method: "PATCH", body: data });
       flash("Sačuvano");
       return refresh();
+    }
+    if (f === "zaboravio") {
+      const r = await api("/auth/zaboravljena-lozinka", { method: "POST", body: { email: data.email } });
+      zaborav = { korak: "kod", email: r.email };
+      return refresh();
+    }
+    if (f === "nova") {
+      const res = await api("/auth/nova-lozinka", { method: "POST", body: { email: zaborav.email, kod: data.kod, password: data.password } });
+      setSession(res);
+      zaborav = null;
+      flash("Nova lozinka je sačuvana");
+      return afterLogin();
     }
     const path = { registracija: "/auth/registracija", prijava: "/auth/prijava", kod: "/auth/potvrdi" }[f];
     const res = await api(path, { method: "POST", body: f === "kod" ? { email: kodZa, kod: data.kod } : data });

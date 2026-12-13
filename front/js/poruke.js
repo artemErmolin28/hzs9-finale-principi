@@ -1,18 +1,22 @@
-// Poruke: komunikacioni centar. Leva kolona: prijatelji, zahtevi i otključani mentori. Desno: razgovor.
-// Prijatelji se vide samo po šifri. Razgovor sa mentorom je isti kao u Signali (mentorstvo).
+// Poruke: komunikacioni centar. Leva kolona: prijatelji, zahtevi, otključani mentori i grupe (radionice, kursevi). Desno: razgovor.
+// Svi se vide samo po šifri. Razgovor sa mentorom je isti kao u Signali (mentorstvo); u grupi piše svaki član.
 
 const app = document.getElementById("app");
-let filter = "sve"; // sve | prijatelji | mentori
-let aktivan = null; // { tip: "prijatelj" | "mentor", id, code, naslov }
+let filter = "sve"; // sve | prijatelji | mentori | grupe
+let aktivan = null; // { tip: "prijatelj" | "mentor" | "grupa", id, code, naslov }
 let razgovori = [];
 let prijatelji = [];
 let tajmer = null;
 let poruke = []; // poruke otvorenog razgovora
 const izbor = { aktivan: false, ids: new Set() };
 
-const FILTERI = [["sve", "Svi razgovori"], ["prijatelji", "Prijatelji"], ["mentori", "Moji mentori"]];
+const FILTERI = [["sve", "Svi razgovori"], ["prijatelji", "Prijatelji"], ["mentori", "Moji mentori"], ["grupe", "Grupe"]];
+const FILTER_TIP = { prijatelji: "prijatelj", mentori: "mentor", grupe: "grupa" };
 
-const vidljivi = () => razgovori.filter((r) => (filter === "sve" ? true : filter === "prijatelji" ? r.tip === "prijatelj" : r.tip === "mentor"));
+const vidljivi = () => razgovori.filter((r) => filter === "sve" || r.tip === FILTER_TIP[filter]);
+const VRSTA = { radionica: "Radionica", kurs: "Kurs" };
+const ko = (r) => (r.tip === "prijatelj" ? "Prijatelj" : r.tip === "mentor" ? "Mentor" : VRSTA[r.vrsta] ?? "Grupa");
+const avatar = (r) => (r.tip === "grupa" ? `<span class="avatar avatar-sm grupa-av" aria-hidden="true">${ic("users")}</span>` : geoAvatar(r.code, "avatar-sm"));
 
 // ---------- leva kolona ----------
 function listaHtml() {
@@ -20,15 +24,15 @@ function listaHtml() {
   const razg = stavke.length
     ? `<ul class="razg-lista">${stavke.map((r) => `<li><button type="button" class="razg ${aktivan && aktivan.tip === r.tip && aktivan.id === r.id ? "on" : ""}"
           data-otvori-tip="${r.tip}" data-otvori-id="${r.id}">
-          <span class="razg-av">${geoAvatar(r.code, "avatar-sm")}</span>
+          <span class="razg-av">${avatar(r)}</span>
           <span class="razg-tekst">
-            <span class="razg-top"><span class="strong small">${r.tip === "prijatelj" ? "Prijatelj" : "Mentor"} <span class="mono xs muted">${esc(r.code)}</span></span>
+            <span class="razg-top"><span class="strong small">${r.tip === "grupa" ? esc(r.naslov) : `${ko(r)} <span class="mono xs muted">${esc(r.code)}</span>`}</span>
               ${r.neprocitano ? `<span class="razg-broj">${r.neprocitano}</span>` : ""}</span>
-            <span class="xs muted block">${esc(r.naslov)}</span>
+            <span class="xs muted block">${r.tip === "grupa" ? `${ko(r)} · ${brojClanova(r.clanova)}` : esc(r.naslov)}</span>
             <span class="small block razg-pregled">${r.poslednja ? esc(r.poslednja) : "Još nema poruka"}</span>
           </span></button></li>`).join("")}</ul>`
-    : `<div class="stack-sm"><p class="small">${filter === "prijatelji" ? "Još nemaš prijatelja." : filter === "mentori" ? "Još nemaš otključanog mentora." : "Još nema razgovora."}</p>
-        <p class="muted xs">Prijatelja dodaješ po šifri, a mentora dobijaš kad oboje prihvatite mentorstvo.</p></div>`;
+    : `<div class="stack-sm"><p class="small">${filter === "prijatelji" ? "Još nemaš prijatelja." : filter === "mentori" ? "Još nemaš otključanog mentora." : filter === "grupe" ? "Još nisi ni u jednoj grupi sa drugima." : "Još nema razgovora."}</p>
+        <p class="muted xs">Prijatelja dodaješ po šifri, mentora dobijaš kad oboje prihvatite mentorstvo, a razgovor grupe kad se prijaviš na radionicu ili kurs.</p></div>`;
   return razg;
 }
 
@@ -71,25 +75,28 @@ function praznoDesno() {
 async function otvori(tip, id) {
   const r = razgovori.find((x) => x.tip === tip && x.id === id);
   if (!r) return;
-  aktivan = { tip, id, code: r.code, naslov: r.naslov };
+  aktivan = { tip, id, code: r.code, naslov: r.naslov, vrsta: r.vrsta, clanova: r.clanova };
   poruke = [];
   izbor.aktivan = false;
   izbor.ids.clear();
   // prijatelju pod imenom pišu njegove oblasti, mentoru oblast mentorstva
-  const oblasti = tip === "prijatelj" ? prijatelji.find((p) => p.id === id)?.oblasti ?? [] : [aktivan.naslov];
+  const oblasti = tip === "prijatelj" ? prijatelji.find((p) => p.id === id)?.oblasti ?? [] : tip === "grupa" ? [`${ko(r)} · ${brojClanova(r.clanova)} · vide se samo šifre`] : [aktivan.naslov];
+  const grupaHref = r.vrsta === "kurs" ? `/kursevi#kurs-${id}` : `/grupe#r-${id}`;
   app.querySelector("[data-desno]").innerHTML = `<div class="razg-chat">
     <header class="chat-head">
       <button type="button" class="btn btn-ghost btn-icon chat-nazad" data-nazad aria-label="Nazad na razgovore">${ic("arrow-left")}</button>
       <div class="chat-ko">
-        ${geoAvatar(aktivan.code, "avatar-sm")}
+        ${avatar(r)}
         <div>
-          <p class="strong">${tip === "prijatelj" ? "Prijatelj" : "Mentor"} <span class="mono muted small">${esc(aktivan.code)}</span></p>
+          <p class="strong">${tip === "grupa" ? esc(r.naslov) : `${ko(r)} <span class="mono muted small">${esc(aktivan.code)}</span>`}</p>
           <p class="xs muted">${oblasti.length ? oblasti.map(esc).join(" · ") : "Još nije popunio anketu"}</p>
         </div>
       </div>
       <div class="row-actions">
         ${tip === "prijatelj"
           ? `<button type="button" class="btn btn-ghost btn-sm" data-prekini="${id}" aria-label="Prekini prijateljstvo" title="Prekini prijateljstvo">${ic("user-x")}<span class="hide-sm">Prekini prijateljstvo</span></button>`
+          : tip === "grupa"
+          ? `<a href="${grupaHref}" class="btn btn-ghost btn-sm" aria-label="Otvori ${ko(r).toLowerCase()}" title="${ko(r)}">${ic(r.vrsta === "kurs" ? "book-open" : "calendar-days")}<span class="hide-sm">${ko(r)}</span></a>`
           : `<a href="/signali#m-${id}" class="btn btn-ghost btn-sm" aria-label="Otvori mentorstvo" title="Mentorstvo">${ic("handshake")}<span class="hide-sm">Mentorstvo</span></a>`}
       </div>
     </header>
@@ -112,7 +119,7 @@ async function otvori(tip, id) {
   tajmer = setInterval(osveziAktivan, 5000); // isto kao u mentorstvu: osvežava se na 5 s
 }
 
-const putanja = () => (aktivan.tip === "prijatelj" ? `/prijatelji/${aktivan.id}/poruke` : `/mentorstva/${aktivan.id}/poruke`);
+const putanja = () => ({ prijatelj: "/prijatelji", mentor: "/mentorstva", grupa: "/grupe" }[aktivan.tip] + `/${aktivan.id}/poruke`);
 
 function crtajPoruke(naDno) {
   const box = app.querySelector("[data-poruke]");
@@ -188,9 +195,9 @@ async function render() {
   else otvoriIzAdrese();
 }
 
-// Iz zvonca: /poruke#prijatelj-5 ili /poruke#mentor-12 otvara taj razgovor.
+// Iz zvonca: /poruke#prijatelj-5, /poruke#mentor-12 ili /poruke#grupa-7 otvara taj razgovor.
 function otvoriIzAdrese() {
-  const h = location.hash.match(/^#(prijatelj|mentor)-(\d+)$/);
+  const h = location.hash.match(/^#(prijatelj|mentor|grupa)-(\d+)$/);
   if (h && razgovori.some((r) => r.tip === h[1] && r.id === Number(h[2]))) otvori(h[1], Number(h[2]));
 }
 window.addEventListener("hashchange", otvoriIzAdrese);
@@ -255,9 +262,11 @@ app.addEventListener("submit", async (e) => {
     btn.disabled = true;
     try {
       const body = { tekst };
-      await api(aktivan.tip === "prijatelj" ? `/prijatelji/${aktivan.id}/poruke` : `/mentorstva/${aktivan.id}/poruke`, { method: "POST", body });
+      await api(putanja(), { method: "POST", body });
       input.value = "";
       await ucitajPoruke();
+      await osveziRazgovore();   // pregled poslednje poruke u listi odmah, ne tek posle 5 s
+      drawList();
     } catch (err) {
       flash(err.message, true);
     }

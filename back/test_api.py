@@ -67,11 +67,13 @@ kart = ok(c.get("/mentori?oblast=it", headers=U)); assert len(kart) == 1 and kar
 code = kart[0]["anon_code"]
 # signal → mentor prihvata (brz odgovor) → učenik prihvata → završeno → ocena
 sig = ok(c.post("/signali", headers=U, json={"oblast": "it", "naslov": "C++ i algoritmi", "opis": "rekurzija", "nivo": "pocetni"}))
-# tabla i prihvatanje samo u modu Mentor; slanje signala samo u modu Učenik
+# tabla se vidi u modu Mentor; radnja iz drugog režima nije greška, nego prebacuje režim (isti nalog i uči i predaje)
 assert ok(c.get("/signali/tabla", headers=M)) == []                 # Mila je još u modu Učenik
-ok(c.post(f"/signali/{sig['id']}/prihvati", headers=M), 403)
 ok(c.put("/auth/ja/mod", headers=M, json={"mod": "mentor"}))
-ok(c.post("/signali", headers=M, json={"oblast": "it", "naslov": "Mentor ne šalje", "nivo": "pocetni"}), 403)
+ms_sig = ok(c.post("/signali", headers=M, json={"oblast": "dizajn", "naslov": "I mentor nešto uči", "nivo": "pocetni"}))
+assert ok(c.get("/auth/ja", headers=M))["mod"] == "ucenik"
+ok(c.post(f"/signali/{ms_sig['id']}/otkazi", headers=M))
+ok(c.put("/auth/ja/mod", headers=M, json={"mod": "mentor"}))
 tabla = ok(c.get("/signali/tabla", headers=M)); assert [s["id"] for s in tabla] == [sig["id"]]
 assert tabla[0]["autor_vestine"] == [] and "ime" not in tabla[0], tabla[0]   # stara anketa ("uci") nema veštine; ime se ne šalje
 # signal iz oblasti koju mentor nije potvrdio: ne vidi ga i ne može da ga prihvati
@@ -80,7 +82,9 @@ sig_sport = ok(c.post("/signali", headers=U, json={"oblast": "sport", "naslov": 
 assert sig_sport["id"] not in [s["id"] for s in ok(c.get("/signali/tabla", headers=M))]
 ok(c.post(f"/signali/{sig_sport['id']}/prihvati", headers=M), 403)
 ok(c.post(f"/signali/{sig_sport['id']}/otkazi", headers=U))
-ms = ok(c.post(f"/signali/{sig['id']}/prihvati", headers=M))
+ok(c.put("/auth/ja/mod", headers=M, json={"mod": "ucenik"}))
+ms = ok(c.post(f"/signali/{sig['id']}/prihvati", headers=M))   # iz režima Učenik: prihvata i prelazi u Mentor
+assert ok(c.get("/auth/ja", headers=M))["mod"] == "mentor"
 ok(c.post(f"/mentorstva/{ms['id']}/ocena", headers=U, json={"zvezdice": 5}), 409)
 r = ok(c.post(f"/mentorstva/{ms['id']}/prihvati", headers=U)); assert r["otkljucano"] and r["druga_strana"]["ime"] == "Mila" and r["druga_strana"]["godine"] == 17
 # Arhiva signala: mentor pri završetku upisuje rešenje, vidi se samo pod šiframa
@@ -425,4 +429,34 @@ assert ok(c.get("/signali/moji", headers=G1))[0]["status"] == "otvoren"
 ok(c.post(f"/radionice/{gr['id']}/prijava", headers=G1))
 ok(c.post(f"/signali/{g2['id']}/otkazi", headers=G2))
 ok(c.post("/radionice", headers=M, json={**telo, "signali": [g2["id"]]}), 409)            # otkazan signal
+# razgovor grupe: piše svaki član, vide se šifre i ko je mentor; ko nije član ne vidi ništa
+ok(c.post(f"/grupe/{gr['id']}/poruke", headers=G1, json={"tekst": "Zdravo svima!"}))
+ok(c.post(f"/grupe/{gr['id']}/poruke", headers=M, json={"tekst": "Ponesite laptop."}))
+p1 = ok(c.get(f"/grupe/{gr['id']}/poruke", headers=G1))
+assert [x["tekst"] for x in p1] == ["Zdravo svima!", "Ponesite laptop."] and p1[0]["moja"] and p1[1]["autor"].startswith("Mentor M-"), p1
+assert not ok(c.get(f"/grupe/{gr['id']}/poruke", headers=M))[0]["autor"].startswith("Mentor"), "učenik nije mentor"
+ok(c.get(f"/grupe/{gr['id']}/poruke", headers=U), 404)
+ok(c.post(f"/grupe/{gr['id']}/poruke", headers=U, json={"tekst": "upad"}), 404)
+ok(c.get(f"/grupe/{ms['id']}/poruke", headers=U), 404)   # mentorstvo ima svoje rute (otključavanje)
+rz = ok(c.get("/razgovori", headers=G1))["stavke"]
+assert any(x["tip"] == "grupa" and x["id"] == gr["id"] and x["vrsta"] == "radionica" and x["clanova"] == 2 for x in rz), rz
+ob = [o for o in ok(c.get("/obavestenja", headers=M))["stavke"] if o["tip"] == "poruka" and o["grupa_id"] == gr["id"]]
+assert len(ob) == 1 and not ob[0]["procitano"], ob
+# moje grupe: sve vrste na jednom mestu, sa mojom ulogom
+mg = ok(c.get("/grupe/moje", headers=G1)); assert [(x["tip"], x["uloga"]) for x in mg] == [("radionica", "ucenik")] and mg[0]["razgovor"], mg
+mgm = ok(c.get("/grupe/moje", headers=M)); assert {x["tip"] for x in mgm} == {"mentorstvo", "radionica", "kurs"} and all(x["uloga"] == "mentor" for x in mgm), mgm
+mgu = ok(c.get("/grupe/moje", headers=U)); assert any(x["tip"] == "mentorstvo" and x["uloga"] == "ucenik" and x["drugi_code"] for x in mgu), mgu
+# radionicu vodi samo mentor sa potvrđenom oblašću (isto pravilo kao kurs)
+ok(c.post("/radionice", headers=M, json={**telo, "oblast": "sport"}), 403)
+# zaboravljena lozinka: kod na email → nova lozinka, stare sesije prestaju da važe
+r = ok(c.post("/auth/zaboravljena-lozinka", json={"email": "nema@x.rs"})); assert r["kod_poslat"] and "nema@x.rs" not in kodovi
+ok(c.post("/auth/zaboravljena-lozinka", json={"email": "GRUPA1@x.rs"}))
+ok(c.post("/auth/nova-lozinka", json={"email": "grupa1@x.rs", "kod": "000000" if kodovi["grupa1@x.rs"] != "000000" else "111111", "password": "novalozinka1"}), 400)
+ok(c.post("/auth/nova-lozinka", json={"email": "grupa1@x.rs", "kod": kodovi["grupa1@x.rs"], "password": "kratka"}), 422)
+t = ok(c.post("/auth/nova-lozinka", json={"email": "grupa1@x.rs", "kod": kodovi["grupa1@x.rs"], "password": "novalozinka1"}))
+assert t["token"]
+ok(c.get("/auth/ja", headers=G1), 401)                                    # stara sesija ne važi
+ok(c.post("/auth/nova-lozinka", json={"email": "grupa1@x.rs", "kod": kodovi["grupa1@x.rs"], "password": "novalozinka2"}), 400)   # kod je jednokratan
+ok(c.post("/auth/prijava", json={"email": "grupa1@x.rs", "password": "lozinka123"}), 401)
+assert ok(c.post("/auth/prijava", json={"email": "grupa1@x.rs", "password": "novalozinka1"}))["token"]
 print("SVI API TESTOVI PROŠLI")
