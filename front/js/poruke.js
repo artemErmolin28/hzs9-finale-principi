@@ -216,6 +216,10 @@ async function render() {
 // Iz zvonca: /poruke#prijatelj-5, /poruke#mentor-12 ili /poruke#grupa-7 otvara taj razgovor.
 function otvoriIzAdrese() {
   const h = location.hash.match(/^#(prijatelj|mentor|grupa)-(\d+)$/);
+  if (h && h[1] === "mentor" && !razgovori.some((r) => r.tip === "mentor" && r.id === Number(h[2]))) {
+    location.replace(`/signali#m-${h[2]}-poruke`);   // završeno mentorstvo: razgovor je na kartici u Signalima
+    return true;
+  }
   if (!h || !razgovori.some((r) => r.tip === h[1] && r.id === Number(h[2]))) return false;
   if (!(aktivan && aktivan.tip === h[1] && aktivan.id === Number(h[2]))) otvori(h[1], Number(h[2]));
   return true;

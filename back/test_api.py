@@ -163,16 +163,17 @@ ok(c.post(f"/mentorstva/{mid}/poruke", headers=M, json={"tekst": "Ponesi laptop.
 ok(c.post(f"/mentorstva/{mid}/poruke", headers=M, json={"tekst": ""}), 422)
 obv = ok(c.get("/obavestenja", headers=U)); assert sum(o["tip"] == "poruka" and not o["procitano"] for o in obv["stavke"]) == 1, obv
 assert any(o["tip"] == "poruka" and M_code in o["tekst"] for o in obv["stavke"]) and not any("Mila" in o["tekst"] for o in obv["stavke"]), obv   # bez imena u obaveštenju
+assert next(x for x in ok(c.get("/mentorstva", headers=U)) if x["id"] == mid)["broj_poruka"] == 1   # bedž na dugmetu Poruke dok razgovor nije otvoren
 por = ok(c.get(f"/mentorstva/{mid}/poruke", headers=U))
 assert [p["tekst"] for p in por] == ["Termini mi ne odgovaraju: mogu samo vikendom", "Ćao! Vidimo se u subotu.", "Ponesi laptop."] and por[0]["moja"] and not por[1]["moja"], por
 obv = ok(c.get("/obavestenja", headers=U)); assert not any(o["tip"] == "poruka" and not o["procitano"] for o in obv["stavke"])
-assert next(x for x in ok(c.get("/mentorstva", headers=M)) if x["id"] == mid)["broj_poruka"] == 3
+assert next(x for x in ok(c.get("/mentorstva", headers=U)) if x["id"] == mid)["broj_poruka"] == 0   # otvoren razgovor: bedž nestaje
 dm = ok(c.post(f"/mentorstva/{mid}/poruke", headers=U, json={"tekst": "Pogrešno poslato"}))
 ok(c.post(f"/mentorstva/{mid}/poruke/obrisi", headers=M, json={"ids": [dm["id"]], "za_sve": True}), 403)   # tuđu za sve ne može
 ok(c.post(f"/mentorstva/{mid}/poruke/obrisi", headers=U, json={"ids": [dm["id"]], "za_sve": True}))
 assert "Pogrešno poslato" not in [x["tekst"] for x in ok(c.get(f"/mentorstva/{mid}/poruke", headers=M))]
 ok(c.get(f"/mentorstva/{ms['id']}/poruke", headers=U))   # završeno, ali otključano mentorstvo i dalje ima razgovor
-for h in (U, M):   # staro završeno i novo mentorstvo sa istim mentorom u IT: u Porukama samo novo, jednom
+for h in (U, M):   # završeno mentorstvo nije u Porukama, aktivno jeste
     rm = [x for x in ok(c.get("/razgovori", headers=h))["stavke"] if x["tip"] == "mentor"]
     assert [x["id"] for x in rm] == [ms2["id"]] and rm[0]["ja_mentor"] == (h is M), rm   # mentoru piše Učenik, učeniku Mentor
 # radionica: mentor pravi, učenik se prijavljuje, ocena tek posle održane

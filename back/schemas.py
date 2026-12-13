@@ -257,7 +257,7 @@ class MentorstvoOut(BaseModel):
     druga_strana: Kontakt | None     # samo kad je otključano
     signal_id: int | None
     termini: list[TerminOut]
-    broj_poruka: int = 0
+    broj_poruka: int = 0             # nepročitane poruke druge strane (0 kad otvoriš razgovor)
     ocenjeno: bool = False           # učenik je već ocenio ovo mentorstvo
     created_at: Vreme
 

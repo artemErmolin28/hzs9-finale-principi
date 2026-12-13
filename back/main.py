@@ -1142,7 +1142,8 @@ def mentorstvo_out(m: models.Mentorstvo, ja: models.User) -> schemas.MentorstvoO
         otkljucano=otkljucano, druga_strana_code=drugi.anon_code,
         druga_strana=schemas.Kontakt.model_validate(drugi) if otkljucano else None,
         signal_id=m.signal_id, termini=m.termini if otkljucano else [], created_at=m.created_at,
-        broj_poruka=object_session(m).query(models.Poruka).filter_by(grupa_id=m.id).count() if otkljucano else 0,
+        # nepročitane: obaveštenje o poruci se briše kad se razgovor otvori
+        broj_poruka=object_session(m).query(models.Obavestenje).filter_by(user_id=ja.id, mentorstvo_id=m.id, tip="poruka").count() if otkljucano else 0,
         ocenjeno=object_session(m).query(models.Ocena).filter_by(grupa_id=m.id).first() is not None)
 
 def moje_mentorstvo(db: Session, id: int, user: models.User) -> models.Mentorstvo:
@@ -2026,12 +2027,9 @@ def list_razgovori(user: models.User = Depends(current_user), db: Session = Depe
             tip="prijatelj", id=r.id, code=drugi.anon_code, ime=drugi.ime, naslov="Prijatelj",
             poslednja=last.tekst if last else None, vreme=last.created_at if last else r.created_at,
             neprocitano=db.query(PP).filter(PP.prijateljstvo_id == r.id, PP.procitana.is_(False), PP.autor_id != user.id).count()))
-    vidjeni = set()   # isti mentor i učenik u istoj oblasti: samo najnovije mentorstvo, staro završeno se ne ponavlja
-    for m in db.query(M).filter(M.otkljucano_at.isnot(None), M.status.in_(["aktivno", "zavrseno"]),
-                                or_(M.ucenik_id == user.id, M.mentor_id == user.id)).order_by(M.id.desc()).all():
-        if (m.ucenik_id, m.mentor_id, m.oblast_id) in vidjeni:
-            continue
-        vidjeni.add((m.ucenik_id, m.mentor_id, m.oblast_id))
+    # samo aktivna mentorstva; razgovor završenog ostaje na njegovoj kartici u Signalima
+    for m in db.query(M).filter(M.otkljucano_at.isnot(None), M.status == "aktivno",
+                                or_(M.ucenik_id == user.id, M.mentor_id == user.id)).all():
         drugi = m.mentor if m.ucenik_id == user.id else m.ucenik
         if je_banovan(drugi):
             continue
