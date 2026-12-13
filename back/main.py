@@ -1225,11 +1225,11 @@ def decline_mentorstvo(id: int, user: models.User = Depends(current_user), db: S
 def end_mentorstvo(id: int, data: schemas.ZavrsiIn | None = None, user: models.User = Depends(current_user),
                    db: Session = Depends(get_db)):
     m = moje_mentorstvo(db, id, user)
+    if m.mentor_id != user.id:
+        raise HTTPException(403, "Mentorstvo završava mentor")
     if m.status != "aktivno":
         raise HTTPException(409, "Mentorstvo nije aktivno")
     if data and data.resenje.strip():   # mentor upisuje rešenje u Arhivu signala, samo pod šiframa
-        if m.mentor_id != user.id:
-            raise HTTPException(403, "Rešenje u Arhivu upisuje mentor")
         s = db.get(models.Signal, m.signal_id) if m.signal_id else None
         problem = data.problem.strip() or (s and (s.opis.strip() or s.naslov)) or ""
         if not problem:

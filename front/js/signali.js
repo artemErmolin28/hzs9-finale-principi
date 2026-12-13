@@ -104,7 +104,7 @@ function mentorstvoCard(m) {
     body = `${contactBox(m.druga_strana)}
       <div class="mt-8">${terminiBox(m)}</div>
       ${oceni ? `<div class="mt-8">${oceni}</div>` : ""}
-      <div class="row-between mt-8">${porukeBtn}<button type="button" class="btn btn-ghost btn-sm" data-m="zavrsi" data-id="${m.id}" data-uloga="${m.moja_uloga}" data-signal="${m.signal_id ? 1 : ""}">Završi mentorstvo</button></div>`;
+      <div class="row-between mt-8">${porukeBtn}${m.moja_uloga === "mentor" ? `<button type="button" class="btn btn-ghost btn-sm" data-m="zavrsi" data-id="${m.id}" data-uloga="mentor" data-signal="${m.signal_id ? 1 : ""}">Završi mentorstvo</button>` : ""}</div>`;
   if (m.status === "zavrseno")
     body = `${oceni || `<p class="info-box">${ucenik && m.ocenjeno ? "Ocenio si ovog mentora. Hvala!" : "Mentorstvo je završeno."}</p>`}
       ${porukeBtn ? `<div class="mt-8">${porukeBtn}</div>` : ""}`;

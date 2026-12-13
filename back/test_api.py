@@ -94,6 +94,7 @@ r = ok(c.post(f"/mentorstva/{ms['id']}/prihvati", headers=U)); assert r["otkljuc
 # Arhiva signala: mentor pri završetku upisuje rešenje, vidi se samo pod šiframa
 ar0 = ok(c.get("/arhiva", headers=U)); assert ar0["ukupno"] == 6 and all(x["primer"] and not x["moze_ukloniti"] for x in ar0["stavke"])
 ok(c.post(f"/mentorstva/{ms['id']}/zavrsi", headers=U, json={"resenje": "Rekurziju smo prošli kroz faktorijel i stablo poziva."}), 403)
+ok(c.post(f"/mentorstva/{ms['id']}/zavrsi", headers=U), 403)   # učenik ne završava mentorstvo, ni bez rešenja
 ok(c.post(f"/mentorstva/{ms['id']}/zavrsi", headers=M, json={"resenje": "kratko"}), 422)
 ok(c.post(f"/mentorstva/{ms['id']}/zavrsi", headers=M, json={"resenje": "Rekurziju smo prošli kroz faktorijel: bazni slučaj, pa poziv sa manjim brojem, i crtanje stabla poziva."}))
 ok(c.post(f"/mentorstva/{ms['id']}/zavrsi", headers={**M, "Content-Type": "application/json"}, content=b""), 409)   # prazno telo kao iz browsera: nije 422
