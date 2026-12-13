@@ -173,6 +173,7 @@ ok(c.post(f"/mentorstva/{mid}/poruke/obrisi", headers=M, json={"ids": [dm["id"]]
 ok(c.post(f"/mentorstva/{mid}/poruke/obrisi", headers=U, json={"ids": [dm["id"]], "za_sve": True}))
 assert "Pogrešno poslato" not in [x["tekst"] for x in ok(c.get(f"/mentorstva/{mid}/poruke", headers=M))]
 ok(c.get(f"/mentorstva/{ms['id']}/poruke", headers=U))   # završeno, ali otključano mentorstvo i dalje ima razgovor
+ok(c.post(f"/mentorstva/{ms['id']}/poruke", headers=M, json={"tekst": "Još nešto"}), 409)   # samo za čitanje
 for h in (U, M):   # završeno mentorstvo nije u Porukama, aktivno jeste
     rm = [x for x in ok(c.get("/razgovori", headers=h))["stavke"] if x["tip"] == "mentor"]
     assert [x["id"] for x in rm] == [ms2["id"]] and rm[0]["ja_mentor"] == (h is M), rm   # mentoru piše Učenik, učeniku Mentor

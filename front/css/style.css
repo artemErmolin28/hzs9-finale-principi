@@ -647,6 +647,7 @@ details > summary { cursor: pointer; }
 .msg.moja { align-self: flex-end; border-radius: 14px 14px 4px 14px; background: var(--primary); border-color: var(--primary); color: var(--primary-fg); }
 .msg.moja time { color: color-mix(in oklch, var(--primary-fg) 70%, transparent); }
 .chat-form { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 8px; align-items: end; }
+.chat-form[hidden] { display: none; }
 .chat-form textarea { resize: none; }
 .btn .count { min-width: 18px; height: 18px; font-size: 11px; }
 

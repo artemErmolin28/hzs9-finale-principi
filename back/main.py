@@ -1374,8 +1374,8 @@ def list_poruke(id: int, user: models.User = Depends(current_user), db: Session 
 @app.post("/mentorstva/{id}/poruke", response_model=schemas.PorukaOut)
 def send_poruka(id: int, data: schemas.PorukaIn, user: models.User = Depends(current_user), db: Session = Depends(get_db)):
     m = otkljucano_mentorstvo(db, id, user)
-    if m.status not in ("aktivno", "zavrseno"):
-        raise HTTPException(409, "Mentorstvo nije aktivno")
+    if m.status != "aktivno":   # završeno: stare poruke se samo čitaju
+        raise HTTPException(409, "Mentorstvo je završeno — poruke možeš samo da čitaš")
     tekst = data.tekst.strip()
     if not tekst:
         raise HTTPException(400, "Poruka je prazna")

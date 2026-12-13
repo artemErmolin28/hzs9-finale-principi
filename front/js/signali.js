@@ -90,7 +90,7 @@ function mentorstvoCard(m) {
   const oceni = ucenik && !m.ocenjeno && (m.status === "zavrseno" || imaCas)
     ? `<button type="button" class="btn btn-primary btn-block" data-m="oceni" data-id="${m.id}">${ic("star")}Oceni mentora</button>` : "";
   const porukeBtn = m.otkljucano
-    ? `<button type="button" class="btn btn-outline btn-sm" data-poruke="${m.id}" data-ko="${esc(m.druga_strana?.ime ?? "")}">${ic("message-circle")}Poruke${m.broj_poruka ? ` <span class="count">${m.broj_poruka}</span>` : ""}</button>` : "";
+    ? `<button type="button" class="btn btn-outline btn-sm" data-poruke="${m.id}" data-ko="${esc(m.druga_strana?.ime ?? "")}" ${m.status === "zavrseno" ? "data-zavrseno" : ""}>${ic("message-circle")}Poruke${m.broj_poruka ? ` <span class="count">${m.broj_poruka}</span>` : ""}</button>` : "";
   let body = "";
   if (m.status === "ceka")
     body = ja
@@ -193,7 +193,7 @@ function openOdbijTermine(id) {
 }
 
 // ---------- Prozor: poruke u mentorstvu ----------
-function openPoruke(id, ko) {
+function openPoruke(id, ko, zavrseno = false) {
   let tajmer;
   const putanja = `/mentorstva/${id}/poruke`;
   const izbor = { aktivan: false, ids: new Set() };
@@ -202,7 +202,8 @@ function openPoruke(id, ko) {
   const m = openModal({ title: ko ? `Poruke — ${ko}` : "Poruke", description: "Vidite ih samo vas dvoje. Desni klik na poruku (na telefonu dugi pritisak) za opcije.", onClose: () => { clearInterval(tajmer); zatvoriMeniPoruke(); refresh(); } });
   m.body.innerHTML = `<div class="izbor-traka mb-8" data-traka></div>
     <div class="chat" aria-live="polite"><p class="muted small">Učitavanje…</p></div>
-    <form class="chat-form mt-12">
+    ${zavrseno ? `<p class="info-box mt-12 small">Mentorstvo je završeno — poruke možeš samo da čitaš.</p>` : ""}
+    <form class="chat-form mt-12" ${zavrseno ? "hidden" : ""}>
       <label class="sr-only" for="chat-in">Poruka</label>
       <textarea id="chat-in" class="field" name="tekst" rows="2" maxlength="1000" required placeholder="Napiši poruku…"></textarea>
       <button type="submit" class="btn btn-primary" aria-label="Pošalji">${ic("send")}</button>
@@ -214,7 +215,7 @@ function openPoruke(id, ko) {
   function crtaj(naDno) {
     lista.innerHTML = poruke.length
       ? poruke.map((p) => porukaHtml(p, izbor, "msg")).join("")
-      : `<p class="muted small">Još nema poruka. Napiši prvu — npr. šta želiš da prođete na času.</p>`;
+      : `<p class="muted small">${zavrseno ? "U ovom mentorstvu nije bilo poruka." : "Još nema poruka. Napiši prvu — npr. šta želiš da prođete na času."}</p>`;
     traka.innerHTML = izborTraka(izbor, poruke);
     lucide.createIcons();
     if (naDno) lista.scrollTop = lista.scrollHeight;
@@ -756,7 +757,7 @@ async function render() {
       el.closest("details")?.setAttribute("open", "");   // završeno mentorstvo je u skupljenom delu
       el.classList.add("istaknut");
       el.scrollIntoView?.({ block: "center", behavior: "smooth" });
-      if (h[2]) openPoruke(Number(h[1]), "");
+      if (h[2]) openPoruke(Number(h[1]), "", "zavrseno" in (el.querySelector("[data-poruke]")?.dataset ?? {}));
     }
   }
 }
@@ -788,7 +789,7 @@ app.addEventListener("click", async (e) => {
     localStorage.setItem("mentorhub-koraci-" + d.sakrijKorake, "1");
     return refresh();
   }
-  if (d.poruke) return openPoruke(Number(d.poruke), d.ko);
+  if (d.poruke) return openPoruke(Number(d.poruke), d.ko, "zavrseno" in d);
   if (d.t === "predlozi") return openTerminForm(d.id);
   if (d.t === "odbij") return openOdbijTermine(d.id);
   if (d.t === "odrzan") return act(() => api(`/mentorstva/${d.id}/termini/${d.tid}/odrzan`, { method: "POST" }), "Čas je označen kao održan");
