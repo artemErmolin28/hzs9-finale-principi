@@ -489,6 +489,7 @@ class MojaGrupa(BaseModel):
     drugi_code: str | None = None     # mentorstvo: šifra druge strane
     vreme: Vreme | None = None        # radionica: termin; mentorstvo: sledeći potvrđen termin
     razgovor: bool = False            # ima razgovor u Porukama
+    ceka_mene: bool = False           # mentorstvo čeka moju potvrdu (druga strana je već prihvatila)
     created_at: Vreme
 
 class RazgovoriOut(BaseModel):

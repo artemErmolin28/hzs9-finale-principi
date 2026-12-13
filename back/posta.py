@@ -3,7 +3,8 @@
 Potrebno u .env (vrednosti iz EmailJS naloga):
   EMAILJS_SERVICE_ID, EMAILJS_TEMPLATE_ID, EMAILJS_PUBLIC_KEY, EMAILJS_PRIVATE_KEY
 U EmailJS: Account → Security → uključi "Allow EmailJS API for non-browser applications".
-Šablon dobija parametre: email, to_name, passcode.
+Šablon dobija parametre: email, to_name, passcode, svrha.
+  svrha = „potvrdu emaila“ ili „novu lozinku“ — u šablonu npr. „Tvoj kod za {{svrha}} je {{passcode}}“.
 
 Lokalni razvoj bez EmailJS-a: DEV=1 u .env → kod se samo ispiše u konzolu uvicorn-a.
 """
@@ -13,18 +14,20 @@ from fastapi import HTTPException
 log = logging.getLogger("uvicorn.error")
 EMAILJS_URL = "https://api.emailjs.com/api/v1.0/email/send"
 
-def posalji_kod(email: str, ime: str, kod: str) -> None:
+SVRHE = {"potvrda": "potvrdu emaila", "lozinka": "novu lozinku"}
+
+def posalji_kod(email: str, ime: str, kod: str, svrha: str = "potvrda") -> None:
     service, template, public = (os.getenv(k) for k in
                                  ("EMAILJS_SERVICE_ID", "EMAILJS_TEMPLATE_ID", "EMAILJS_PUBLIC_KEY"))
     if not (service and template and public):
         if os.getenv("DEV") == "1":
-            log.warning("[DEV] EmailJS nije podešen — verifikacioni kod za %s: %s", email, kod)
+            log.warning("[DEV] EmailJS nije podešen — kod za %s: %s (%s)", email, kod, SVRHE[svrha])
             return
         log.error("EmailJS nije podešen (EMAILJS_* u .env), a DEV nije 1")
         raise HTTPException(503, "Slanje emaila nije podešeno na serveru")
 
     telo = {"service_id": service, "template_id": template, "user_id": public,
-            "template_params": {"email": email, "to_name": ime, "passcode": kod}}
+            "template_params": {"email": email, "to_name": ime, "passcode": kod, "svrha": SVRHE[svrha]}}
     if os.getenv("EMAILJS_PRIVATE_KEY"):
         telo["accessToken"] = os.getenv("EMAILJS_PRIVATE_KEY")
     zahtev = urllib.request.Request(EMAILJS_URL, data=json.dumps(telo).encode(), method="POST",

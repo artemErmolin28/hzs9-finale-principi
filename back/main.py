@@ -451,7 +451,7 @@ poslati_mejlovi: list[tuple[datetime, str]] = []
 def kod_hash(user_id: int, kod: str) -> str:
     return hashlib.sha256(f"{user_id}:{kod}".encode()).hexdigest()
 
-def posalji_novi_kod(db: Session, user: models.User, posle_lozinke: bool) -> schemas.KodPoslat:
+def posalji_novi_kod(db: Session, user: models.User, posle_lozinke: bool, svrha: str = "potvrda") -> schemas.KodPoslat:
     """Brojač pogrešnih unosa vraća se na 0 samo posle tačne lozinke, ne na „pošalji ponovo“."""
     K = models.Kod
     rec = db.get(K, user.id)
@@ -471,7 +471,7 @@ def posalji_novi_kod(db: Session, user: models.User, posle_lozinke: bool) -> sch
     rec.created_at, rec.istice = sad(), sad() + timedelta(minutes=KOD_VAZI_MIN)
     db.add(rec)
     db.flush()
-    posta.posalji_kod(user.email, user.ime, kod)   # ako slanje padne, ništa se ne čuva
+    posta.posalji_kod(user.email, user.ime, kod, svrha)   # ako slanje padne, ništa se ne čuva
     poslati_mejlovi.append((sad(), user.email))
     db.commit()
     return schemas.KodPoslat(email=user.email)
@@ -539,7 +539,7 @@ def forgot_password(data: schemas.EmailIn, db: Session = Depends(get_db)):
     """Kod za novu lozinku na email. Odgovor je isti i kad nalog ne postoji, da se ne otkrije ko ima nalog."""
     user = po_emailu(db, data.email)
     if user and not je_banovan(user):
-        posalji_novi_kod(db, user, posle_lozinke=True)
+        posalji_novi_kod(db, user, posle_lozinke=True, svrha="lozinka")
     return schemas.KodPoslat(email=data.email.strip().lower())
 
 @app.post("/auth/nova-lozinka", response_model=schemas.TokenOut)
@@ -1910,13 +1910,13 @@ def moje_grupe(user: models.User = Depends(current_user), db: Session = Depends(
             termin = next((t.vreme for t in g.termini if t.status == "potvrdjen" and t.vreme > sad()), None)
             out.append(schemas.MojaGrupa(id=g.id, tip=g.tip, uloga=c.uloga, naslov=f"Mentorstvo 1 na 1 — {g.oblast.naziv}",
                                          oblast=g.oblast, status=g.status, clanova=clanova, drugi_code=drugi.anon_code if drugi else None,
-                                         vreme=termin, razgovor=g.otkljucano_at is not None, created_at=g.created_at))
+                                         vreme=termin, razgovor=g.otkljucano_at is not None, created_at=g.created_at,
+                                         ceka_mene=g.status == "ceka" and (g.ucenik_prihvatio_at if c.uloga == "ucenik" else g.mentor_prihvatio_at) is None))
         elif g.status not in ("otkazana", "uklonjen"):
             out.append(schemas.MojaGrupa(id=g.id, tip=g.tip, uloga=c.uloga, naslov=g.naslov, oblast=g.oblast, status=g.status,
                                          clanova=clanova, vreme=getattr(g, "vreme", None), razgovor=clanova > 1, created_at=g.created_at))
-    zavrsena = lambda x: x.status in ("zavrseno", "odrzana")
     out.sort(key=lambda x: x.created_at, reverse=True)
-    out.sort(key=zavrsena)
+    out.sort(key=lambda x: (not x.ceka_mene, x.status in ("zavrseno", "odrzana")))   # prvo ono što čeka mene, završene na kraj
     return out
 
 @app.get("/razgovori", response_model=schemas.RazgovoriOut)
