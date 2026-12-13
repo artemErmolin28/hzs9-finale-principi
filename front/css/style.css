@@ -572,7 +572,9 @@ details > summary { cursor: pointer; }
 .kol-link:hover { color: var(--foreground); }
 @media (max-width: 639px) {
   #kolacici { left: 8px; right: 8px; width: auto; bottom: calc(72px + env(safe-area-inset-bottom)); max-height: calc(100dvh - 96px); padding: 12px 14px; border-radius: 14px; }
-  .kol-ic { display: none; } /* na telefonu baner što manji: bez ikonice, sitniji tekst, niža dugmad */
+  .kol-ic { width: 32px; height: 32px; border-radius: 10px; } /* na telefonu baner što manji: manja ikonica, sitniji tekst, niža dugmad */
+  .kol-ic svg.lucide { width: 18px; height: 18px; }
+  .kol-head { gap: 10px; }
   #kolacici h2 { font-size: 14px; }
   #kolacici p { font-size: 12px; line-height: 1.45; }
   .kol-btns { margin-top: 10px; }
