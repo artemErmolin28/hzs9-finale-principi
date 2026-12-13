@@ -944,7 +944,7 @@ function banerKolacica(detalji = false) {
       <li><b>tema i uloga</b><span>localStorage — svetla/tamna tema i Učenik/Mentor</span></li>
       <li><b>preskočeni mentori</b><span>localStorage — da ti ih ne prikazujemo ponovo</span></li>
       <li><b>anketa</b><span>sessionStorage — nedovršena anketa dok se ne prijaviš; briše se kad zatvoriš karticu</span></li>
-      <li><b>fontovi i ikonice</b><span>učitavaju se sa Google Fonts i unpkg; oni ne postavljaju kolačiće</span></li>
+      <li><b>fontovi, ikonice i animacija</b><span>učitavaju se sa Google Fonts, unpkg, cdnjs i jsDelivr (magla na početnoj); oni ne postavljaju kolačiće</span></li>
     </ul>
     <div class="kol-btns">
       <button type="button" class="btn btn-ghost" data-k="detalji" aria-expanded="${detalji}">${detalji ? "Sakrij detalje" : "Detalji"}</button>
