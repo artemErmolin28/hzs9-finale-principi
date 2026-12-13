@@ -1,6 +1,6 @@
 from datetime import datetime
-from sqlalchemy import CheckConstraint, ForeignKey, LargeBinary, String, Text, UniqueConstraint, func
-from sqlalchemy.orm import Mapped, mapped_column, relationship
+from sqlalchemy import CheckConstraint, ForeignKey, LargeBinary, String, Text, UniqueConstraint, func, select
+from sqlalchemy.orm import Mapped, column_property, mapped_column, relationship
 from database import Base
 
 class User(Base):
@@ -103,20 +103,62 @@ class Signal(Base):
     autor: Mapped["User"] = relationship()
     oblast: Mapped["Oblast"] = relationship()
 
-class Mentorstvo(Base):
-    """Blind Matching par. Kad oboje prihvate, postavlja se otkljucano_at i kontakti postaju vidljivi."""
+class Clanstvo(Base):
+    """Ko je u grupi i u kojoj ulozi. Uloga pripada članstvu, ne čoveku: isti nalog je mentor u jednoj grupi,
+    a učenik u drugoj. Jedan red po osobi i grupi, pa niko ne može biti i mentor i učenik iste grupe."""
+    __tablename__ = "clanstva"
+    # tačno jedan mentor po grupi: delimičan jedinstveni indeks ux_clanstvo_jedan_mentor (pravi se u main.py)
+    __table_args__ = (CheckConstraint("uloga IN ('mentor', 'ucenik')", name="ck_clanstvo_uloga"),)
+    grupa_id: Mapped[int] = mapped_column(ForeignKey("grupe.id", ondelete="CASCADE"), primary_key=True)
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), primary_key=True, index=True)
+    uloga: Mapped[str] = mapped_column(String(10), default="ucenik")   # mentor | ucenik
+    created_at: Mapped[datetime] = mapped_column(server_default=func.now())
+    user: Mapped["User"] = relationship()
+
+def _clan(uloga: str):
+    """user_id člana sa tom ulogom, kao kolona koja se može čitati i filtrirati (M.mentor_id == x)."""
+    return lambda id_: column_property(select(Clanstvo.user_id).where(Clanstvo.grupa_id == id_, Clanstvo.uloga == uloga)
+                                       .correlate_except(Clanstvo).scalar_subquery())
+
+class Grupa(Base):
+    """Svako učenje je grupa: mentorstvo 1 na 1 (mentor + 1 učenik), radionica (mentor + N), kurs (mentor + upisani).
+    Ko je u njoj i u kojoj ulozi piše u clanstva; ovde je samo ono što je zajedničko svim vrstama.
+    Posebna polja svake vrste su u njenoj tabeli (mentorstva, radionice, kursevi), sa istim id-jem kao grupa."""
+    __tablename__ = "grupe"
+    __table_args__ = (CheckConstraint("tip IN ('mentorstvo', 'radionica', 'kurs')", name="ck_grupa_tip"),)
+    id: Mapped[int] = mapped_column(primary_key=True)
+    tip: Mapped[str] = mapped_column(String(20))
+    oblast_id: Mapped[int] = mapped_column(ForeignKey("oblasti.id"), index=True)
+    created_at: Mapped[datetime] = mapped_column(server_default=func.now())
+    oblast: Mapped["Oblast"] = relationship()
+    clanstva: Mapped[list["Clanstvo"]] = relationship(cascade="all, delete-orphan", overlaps="ucenici")
+    # učenici grupe; dodaje se Clanstvo(user_id=…), uloga je podrazumevano 'ucenik'
+    ucenici: Mapped[list["Clanstvo"]] = relationship(
+        primaryjoin="and_(Grupa.id == Clanstvo.grupa_id, Clanstvo.uloga == 'ucenik')",
+        cascade="all, delete-orphan", overlaps="clanstva")
+    mentor: Mapped["User"] = relationship(
+        secondary="clanstva", primaryjoin="and_(Grupa.id == Clanstvo.grupa_id, Clanstvo.uloga == 'mentor')",
+        secondaryjoin="Clanstvo.user_id == User.id", viewonly=True, uselist=False)
+    mentor_id = _clan("mentor")(id)
+    termini: Mapped[list["Termin"]] = relationship(cascade="all, delete-orphan", order_by="Termin.vreme")
+    __mapper_args__ = {"polymorphic_on": "tip"}
+
+    def __init__(self, mentor_id: int | None = None, ucenik_id: int | None = None, **kw):
+        super().__init__(**kw)
+        if mentor_id is not None:
+            self.clanstva.append(Clanstvo(user_id=mentor_id, uloga="mentor"))
+        if ucenik_id is not None:
+            self.clanstva.append(Clanstvo(user_id=ucenik_id, uloga="ucenik"))
+
+class Mentorstvo(Grupa):
+    """Blind Matching: grupa sa jednim mentorom i jednim učenikom. Kad oboje prihvate, postavlja se otkljucano_at
+    i kontakti postaju vidljivi. Jedno otvoreno mentorstvo po paru i oblasti proverava API."""
     __tablename__ = "mentorstva"
-    # Isti nalog može biti učenik u jednoj oblasti i mentor u drugoj (graf, ne krug) — ali nikad sam sebi mentor.
-    # Jedno otvoreno mentorstvo po paru i oblasti: delimičan jedinstveni indeks, pravi se u main.py (radi i na postojećoj bazi).
-    __table_args__ = (CheckConstraint("ucenik_id <> mentor_id", name="ck_mentorstvo_ne_sam_sebi"),
-                      CheckConstraint("status IN ('ceka', 'aktivno', 'odbijeno', 'zavrseno')", name="ck_mentorstvo_status"),
+    __table_args__ = (CheckConstraint("status IN ('ceka', 'aktivno', 'odbijeno', 'zavrseno')", name="ck_mentorstvo_status"),
                       CheckConstraint("pokrenuo IN ('ucenik', 'mentor')", name="ck_mentorstvo_pokrenuo"),
                       CheckConstraint("otkljucano_at IS NULL OR (ucenik_prihvatio_at IS NOT NULL AND mentor_prihvatio_at IS NOT NULL)",
                                       name="ck_mentorstvo_otkljucano_obostrano"))
-    id: Mapped[int] = mapped_column(primary_key=True)
-    ucenik_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"))
-    mentor_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"))
-    oblast_id: Mapped[int] = mapped_column(ForeignKey("oblasti.id"))
+    id: Mapped[int] = mapped_column(ForeignKey("grupe.id", ondelete="CASCADE"), primary_key=True)
     signal_id: Mapped[int | None] = mapped_column(ForeignKey("signali.id", ondelete="SET NULL"))
     pokrenuo: Mapped[str] = mapped_column(String(20))       # ucenik | mentor
     status: Mapped[str] = mapped_column(String(20), default="ceka")  # ceka | aktivno | odbijeno | zavrseno
@@ -124,17 +166,17 @@ class Mentorstvo(Base):
     ucenik_prihvatio_at: Mapped[datetime | None]
     mentor_prihvatio_at: Mapped[datetime | None]
     otkljucano_at: Mapped[datetime | None]
-    created_at: Mapped[datetime] = mapped_column(server_default=func.now())
-    ucenik: Mapped["User"] = relationship(foreign_keys=[ucenik_id])
-    mentor: Mapped["User"] = relationship(foreign_keys=[mentor_id])
-    oblast: Mapped["Oblast"] = relationship()
-    termini: Mapped[list["Termin"]] = relationship(cascade="all, delete-orphan", order_by="Termin.vreme")
+    ucenik_id = _clan("ucenik")(Grupa.id)
+    ucenik: Mapped["User"] = relationship(
+        secondary="clanstva", primaryjoin="and_(Mentorstvo.id == Clanstvo.grupa_id, Clanstvo.uloga == 'ucenik')",
+        secondaryjoin="Clanstvo.user_id == User.id", viewonly=True, uselist=False)
+    __mapper_args__ = {"polymorphic_identity": "mentorstvo"}
 
 class Termin(Base):
-    """Mentor predloži 1–3 termina, učenik potvrdi jedan; posle časa se označi kao održan (+poeni mentoru)."""
+    """Termin grupe. U mentorstvu: mentor predloži 1–3, učenik potvrdi jedan; posle časa se označi kao održan (+poeni mentoru)."""
     __tablename__ = "termini"
     id: Mapped[int] = mapped_column(primary_key=True)
-    mentorstvo_id: Mapped[int] = mapped_column(ForeignKey("mentorstva.id", ondelete="CASCADE"))
+    grupa_id: Mapped[int] = mapped_column(ForeignKey("grupe.id", ondelete="CASCADE"), index=True)
     vreme: Mapped[datetime]
     trajanje_min: Mapped[int] = mapped_column(default=60)
     status: Mapped[str] = mapped_column(String(20), default="predlozen")  # predlozen | potvrdjen | odrzan | otkazan | odbijen
@@ -143,21 +185,19 @@ class Termin(Base):
     napomena: Mapped[str] = mapped_column(String(500), default="")
 
 class Poruka(Base):
-    """Poruka u mentorstvu; piše se tek kad je kontakt otključan."""
+    """Poruka u razgovoru grupe; u mentorstvu se piše tek kad je kontakt otključan."""
     __tablename__ = "poruke"
     id: Mapped[int] = mapped_column(primary_key=True)
-    mentorstvo_id: Mapped[int] = mapped_column(ForeignKey("mentorstva.id", ondelete="CASCADE"), index=True)
+    grupa_id: Mapped[int] = mapped_column(ForeignKey("grupe.id", ondelete="CASCADE"), index=True)
     autor_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"))
     tekst: Mapped[str] = mapped_column(String(1000))
     created_at: Mapped[datetime] = mapped_column(server_default=func.now())
 
-class Radionica(Base):
-    """Grupna radionica: jedan mentor i 4–6 učenika sličnog nivoa."""
+class Radionica(Grupa):
+    """Grupna radionica: jedan mentor i 4–6 učenika sličnog nivoa (učenici su u clanstva)."""
     __tablename__ = "radionice"
     __table_args__ = (CheckConstraint("min_ucesnika >= 1 AND max_ucesnika >= min_ucesnika"),)
-    id: Mapped[int] = mapped_column(primary_key=True)
-    mentor_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"))
-    oblast_id: Mapped[int] = mapped_column(ForeignKey("oblasti.id"))
+    id: Mapped[int] = mapped_column(ForeignKey("grupe.id", ondelete="CASCADE"), primary_key=True)
     naslov: Mapped[str] = mapped_column(String(160))
     opis: Mapped[str] = mapped_column(Text, default="")
     nivo: Mapped[str] = mapped_column(String(20))
@@ -168,30 +208,18 @@ class Radionica(Base):
     link: Mapped[str | None] = mapped_column(String(255))   # vide ga samo mentor i prijavljeni
     uputstvo: Mapped[str] = mapped_column(Text, default="", server_default="")   # kako se pristupa / priprema; isto samo prijavljeni
     status: Mapped[str] = mapped_column(String(20), default="otvorena")  # otvorena | popunjena | odrzana | otkazana
-    created_at: Mapped[datetime] = mapped_column(server_default=func.now())
-    mentor: Mapped["User"] = relationship()
-    oblast: Mapped["Oblast"] = relationship()
-    ucesnici: Mapped[list["Ucesnik"]] = relationship(cascade="all, delete-orphan")
-
-class Ucesnik(Base):
-    __tablename__ = "ucesnici"
-    radionica_id: Mapped[int] = mapped_column(ForeignKey("radionice.id", ondelete="CASCADE"), primary_key=True)
-    user_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), primary_key=True)
-    created_at: Mapped[datetime] = mapped_column(server_default=func.now())
+    __mapper_args__ = {"polymorphic_identity": "radionica"}
 
 class Ocena(Base):
-    """Ocena koju učenik daje mentoru posle završenog mentorstva ili održane radionice (jednom po svakom)."""
+    """Ocena koju učenik daje mentoru grupe (posle časa ili održane radionice), jednom po grupi."""
     __tablename__ = "ocene"
-    __table_args__ = (UniqueConstraint("ucenik_id", "mentorstvo_id"), UniqueConstraint("ucenik_id", "radionica_id"),
+    __table_args__ = (UniqueConstraint("ucenik_id", "grupa_id", name="uq_ocena_jednom_po_grupi"),
                       CheckConstraint("zvezdice BETWEEN 1 AND 5"),
-                      CheckConstraint("ucenik_id <> mentor_id", name="ck_ocena_ne_sebi"),
-                      # ocena je tačno za jedno: mentorstvo ILI radionicu
-                      CheckConstraint("(mentorstvo_id IS NULL) <> (radionica_id IS NULL)", name="ck_ocena_tacno_jedno"))
+                      CheckConstraint("ucenik_id <> mentor_id", name="ck_ocena_ne_sebi"))
     id: Mapped[int] = mapped_column(primary_key=True)
     ucenik_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"))
     mentor_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"))
-    mentorstvo_id: Mapped[int | None] = mapped_column(ForeignKey("mentorstva.id", ondelete="CASCADE"))
-    radionica_id: Mapped[int | None] = mapped_column(ForeignKey("radionice.id", ondelete="CASCADE"))
+    grupa_id: Mapped[int] = mapped_column(ForeignKey("grupe.id", ondelete="CASCADE"), index=True)
     zvezdice: Mapped[int]
     pohvale: Mapped[str] = mapped_column(String(200), default="")   # odvojene zarezom
     komentar: Mapped[str] = mapped_column(String(500), default="")
@@ -221,13 +249,11 @@ class ModAkcija(Base):
     opis: Mapped[str] = mapped_column(String(600), default="")
     created_at: Mapped[datetime] = mapped_column(server_default=func.now())
 
-class Kurs(Base):
-    """Kurs koji mentor objavi (materijal, serija lekcija, snimci). Kad se objavi, učenici čija se
-    anketa poklapa (ista oblast i bar jedna ista tema) dobijaju obaveštenje."""
+class Kurs(Grupa):
+    """Kurs koji mentor objavi (materijal, serija lekcija, snimci); upisani učenici su u clanstva.
+    Kad se objavi, učenici čiji se signali poklapaju (ista oblast i bar jedna ista oznaka) dobijaju obaveštenje."""
     __tablename__ = "kursevi"
-    id: Mapped[int] = mapped_column(primary_key=True)
-    mentor_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"))
-    oblast_id: Mapped[int] = mapped_column(ForeignKey("oblasti.id"))
+    id: Mapped[int] = mapped_column(ForeignKey("grupe.id", ondelete="CASCADE"), primary_key=True)
     naslov: Mapped[str] = mapped_column(String(160))
     opis: Mapped[str] = mapped_column(Text, default="")
     nivo: Mapped[str] = mapped_column(String(20))
@@ -237,11 +263,8 @@ class Kurs(Base):
     link: Mapped[str | None] = mapped_column(String(255))            # materijal; vide ga samo mentor i upisani
     vodic: Mapped[str] = mapped_column(Text, default="", server_default="")   # pisani vodič "Kako se to radi"
     status: Mapped[str] = mapped_column(String(20), default="aktivan")  # aktivan | uklonjen
-    created_at: Mapped[datetime] = mapped_column(server_default=func.now())
-    mentor: Mapped["User"] = relationship()
-    oblast: Mapped["Oblast"] = relationship()
-    upisani: Mapped[list["KursUpis"]] = relationship(cascade="all, delete-orphan")
     fajlovi: Mapped[list["KursFajl"]] = relationship(cascade="all, delete-orphan", order_by="KursFajl.id")
+    __mapper_args__ = {"polymorphic_identity": "kurs"}
 
 class KursFajl(Base):
     """PDF ili PPTX prilog kursa. Čuva se u bazi (Render disk se briše pri svakom deployu)."""
@@ -252,12 +275,6 @@ class KursFajl(Base):
     tip: Mapped[str] = mapped_column(String(10))          # pdf | pptx
     velicina: Mapped[int]
     sadrzaj: Mapped[bytes] = mapped_column(LargeBinary, deferred=True)   # ne učitava se uz listu kurseva
-    created_at: Mapped[datetime] = mapped_column(server_default=func.now())
-
-class KursUpis(Base):
-    __tablename__ = "kurs_upisi"
-    kurs_id: Mapped[int] = mapped_column(ForeignKey("kursevi.id", ondelete="CASCADE"), primary_key=True)
-    user_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), primary_key=True)
     created_at: Mapped[datetime] = mapped_column(server_default=func.now())
 
 class Obavestenje(Base):
