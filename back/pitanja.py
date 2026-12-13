@@ -43,7 +43,7 @@ PITANJA = {
     ],
     "drustvene": [
         {"q": "Prvi svetski rat je počeo godine:", "options": ["1914.", "1918.", "1939."], "correct": 0},
-        {"q": "Najduža reka u Srbiji (tokom kroz Srbiju) je:", "options": ["Dunav", "Velika Morava", "Drina"], "correct": 1},
+        {"q": "Koja reka najdužim tokom teče kroz Srbiju?", "options": ["Dunav", "Velika Morava", "Drina"], "correct": 0},   # Dunav ~588 km kroz Srbiju
         {"q": "Psihologija proučava:", "options": ["stene i minerale", "ponašanje i doživljavanje čoveka", "nebeska tela"], "correct": 1},
     ],
 }
