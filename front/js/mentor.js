@@ -27,7 +27,7 @@ function renderUcenik(u, prijatelji) {
         <div class="who-text">
           <p class="eye">Učenik</p>
           <h1 class="page-title icon-text">${ic("lock", "muted")}${esc(u.anon_code)}</h1>
-          <p class="muted small">Ime i kontakt se ne vide. Kao prijatelji se dopisujete samo pod šiframa.</p>
+          <p class="muted small">Ime se vidi tek kad oboje prihvatite prijateljstvo.</p>
         </div>
         <div class="profil-akcije">${prijateljDugme(prijatelji)}${me?.anon_code === u.anon_code ? "" : reportBtn(u.anon_code, "profil učenika")}</div>
       </div>

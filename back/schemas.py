@@ -451,7 +451,8 @@ class PrijateljOut(BaseModel):
     id: int
     status: str                       # ceka | prihvaceno
     smer: str                         # primljen | poslat (dok zahtev čeka)
-    code: str                         # samo šifra, ime se nikad ne šalje
+    code: str
+    ime: str | None = None            # pravo ime tek kad oboje prihvate prijateljstvo
     oblasti: list[str] = []           # kategorije talenata iz ankete
     neprocitano: int = 0
 
@@ -463,6 +464,7 @@ class RazgovorOut(BaseModel):
     tip: str                          # prijatelj | mentor | grupa
     id: int                           # id prijateljstva, mentorstva ili grupe
     code: str
+    ime: str | None = None            # za prijatelja: pravo ime (prijateljstvo je prihvaćeno)
     naslov: str                       # "Prijatelj", naziv oblasti ili naziv radionice/kursa
     vrsta: str | None = None          # za grupu: radionica | kurs
     clanova: int = 0                  # za grupu: broj članova (mentor + učenici)

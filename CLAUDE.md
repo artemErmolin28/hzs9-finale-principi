@@ -95,7 +95,7 @@ Stanje opisano ovde: 12. 12. 2026, `main` na commitu `053d0d1`.
 
 - Tabele se prave same (`create_all`); nove kolone u postojećim tabelama se dodaju ručnim `ALTER TABLE ... ADD COLUMN IF NOT EXISTS` na vrhu `main.py` (samo PostgreSQL).
 - Vreme se čuva kao UTC bez zone (`sad()`, `u_utc()`), a šalje se sa zonom.
-- Ime, mejl, škola i kontakt se nikad ne vraćaju u javnim spiskovima, samo drugoj strani u otključanom mentorstvu.
+- Ime, mejl, škola i kontakt se nikad ne vraćaju u javnim spiskovima, samo drugoj strani u otključanom mentorstvu (a ime i prijatelju kad oboje prihvate prijateljstvo; mejl nikad).
 
 ---
 

@@ -319,11 +319,12 @@ ob_p = ok(c.get("/obavestenja", headers=P))["stavke"]; assert ob_p[0]["tip"] == 
 assert not any(o["tip"] == "prijatelj" for o in ok(c.get("/obavestenja", headers=R))["stavke"])   # pošiljaocu ne stiže
 ok(c.post("/prijatelji", headers=R, json={"code": pera_code}), 409)                # zahtev već poslat
 ok(c.post("/prijatelji", headers=P, json={"code": rada_code}), 409)                # obrnut zahtev: treba prihvatiti
+assert z["ime"] is None and all(p["ime"] is None for p in ok(c.get("/prijatelji", headers=P)))   # dok zahtev čeka, ime se ne vidi
 assert ok(c.get("/prijatelji", headers=P))[0]["smer"] == "primljen" and ok(c.get("/prijatelji", headers=P))[0]["code"] == rada_code
 ok(c.get(f"/prijatelji/{z['id']}/poruke", headers=R), 409)                         # pre prihvatanja nema razgovora
 ok(c.post(f"/prijatelji/{z['id']}/prihvati", headers=R), 409)                      # prihvata samo primalac
 ok(c.post(f"/prijatelji/{z['id']}/prihvati", headers=D), 404)
-r = ok(c.post(f"/prijatelji/{z['id']}/prihvati", headers=P)); assert r["status"] == "prihvaceno"
+r = ok(c.post(f"/prijatelji/{z['id']}/prihvati", headers=P)); assert r["status"] == "prihvaceno" and r["ime"]   # posle prihvatanja vidi se pravo ime
 ok(c.post(f"/prijatelji/{z['id']}/poruke", headers=D, json={"tekst": "Ćao"}), 404)  # tuđa veza nije vidljiva
 ok(c.post(f"/prijatelji/{z['id']}/poruke", headers=R, json={"tekst": "  Hoćeš da učimo za test?  "}))
 assert ok(c.get("/prijatelji", headers=P))[0]["neprocitano"] == 1
@@ -365,7 +366,7 @@ assert any(x["dokaz"] == "Greška u poruci" for x in ok(c.get("/admin/prijave", 
 rz = ok(c.get("/razgovori", headers=R))
 pr = [x for x in rz["stavke"] if x["tip"] == "prijatelj"]
 assert len(pr) == 1 and pr[0]["poslednja"] == "Može u utorak" and pr[0]["code"] == pera_code and pr[0]["naslov"] == "Prijatelj", rz
-assert all("ime" not in x and "email" not in x for x in ok(c.get("/prijatelji", headers=R)))
+assert all("email" not in x and (x["ime"] is None or x["status"] == "prihvaceno") for x in ok(c.get("/prijatelji", headers=R)))   # ime samo prihvaćenom prijatelju, mejl nikad
 ok(c.delete(f"/prijatelji/{z['id']}", headers=D), 404)
 ok(c.delete(f"/prijatelji/{z['id']}", headers=R))
 assert ok(c.get("/prijatelji", headers=P)) == [] and not [x for x in ok(c.get("/razgovori", headers=P))["stavke"] if x["tip"] == "prijatelj"]

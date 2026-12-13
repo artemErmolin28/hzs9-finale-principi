@@ -1689,6 +1689,7 @@ def prijatelj_out(r: models.Prijateljstvo, ja: models.User) -> schemas.Prijatelj
         neprocitano = object_session(r).query(models.PorukaPrijatelju) \
             .filter_by(prijateljstvo_id=r.id, procitana=False).filter(models.PorukaPrijatelju.autor_id != ja.id).count()
     return schemas.PrijateljOut(id=r.id, status=r.status, smer=smer, code=drugi.anon_code,
+                                ime=drugi.ime if r.status == "prihvaceno" else None,   # ime tek kad oboje kažu „da“
                                 oblasti=oblasti, neprocitano=neprocitano)
 
 @app.get("/korisnici/{code}", response_model=schemas.KorisnikJavnoOut)
@@ -1921,7 +1922,7 @@ def list_razgovori(user: models.User = Depends(current_user), db: Session = Depe
             continue
         last = db.query(PP).filter(PP.prijateljstvo_id == r.id, PP.id.notin_(skrivene(db, user, "prijatelj"))).order_by(PP.id.desc()).first()
         stavke.append(schemas.RazgovorOut(
-            tip="prijatelj", id=r.id, code=drugi.anon_code, naslov="Prijatelj",
+            tip="prijatelj", id=r.id, code=drugi.anon_code, ime=drugi.ime, naslov="Prijatelj",
             poslednja=last.tekst if last else None, vreme=last.created_at if last else r.created_at,
             neprocitano=db.query(PP).filter(PP.prijateljstvo_id == r.id, PP.procitana.is_(False), PP.autor_id != user.id).count()))
     for m in db.query(M).filter(M.otkljucano_at.isnot(None), M.status.in_(["aktivno", "zavrseno"]),

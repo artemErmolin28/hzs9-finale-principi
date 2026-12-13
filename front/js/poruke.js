@@ -26,7 +26,7 @@ function listaHtml() {
           data-otvori-tip="${r.tip}" data-otvori-id="${r.id}">
           <span class="razg-av">${avatar(r)}</span>
           <span class="razg-tekst">
-            <span class="razg-top"><span class="strong small">${r.tip === "grupa" ? esc(r.naslov) : `${ko(r)} <span class="mono xs muted">${esc(r.code)}</span>`}</span>
+            <span class="razg-top"><span class="strong small">${r.tip === "grupa" ? esc(r.naslov) : `${r.ime ? esc(r.ime) : ko(r)} <span class="mono xs muted">${esc(r.code)}</span>`}</span>
               ${r.neprocitano ? `<span class="razg-broj">${r.neprocitano}</span>` : ""}</span>
             <span class="xs muted block">${r.tip === "grupa" ? `${ko(r)} · ${brojClanova(r.clanova)}` : esc(r.naslov)}</span>
             <span class="small block razg-pregled">${r.poslednja ? esc(r.poslednja) : "Još nema poruka"}</span>
@@ -75,7 +75,7 @@ function praznoDesno() {
 async function otvori(tip, id) {
   const r = razgovori.find((x) => x.tip === tip && x.id === id);
   if (!r) return;
-  aktivan = { tip, id, code: r.code, naslov: r.naslov, vrsta: r.vrsta, clanova: r.clanova };
+  aktivan = { tip, id, code: r.code, ime: r.ime, naslov: r.naslov, vrsta: r.vrsta, clanova: r.clanova };
   poruke = [];
   izbor.aktivan = false;
   izbor.ids.clear();
@@ -88,7 +88,7 @@ async function otvori(tip, id) {
       <div class="chat-ko">
         ${avatar(r)}
         <div>
-          <p class="strong">${tip === "grupa" ? esc(r.naslov) : `${ko(r)} <span class="mono muted small">${esc(aktivan.code)}</span>`}</p>
+          <p class="strong">${tip === "grupa" ? esc(r.naslov) : `${aktivan.ime ? esc(aktivan.ime) : ko(r)} <span class="mono muted small">${esc(aktivan.code)}</span>`}</p>
           <p class="xs muted">${oblasti.length ? oblasti.map(esc).join(" · ") : "Još nije popunio anketu"}</p>
         </div>
       </div>
