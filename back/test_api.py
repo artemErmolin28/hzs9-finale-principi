@@ -441,7 +441,7 @@ ok(c.get(f"/grupe/{ms['id']}/poruke", headers=U), 404)   # mentorstvo ima svoje 
 rz = ok(c.get("/razgovori", headers=G1))["stavke"]
 assert any(x["tip"] == "grupa" and x["id"] == gr["id"] and x["vrsta"] == "radionica" and x["clanova"] == 2 for x in rz), rz
 ob = [o for o in ok(c.get("/obavestenja", headers=M))["stavke"] if o["tip"] == "poruka" and o["grupa_id"] == gr["id"]]
-assert len(ob) == 1 and not ob[0]["procitano"], ob
+assert len(ob) == 1 and ob[0]["procitano"], ob   # mentor je već otvorio razgovor, pa je pročitano
 # moje grupe: sve vrste na jednom mestu, sa mojom ulogom
 mg = ok(c.get("/grupe/moje", headers=G1)); assert [(x["tip"], x["uloga"]) for x in mg] == [("radionica", "ucenik")] and mg[0]["razgovor"], mg
 mgm = ok(c.get("/grupe/moje", headers=M)); assert {x["tip"] for x in mgm} == {"mentorstvo", "radionica", "kurs"} and all(x["uloga"] == "mentor" for x in mgm), mgm
