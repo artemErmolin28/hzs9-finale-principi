@@ -28,9 +28,8 @@ function renderUcenik(u, prijatelji) {
           <p class="eye">Učenik</p>
           <h1 class="page-title icon-text">${ic("lock", "muted")}${esc(u.anon_code)}</h1>
           <p class="muted small">Ime i kontakt se ne vide. Kao prijatelji se dopisujete samo pod šiframa.</p>
-          <div class="mt-12">${prijateljDugme(prijatelji)}</div>
         </div>
-        ${me?.anon_code === u.anon_code ? "" : reportBtn(u.anon_code, "profil učenika")}
+        <div class="profil-akcije">${prijateljDugme(prijatelji)}${me?.anon_code === u.anon_code ? "" : reportBtn(u.anon_code, "profil učenika")}</div>
       </div>
       ${u.oblasti.length ? `<div class="mt-16"><h2 class="kicker">Oblasti</h2><div class="chips chips-tight mt-8">${u.oblasti.map(tagSpan).join("")}</div></div>` : ""}
     </section>
@@ -66,9 +65,8 @@ async function render() {
           <p class="eye">Mentor</p>
           <h1 class="page-title icon-text">${ic("lock", "muted")}${esc(p.anon_code)}</h1>
           <p class="muted small">Ime, škola i grad se otkrivaju tek kad oboje prihvatite mentorstvo.</p>
-          ${me ? `<div class="mt-12">${prijateljDugme(prijatelji)}</div>` : ""}
         </div>
-        ${ja ? "" : reportBtn(p.anon_code, "profil mentora")}
+        <div class="profil-akcije">${me ? prijateljDugme(prijatelji) : ""}${ja ? "" : reportBtn(p.anon_code, "profil mentora")}</div>
       </div>
       <dl class="profil-stats mt-16">
         <div><dt>Poeni od rada</dt><dd>${ic("trophy", "c-success")}${st.poeni}</dd></div>
