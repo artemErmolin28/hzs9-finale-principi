@@ -118,7 +118,7 @@ class VestinaIn(BaseModel):
     oblast: str = Field(description="slug oblasti, npr. 'programiranje'")
     uloga: Uloga
     nivo: Nivo
-    teme: str = Field("", max_length=255)
+    teme: str = Field("", max_length=1000)
 
 class ProfilIn(BaseModel):
     stilovi: list[Stil] = Field(min_length=1, max_length=6)

@@ -65,7 +65,7 @@ class Vestina(Base):
     oblast_id: Mapped[int] = mapped_column(ForeignKey("oblasti.id"))
     uloga: Mapped[str] = mapped_column(String(20))          # zna (veštine iz ankete) | predaje (mentor) | uci (staro)
     nivo: Mapped[str] = mapped_column(String(20))           # pocetni | srednji | napredni
-    teme: Mapped[str] = mapped_column(String(255), default="")
+    teme: Mapped[str] = mapped_column(String(1000), default="")
     verifikacija: Mapped[str] = mapped_column(String(20), default="nema")  # nema | ceka | potvrdjena | odbijena
     dokaz: Mapped[str | None] = mapped_column(String(500))  # link na portfolio ili "mini-test"
 

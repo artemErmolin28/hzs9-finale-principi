@@ -2,15 +2,15 @@
 // id-jevi oblasti, nivoa i stilova moraju da se slažu sa back/main.py (OBLASTI) i back/schemas.py (Nivo, Stil).
 
 const CATEGORIES = [
-  { id: "it", label: "IT", icon: "code-xml", subtags: ["React / Web Dev", "JavaScript", "Python", "Java", "C++ i algoritmi", "Baze podataka"] },
-  { id: "dizajn", label: "Dizajn", icon: "pen-tool", subtags: ["UI/UX u Figmi", "Grafički dizajn", "Brendiranje"] },
-  { id: "umetnost", label: "Umetnost", icon: "palette", subtags: ["Gitara", "Crtanje", "Fotografija"] },
-  { id: "nauka", label: "Nauka", icon: "atom", subtags: ["Priprema za prijemni iz matematike", "Matematika za školu", "Fizika", "Hemija", "Biologija"] },
-  { id: "biznis", label: "Biznis", icon: "briefcase", subtags: ["Preduzetništvo", "Marketing", "Lične finansije"] },
-  { id: "jezici", label: "Jezici", icon: "languages", subtags: ["Konverzacijski engleski", "Nemački A1–B1", "Španski", "Francuski", "Srpski — esej i pravopis"] },
-  { id: "sport", label: "Sport", icon: "dumbbell", subtags: ["Kondicioni trening", "Košarka", "Šah"] },
-  { id: "zanati", label: "Zanati", icon: "wrench", subtags: ["Elektronika i Arduino", "Stolarija", "3D štampa"] },
-  { id: "drustvene", label: "Društvene nauke", icon: "landmark", subtags: ["Istorija", "Geografija", "Psihologija", "Filozofija"] },
+  { id: "it", label: "IT", icon: "code-xml", subtags: ["React / Web Dev", "JavaScript", "TypeScript", "HTML i CSS", "Python", "Java", "C", "C++ i algoritmi", "C#", "PHP", "Kotlin i Android", "Swift i iOS", "Flutter", "Node.js", "Baze podataka", "Git i GitHub", "Linux", "Mreže", "Sajber bezbednost", "Mašinsko učenje", "Analiza podataka", "Excel", "Razvoj igara (Unity)", "Takmičarsko programiranje"] },
+  { id: "dizajn", label: "Dizajn", icon: "pen-tool", subtags: ["UI/UX u Figmi", "Grafički dizajn", "Brendiranje", "Ilustracija", "Tipografija", "Photoshop", "Illustrator", "Motion dizajn", "3D modelovanje (Blender)", "Web dizajn", "Dizajn enterijera", "Modni dizajn"] },
+  { id: "umetnost", label: "Umetnost", icon: "palette", subtags: ["Gitara", "Klavir", "Bubnjevi", "Violina", "Pevanje", "Teorija muzike", "Produkcija muzike", "Crtanje", "Slikanje", "Fotografija", "Montaža videa", "Gluma", "Ples", "Kreativno pisanje"] },
+  { id: "nauka", label: "Nauka", icon: "atom", subtags: ["Priprema za prijemni iz matematike", "Matematika za školu", "Fizika", "Hemija", "Biologija", "Statistika", "Astronomija", "Ekologija", "Matematička takmičenja", "Medicina — priprema za prijemni"] },
+  { id: "biznis", label: "Biznis", icon: "briefcase", subtags: ["Preduzetništvo", "Marketing", "Lične finansije", "Društvene mreže", "Prodaja", "Računovodstvo", "Ekonomija", "Investiranje", "Javni nastup", "Pisanje CV-ja i intervju", "Vođenje projekata"] },
+  { id: "jezici", label: "Jezici", icon: "languages", subtags: ["Konverzacijski engleski", "Engleski — gramatika", "Engleski — IELTS/TOEFL", "Nemački A1–B1", "Nemački B2+", "Španski", "Francuski", "Italijanski", "Ruski", "Portugalski", "Kineski", "Japanski", "Korejski", "Turski", "Arapski", "Grčki", "Švedski", "Norveški", "Holandski", "Poljski", "Češki", "Mađarski", "Latinski", "Znakovni jezik", "Srpski — esej i pravopis", "Srpski — književnost"] },
+  { id: "sport", label: "Sport", icon: "dumbbell", subtags: ["Kondicioni trening", "Teretana", "Trčanje", "Fudbal", "Košarka", "Odbojka", "Rukomet", "Tenis", "Stoni tenis", "Plivanje", "Borilačke veštine", "Joga", "Biciklizam", "Šah", "Ishrana sportista"] },
+  { id: "zanati", label: "Zanati", icon: "wrench", subtags: ["Elektronika i Arduino", "Raspberry Pi", "Robotika", "Stolarija", "3D štampa", "Popravka telefona i računara", "Šivenje", "Kuvanje", "Pečenje i poslastičarstvo", "Keramika", "Popravka bicikla", "Baštovanstvo"] },
+  { id: "drustvene", label: "Društvene nauke", icon: "landmark", subtags: ["Istorija", "Geografija", "Psihologija", "Filozofija", "Sociologija", "Politika i građansko", "Pravo", "Logika", "Debata", "Istorija umetnosti"] },
 ];
 
 const LEVELS = [

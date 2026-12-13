@@ -15,7 +15,6 @@ const app = document.getElementById("app");
 const mentor = () => mode() === "mentor";
 
 function stepOne() {
-  const tags = CATEGORIES.filter((c) => categories.includes(c.id)).flatMap((c) => c.subtags);
   return `<section>
     <h1 class="page-title">${mentor() ? "Šta želiš da predaješ?" : "Šta već znaš?"}</h1>
     <p class="muted small mt-4">${mentor() ? "Izaberi jednu ili više oblasti." : "Izaberi oblasti u kojima već nešto znaš. Šta želiš da naučiš napisaćeš u signalu."}</p>
@@ -25,7 +24,9 @@ function stepOne() {
     ${mentor() ? "" : `<button type="button" class="pick pick-nula mt-12 ${odNule ? "on" : ""}" aria-pressed="${odNule}" data-a="nula">${ic("sprout", "icon-lg c-primary")}<span><span class="pick-title">Još ne znam ništa</span><span class="muted xs">Počinjem od nule, i to je sasvim u redu.</span></span></button>`}
     ${categories.length ? `<div class="mt-24">
       <h2 class="small strong">${mentor() ? "Uže oblasti (opciono)" : "Šta tačno znaš (opciono)"}</h2>
-      <div class="chips mt-8">${tags.map((t) => `<button type="button" class="chip ${subtags.includes(t) ? "on" : ""}" aria-pressed="${subtags.includes(t)}" data-sub="${t}">${t}</button>`).join("")}</div>
+      ${CATEGORIES.filter((c) => categories.includes(c.id)).map((c) => `
+        <h3 class="xs muted mt-12">${c.label}</h3>
+        <div class="chips chips-tight mt-4">${c.subtags.map((t) => `<button type="button" class="chip ${subtags.includes(t) ? "on" : ""}" aria-pressed="${subtags.includes(t)}" data-sub="${t}">${t}</button>`).join("")}</div>`).join("")}
     </div>` : ""}
   </section>`;
 }

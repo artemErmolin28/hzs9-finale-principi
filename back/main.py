@@ -45,6 +45,7 @@ with engine.begin() as conn:
     # baza napravljena pre više stilova učenja: stil je bio varchar(20); create_all ne menja postojeće kolone
     if engine.dialect.name == "postgresql":
         conn.execute(text("ALTER TABLE vibe_profili ALTER COLUMN stil TYPE varchar(120)"))
+        conn.execute(text("ALTER TABLE vestine ALTER COLUMN teme TYPE varchar(1000)"))  # više užih tema po oblasti
         # nalozi napravljeni pre potvrde emaila važe kao potvrđeni
         conn.execute(text("ALTER TABLE users ADD COLUMN IF NOT EXISTS verifikovan boolean NOT NULL DEFAULT true"))
         conn.execute(text("ALTER TABLE users ADD COLUMN IF NOT EXISTS godine integer"))
