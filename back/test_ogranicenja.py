@@ -23,23 +23,33 @@ def primljeno(opis, obj):
     s.add(obj); s.commit(); print("OK primljeno:", opis)
 M = lambda **k: models.Mentorstvo(**{"ucenik_id": a.id, "mentor_id": b.id, "oblast_id": it.id, "pokrenuo": "ucenik", **k})
 rez = [
-    odbijeno("mentor sam sebi", M(mentor_id=a.id)),
+    odbijeno("mentor sam sebi (ista osoba dvaput u grupi)", M(mentor_id=a.id)),
     odbijeno("nepoznat status mentorstva", M(status="nesto")),
     odbijeno("otključano bez obostranog prihvatanja", M(otkljucano_at=main.sad())),
 ]
-primljeno("prvo otvoreno mentorstvo Ana→Bojan (IT)", M())
-rez.append(odbijeno("drugo otvoreno mentorstvo isti par i oblast", M()))
-primljeno("obrnuto: Bojan uči od Ane (graf, ne krug)", M(ucenik_id=b.id, mentor_id=a.id))
-s.query(models.Mentorstvo).filter_by(ucenik_id=a.id).update({"status": "zavrseno"}); s.commit()
-primljeno("novo mentorstvo istog para posle završenog", M())
+primljeno("mentorstvo Ana uči od Bojana (IT)", M())
+primljeno("obrnuto: Bojan uči od Ane (graf, ne krug: uloga je u članstvu)", M(ucenik_id=b.id, mentor_id=a.id))
+g = s.query(models.Mentorstvo).filter(models.Mentorstvo.ucenik_id == a.id).one()
+c = u("ceca@x")
+rez += [
+    odbijeno("drugi mentor u istoj grupi", models.Clanstvo(grupa_id=g.id, user_id=c.id, uloga="mentor")),
+    odbijeno("nepoznata uloga u grupi", models.Clanstvo(grupa_id=g.id, user_id=c.id, uloga="gost")),
+]
+try:
+    s.execute(text("INSERT INTO grupe (tip, oblast_id) VALUES ('zurka', :o)"), {"o": it.id}); s.commit()
+    print("GREŠKA — baza je primila: nepoznata vrsta grupe"); rez.append(False)
+except IntegrityError:
+    s.rollback(); print("OK odbijeno: nepoznata vrsta grupe"); rez.append(True)
 rez += [
     odbijeno("prijateljstvo sa samim sobom", models.Prijateljstvo(od_id=a.id, za_id=a.id)),
 ]
 primljeno("prijateljstvo Ana→Bojan", models.Prijateljstvo(od_id=a.id, za_id=b.id))
+primljeno("Ana ocenjuje Bojana za njihovu grupu", models.Ocena(ucenik_id=a.id, mentor_id=b.id, grupa_id=g.id, zvezdice=5))
 rez += [
     odbijeno("isto prijateljstvo u obrnutom smeru", models.Prijateljstvo(od_id=b.id, za_id=a.id)),
-    odbijeno("ocena i za mentorstvo i bez ičega", models.Ocena(ucenik_id=a.id, mentor_id=b.id, zvezdice=5)),
-    odbijeno("ocena samom sebi", models.Ocena(ucenik_id=a.id, mentor_id=a.id, mentorstvo_id=1, zvezdice=5)),
+    odbijeno("ocena bez grupe", models.Ocena(ucenik_id=a.id, mentor_id=b.id, zvezdice=5)),
+    odbijeno("druga ocena za istu grupu", models.Ocena(ucenik_id=a.id, mentor_id=b.id, grupa_id=g.id, zvezdice=4)),
+    odbijeno("ocena samom sebi", models.Ocena(ucenik_id=a.id, mentor_id=a.id, grupa_id=g.id, zvezdice=5)),
     odbijeno("potvrđena veština koju ne predaje", models.Vestina(user_id=a.id, oblast_id=it.id, uloga="zna", nivo="srednji", verifikacija="potvrdjena")),
     odbijeno("nepoznat nivo signala", models.Signal(user_id=a.id, oblast_id=it.id, naslov="x", nivo="ekspert")),
 ]
