@@ -440,7 +440,8 @@ assert [x["tekst"] for x in p1] == ["Zdravo svima!", "Ponesite laptop."] and p1[
 assert not ok(c.get(f"/grupe/{gr['id']}/poruke", headers=M))[0]["autor"].startswith("Mentor"), "učenik nije mentor"
 ok(c.get(f"/grupe/{gr['id']}/poruke", headers=U), 404)
 cl = ok(c.get(f"/grupe/{gr['id']}/clanovi", headers=G1))                 # članovi: mentor prvi, samo šifre, ja označen
-assert cl[0]["uloga"] == "mentor" and any(x["ja"] for x in cl) and all(set(x) == {"code", "uloga", "ja"} for x in cl), cl
+assert cl[0]["uloga"] == "mentor" and any(x["ja"] for x in cl) and all(set(x) == {"code", "uloga", "ja", "ime"} and "email" not in x for x in cl), cl
+assert all(x["ime"] is None for x in cl), "ime samo prijateljima, a G1 ovde nema prijatelja"
 ok(c.get(f"/grupe/{gr['id']}/clanovi", headers=U), 404)                  # ko nije član ne vidi spisak
 ok(c.post(f"/grupe/{gr['id']}/poruke", headers=U, json={"tekst": "upad"}), 404)
 ok(c.get(f"/grupe/{ms['id']}/poruke", headers=U), 404)   # mentorstvo ima svoje rute (otključavanje)

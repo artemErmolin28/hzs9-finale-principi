@@ -460,6 +460,7 @@ class ClanOut(BaseModel):
     code: str
     uloga: str                        # mentor | ucenik
     ja: bool = False
+    ime: str | None = None            # pravo ime samo ako ste prihvaćeni prijatelji
 
 class KorisnikJavnoOut(BaseModel):
     anon_code: str

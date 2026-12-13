@@ -1855,7 +1855,11 @@ def list_clanovi(id: int, user: models.User = Depends(current_user), db: Session
     g = grupa_za_razgovor(db, id, user)
     clanovi = [c for c in g.clanstva if not je_banovan(c.user)]
     clanovi.sort(key=lambda c: (c.uloga != "mentor", c.created_at or sad()))
-    return [schemas.ClanOut(code=c.user.anon_code, uloga=c.uloga, ja=c.user_id == user.id) for c in clanovi]
+    P = models.Prijateljstvo
+    prijatelji = {r.za_id if r.od_id == user.id else r.od_id for r in db.query(P).filter(
+        P.status == "prihvaceno", or_(P.od_id == user.id, P.za_id == user.id))}
+    return [schemas.ClanOut(code=c.user.anon_code, uloga=c.uloga, ja=c.user_id == user.id,
+                            ime=c.user.ime if c.user_id in prijatelji else None) for c in clanovi]
 
 @app.get("/grupe/{id}/poruke", response_model=list[schemas.PorukaOut])
 def list_poruke_grupe(id: int, user: models.User = Depends(current_user), db: Session = Depends(get_db)):

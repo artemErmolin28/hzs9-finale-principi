@@ -89,13 +89,13 @@ const brojClanova = (n) => `${n} ${n % 10 === 1 && n % 100 !== 11 ? "član" : n 
 // Broj članova kao dugme: otvara spisak šifara (samo za članove radionice ili kursa)
 const clanoviBtn = (id, tekst, ikona = true) => `<button type="button" class="clanovi-btn" data-clanovi="${id}" title="Pogledaj članove">${ikona ? ic("users") : ""}${tekst}</button>`;
 async function openClanovi(id) {
-  const m = openModal({ title: "Članovi", description: "Vide se samo šifre. Klikni na šifru za profil." });
+  const m = openModal({ title: "Članovi", description: "Vide se šifre, a imena samo tvojih prijatelja. Klikni na šifru za profil." });
   m.body.innerHTML = `<p class="muted small">Učitavam…</p>`;
   try {
     const lista = await api(`/grupe/${id}/clanovi`);
     m.body.innerHTML = `<ul class="clanovi-lista">${lista.map((c) => `<li>
       ${geoAvatar(c.code, "avatar-sm")}
-      ${c.ja ? `<span class="strong small">Ti <span class="mono muted">${esc(c.code)}</span></span>` : `<a href="${mentorHref(c.code)}" class="who-link strong small">${esc(c.code)}</a>`}
+      ${c.ja ? `<span class="strong small">Ti <span class="mono muted">${esc(c.code)}</span></span>` : c.ime ? `<a href="${mentorHref(c.code)}" class="who-link strong small">${esc(c.ime)} <span class="mono muted">${esc(c.code)}</span></a> <span class="tag">Prijatelj</span>` : `<a href="${mentorHref(c.code)}" class="who-link strong small">${esc(c.code)}</a>`}
       ${c.uloga === "mentor" ? `<span class="tag">Mentor</span>` : ""}</li>`).join("")}</ul>`;
   } catch (e) {
     m.body.innerHTML = `<p class="small">${esc(e.message)}</p>`;
