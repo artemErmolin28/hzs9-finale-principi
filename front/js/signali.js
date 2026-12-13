@@ -266,6 +266,33 @@ function prviKoraci(kljuc, stavke) {
       ${x.gotovo ? "" : x.akcija}</li>`).join("")}</ol>
   </section>`;
 }
+// Mentorstvo koje čeka MOJU potvrdu (druga strana je već prihvatila): ističe se na vrhu strane, jer je to
+// jedini korak koji se lako propusti — bez njega se kontakt ne otključava.
+const cekaMene = (m) => m.status === "ceka" && !(m.moja_uloga === "ucenik" ? m.ucenik_prihvatio : m.mentor_prihvatio);
+
+function potvrdaBaner(m, signali = []) {
+  const ucenik = m.moja_uloga === "ucenik";
+  const s = signali.find((x) => x.id === m.signal_id);
+  const sta = ucenik
+    ? `<strong>Mentor ${esc(m.druga_strana_code)}</strong> je prihvatio ${s ? `tvoj signal „${esc(s.opis?.trim() || s.naslov)}“` : "tvoj zahtev"}`
+    : `<strong>Učenik ${esc(m.druga_strana_code)}</strong> traži mentorstvo — ${esc(m.oblast.naziv)}`;
+  return `<li class="potvrda" id="potvrda-${m.id}">
+    ${geoAvatar(m.druga_strana_code, "avatar-sm")}
+    <div class="potvrda-txt">
+      <p class="xs strong c-accent">Čeka tvoju potvrdu</p>
+      <p class="small">${sta}${m.skor ? ` <span class="muted xs">· poklapanje ${Math.round(m.skor * 100)}%</span>` : ""}</p>
+      <p class="xs muted mt-4">${ucenik ? "Ti biraš: kad prihvatiš, oboje vidite ime i kontakt i dogovarate prvi čas. Do tada mentor ne zna ko si." : "Kad prihvatiš, oboje vidite ime i kontakt. Do tada učenik ne zna ko si."}
+        ${ucenik ? `<a href="${mentorHref(m.druga_strana_code)}">Pogledaj profil mentora</a>` : ""}</p>
+    </div>
+    <div class="potvrda-akcije">
+      <button type="button" class="btn btn-ghost" data-m="odbij" data-id="${m.id}">${ic("x")}Odbij</button>
+      <button type="button" class="btn btn-primary" data-m="prihvati" data-id="${m.id}">${ic("check")}${ucenik ? "Prihvati mentora" : "Prihvati učenika"}</button>
+    </div>
+  </li>`;
+}
+const potvrdeHtml = (lista, signali) => (lista.length
+  ? `<section id="potvrde" aria-label="Čeka tvoju potvrdu"><ul class="potvrde">${lista.map((m) => potvrdaBaner(m, signali)).join("")}</ul></section>` : "");
+
 const imaZakazan = (m) => m.status === "zavrseno" || m.termini.some((t) => ["potvrdjen", "odrzan"].includes(t.status));
 
 // ---------- Mod Učenik ----------
@@ -277,7 +304,8 @@ function signalRow(s, { ja = false, akcija = "" } = {}) {
       ? `<a class="sig-status" href="/grupe#r-${s.grupa_id}">${ic("circle-check")}Prijavljen si na radionicu za ovaj signal</a>`
       : `<a class="sig-status sig-poziv" href="/grupe#r-${s.grupa_id}">${ic("users")}Mentor te je pozvao u grupnu radionicu — pogledaj</a>`
     : s.grupa_id ? `<span class="sig-status sig-poziv">${ic("users")}Pozvan u radionicu</span>`
-    : s.status === "preuzet" ? `<span class="sig-status">${ic("circle-check")}Mentor je prihvatio — potvrdi gore u „Moja mentorstva“</span>` : "";
+    : s.status === "preuzet" && ja ? `<a class="sig-status" href="#potvrde">${ic("circle-check")}Mentor je prihvatio — potvrdi ga na vrhu strane</a>`
+    : s.status === "preuzet" ? `<span class="sig-status">${ic("circle-check")}Mentor je prihvatio</span>` : "";
   return `<li class="sig-row">
     <div class="sig-who">
       ${geoAvatar(s.autor_code, "avatar-sm")}
@@ -303,6 +331,7 @@ const sigHead = `<li class="sig-row sig-head" aria-hidden="true"><span>Učenik</
 async function studentDashboard() {
   const [mentorstva, signali] = await Promise.all([me ? api("/mentorstva") : [], me ? api("/signali/moji") : []]);
   const moja = mentorstva.filter((m) => m.moja_uloga === "ucenik");
+  const potvrde = moja.filter(cekaMene);
   const aktivni = signali.filter((s) => s.status === "otvoren" || s.status === "preuzet");
 
   return `<div class="stack-lg">
@@ -314,6 +343,8 @@ async function studentDashboard() {
       </div>
       <div class="card-btns">${arhivaDugme()}<button type="button" class="btn btn-primary" data-a="signal">${ic("plus")}Pošalji signal</button></div>
     </div>
+
+    ${potvrdeHtml(potvrde, signali)}
 
     ${!me ? loginNeeded("slanje signala") : prviKoraci("ucenik", [
       { gotovo: !!me.profil, naslov: "Popuni anketu", opis: "Tri pitanja o tome šta već znaš — mentor to vidi uz signal.", akcija: `<a href="/anketa" class="btn btn-outline btn-sm">Anketa</a>` },
@@ -377,6 +408,7 @@ async function mentorDashboard() {
   ]);
   me = ja;
   const moja = mentorstva.filter((m) => m.moja_uloga === "mentor" && m.status !== "odbijeno");
+  const potvrde = moja.filter(cekaMene);
   const st = me.statistika;
   const predaje = me.vestine.filter((v) => v.uloga === "predaje");
   const potvrdjene = predaje.filter((v) => v.verifikacija === "potvrdjena");
@@ -394,6 +426,8 @@ async function mentorDashboard() {
       </div>
       <div class="card-btns">${arhivaDugme()}<button type="button" class="btn btn-outline" data-a="signal" title="I mentor može nešto da uči — signal te prebacuje u režim Učenik">${ic("radio")}I ja želim da učim</button></div>
     </div>
+
+    ${potvrdeHtml(potvrde)}
 
     ${prviKoraci("mentor", [
       { gotovo: potvrdjene.length > 0, naslov: "Potvrdi oblast", opis: "Mini-test od 3 pitanja ili sertifikat — +50 poena.", akcija: `<button type="button" class="btn btn-outline btn-sm" data-a="verify">Potvrdi</button>` },
@@ -754,7 +788,7 @@ app.addEventListener("click", async (e) => {
   if (d.m === "zavrsi" && d.uloga === "mentor") return openZavrsi(Number(d.id), !!d.signal);
   if (d.a === "arhiva") return openArhiva();
   if (d.m) {
-    const poruke = { prihvati: "Prihvaćeno", odbij: "Odbijeno", zavrsi: "Mentorstvo je završeno" };
+    const poruke = { prihvati: "Prihvaćeno — kontakt je otključan, dogovorite prvi čas", odbij: "Odbijeno", zavrsi: "Mentorstvo je završeno" };
     return act(() => api(`/mentorstva/${d.id}/${d.m}`, { method: "POST" }), poruke[d.m]);
   }
   if (d.cancel) return act(() => api(`/signali/${d.cancel}/otkazi`, { method: "POST" }), "Signal je otkazan");
