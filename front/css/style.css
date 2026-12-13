@@ -861,10 +861,13 @@ details > summary { cursor: pointer; }
 /* Mirna magla u bojama teme vidi se odmah (i uz "smanji pokrete"); pokretna (canvas) se pretopi preko nje kad se učita */
 #magla {
   --m1: #d7eeec; --m2: #b4e4df; --m3: #8acfd6;
-  /* završava se na dnu hero dela kao ranije; samo poslednjih ~120px blago nestaje, da se ne vidi ivica */
+  /* završava se na dnu hero dela kao ranije. Donjih ~45% nestaje po zaobljenoj krivi (sporo počne, sporo završi):
+     linearni prelaz se naglo zaustavi na dnu i oko to vidi kao liniju */
+  --magla-kraj: linear-gradient(to bottom, #000 55%, rgb(0 0 0 / 0.93) 62%, rgb(0 0 0 / 0.8) 69%, rgb(0 0 0 / 0.62) 76%,
+    rgb(0 0 0 / 0.42) 83%, rgb(0 0 0 / 0.24) 89%, rgb(0 0 0 / 0.1) 94%, rgb(0 0 0 / 0.03) 97.5%, transparent 100%);
   position: absolute; inset: 0; z-index: -1; overflow: hidden; pointer-events: none;
-  -webkit-mask-image: linear-gradient(to bottom, #000 calc(100% - 120px), transparent);
-  mask-image: linear-gradient(to bottom, #000 calc(100% - 120px), transparent);
+  -webkit-mask-image: var(--magla-kraj);
+  mask-image: var(--magla-kraj);
   background:
     radial-gradient(55% 70% at 18% 28%, color-mix(in srgb, var(--m1) 90%, transparent), transparent 70%),
     radial-gradient(45% 60% at 78% 22%, color-mix(in srgb, var(--m3) 45%, transparent), transparent 70%),
