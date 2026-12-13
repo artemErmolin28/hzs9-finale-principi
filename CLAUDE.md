@@ -62,7 +62,7 @@ Stanje opisano ovde: 12. 12. 2026, `main` na commitu `053d0d1`.
 │   ├── requirements.txt
 │   └── .env.example
 └── front/
-    ├── index.html            # početna: hero, brojke sa /javno/statistika, 8 oblasti → /kursevi?oblast=
+    ├── index.html            # početna: hero, brojke sa /javno/statistika, 9 oblasti → /kursevi?oblast=
     ├── signali.html          # (bivše istrazi) učenik: mentori, signali, mentorstva; mentor: tabla signala i učenici
     ├── grupe.html            # grupne radionice
     ├── kursevi.html          # kursevi i vodiči
@@ -164,7 +164,7 @@ Objava: push na `main` → GitHub Actions šalje `front/` na Loopiu, Render sam 
 **Izgled i ostalo**
 - Dizajn: topla pozadina, tirkizni akcenat, „manje kutija“ (meke kartice), tamna tema (prati sistem, menja se u meniju).
 - Na telefonu donja traka sa navigacijom; kostur pri učitavanju.
-- Početna: osam oblasti vode na `/kursevi?oblast=`, brojke sa `/javno/statistika` (sakrivene ako je server nedostupan ili su sve nula).
+- Početna: devet oblasti vode na `/kursevi?oblast=`, brojke sa `/javno/statistika` (sakrivene ako je server nedostupan ili su sve nula).
 - Obaveštenje o kolačićima (samo neophodni), link „Kolačići“ u podnožju.
 - SEO: og:image i Twitter kartica na svim javnim stranama, `robots.txt` (bez `/admin`), `sitemap.xml`, canonical linkovi.
 - Adrese bez `.html`; stara `/istrazi` preusmerava na `/signali`.

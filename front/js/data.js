@@ -2,14 +2,15 @@
 // id-jevi oblasti, nivoa i stilova moraju da se slažu sa back/main.py (OBLASTI) i back/schemas.py (Nivo, Stil).
 
 const CATEGORIES = [
-  { id: "it", label: "IT", icon: "code-xml", subtags: ["React / Web Dev", "Python", "C++ i algoritmi", "Baze podataka"] },
+  { id: "it", label: "IT", icon: "code-xml", subtags: ["React / Web Dev", "JavaScript", "Python", "Java", "C++ i algoritmi", "Baze podataka"] },
   { id: "dizajn", label: "Dizajn", icon: "pen-tool", subtags: ["UI/UX u Figmi", "Grafički dizajn", "Brendiranje"] },
   { id: "umetnost", label: "Umetnost", icon: "palette", subtags: ["Gitara", "Crtanje", "Fotografija"] },
-  { id: "nauka", label: "Nauka", icon: "atom", subtags: ["Priprema za prijemni iz matematike", "Fizika", "Hemija"] },
+  { id: "nauka", label: "Nauka", icon: "atom", subtags: ["Priprema za prijemni iz matematike", "Matematika za školu", "Fizika", "Hemija", "Biologija"] },
   { id: "biznis", label: "Biznis", icon: "briefcase", subtags: ["Preduzetništvo", "Marketing", "Lične finansije"] },
-  { id: "jezici", label: "Jezici", icon: "languages", subtags: ["Konverzacijski engleski", "Nemački A1–B1", "Srpski — esej i pravopis"] },
+  { id: "jezici", label: "Jezici", icon: "languages", subtags: ["Konverzacijski engleski", "Nemački A1–B1", "Španski", "Francuski", "Srpski — esej i pravopis"] },
   { id: "sport", label: "Sport", icon: "dumbbell", subtags: ["Kondicioni trening", "Košarka", "Šah"] },
   { id: "zanati", label: "Zanati", icon: "wrench", subtags: ["Elektronika i Arduino", "Stolarija", "3D štampa"] },
+  { id: "drustvene", label: "Društvene nauke", icon: "landmark", subtags: ["Istorija", "Geografija", "Psihologija", "Filozofija"] },
 ];
 
 const LEVELS = [
@@ -59,7 +60,9 @@ function matchReasons(mentor, ja) {
 
 const KEYWORDS = [
   { words: ["c++", "rekurzi", "algorit", "takmičenj"], category: "it", tag: "C++ i algoritmi" },
-  { words: ["react", "sajt", "web", "html", "javascript"], category: "it", tag: "React / Web Dev" },
+  { words: ["react", "sajt", "web", "html"], category: "it", tag: "React / Web Dev" },
+  { words: ["javascript"], category: "it", tag: "JavaScript" },
+  { words: ["java "], category: "it", tag: "Java" },
   { words: ["python", "pajton"], category: "it", tag: "Python" },
   { words: ["sql", "baz"], category: "it", tag: "Baze podataka" },
   { words: ["figm", "ui", "ux", "prototip", "dizajn"], category: "dizajn", tag: "UI/UX u Figmi" },
@@ -69,11 +72,19 @@ const KEYWORDS = [
   { words: ["matemati", "prijemni", "trigonom", "jednačin"], category: "nauka", tag: "Priprema za prijemni iz matematike" },
   { words: ["fizik", "hitac", "sila"], category: "nauka", tag: "Fizika" },
   { words: ["hemij"], category: "nauka", tag: "Hemija" },
+  { words: ["biologij", "ćelij", "genetik"], category: "nauka", tag: "Biologija" },
+  { words: ["kontrolni", "razlomk", "pismeni iz mat"], category: "nauka", tag: "Matematika za školu" },
   { words: ["biznis", "startap", "preduzet"], category: "biznis", tag: "Preduzetništvo" },
   { words: ["marketing", "instagram"], category: "biznis", tag: "Marketing" },
   { words: ["englesk", "english", "intervju"], category: "jezici", tag: "Konverzacijski engleski" },
   { words: ["nemačk", "nemack"], category: "jezici", tag: "Nemački A1–B1" },
   { words: ["esej", "pravopis"], category: "jezici", tag: "Srpski — esej i pravopis" },
+  { words: ["španski", "spanski"], category: "jezici", tag: "Španski" },
+  { words: ["francusk"], category: "jezici", tag: "Francuski" },
+  { words: ["istorij"], category: "drustvene", tag: "Istorija" },
+  { words: ["geografij"], category: "drustvene", tag: "Geografija" },
+  { words: ["psihologij"], category: "drustvene", tag: "Psihologija" },
+  { words: ["filozofij"], category: "drustvene", tag: "Filozofija" },
   { words: ["šah", "sah"], category: "sport", tag: "Šah" },
   { words: ["trening", "kondicij"], category: "sport", tag: "Kondicioni trening" },
   { words: ["arduino", "elektronik", "senzor"], category: "zanati", tag: "Elektronika i Arduino" },

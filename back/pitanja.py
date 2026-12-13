@@ -41,6 +41,11 @@ PITANJA = {
         {"q": "Na Arduino ploči funkcija loop():", "options": ["izvršava se jednom", "ponavlja se neprekidno", "briše program"], "correct": 1},
         {"q": "Najčešći materijal za početnike u 3D štampi je:", "options": ["PLA", "čelik", "staklo"], "correct": 0},
     ],
+    "drustvene": [
+        {"q": "Prvi svetski rat je počeo godine:", "options": ["1914.", "1918.", "1939."], "correct": 0},
+        {"q": "Najduža reka u Srbiji (tokom kroz Srbiju) je:", "options": ["Dunav", "Velika Morava", "Drina"], "correct": 1},
+        {"q": "Psihologija proučava:", "options": ["stene i minerale", "ponašanje i doživljavanje čoveka", "nebeska tela"], "correct": 1},
+    ],
 }
 
 PROLAZ = 2   # najmanje tačnih odgovora za položenu proveru

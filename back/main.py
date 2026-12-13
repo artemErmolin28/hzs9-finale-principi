@@ -12,7 +12,7 @@ from database import Base, engine, get_db, SessionLocal
 import models, posta, schemas, slicnost
 from pitanja import PITANJA, PROLAZ
 
-# Osam oblasti talenata — isto kao CATEGORIES u front/js/data.js (slug = id na frontu)
+# Devet oblasti talenata — isto kao CATEGORIES u front/js/data.js (slug = id na frontu)
 OBLASTI = [
     ("it", "IT", "React / Web Dev", "code-xml"),
     ("dizajn", "Dizajn", "UI/UX u Figmi", "pen-tool"),
@@ -22,6 +22,7 @@ OBLASTI = [
     ("jezici", "Jezici", "Konverzacijski engleski", "languages"),
     ("sport", "Sport", "Kondicioni trening", "dumbbell"),
     ("zanati", "Zanati", "Elektronika i Arduino", "wrench"),
+    ("drustvene", "Društvene nauke", "Istorija", "landmark"),
 ]
 
 # ---------- Poeni mentora ----------

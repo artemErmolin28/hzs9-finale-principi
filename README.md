@@ -36,7 +36,7 @@ Matching je za sada heuristika (`skor()` u `back/main.py`). AI može da je zamen
 ```
 hzs9-finale-principi/
 ├── front/                      # statički sajt (Loopia, www.mentorhub.website)
-│   ├── index.html              # početna: brojke sa /javno/statistika, 8 oblasti → /kursevi?oblast=
+│   ├── index.html              # početna: brojke sa /javno/statistika, 9 oblasti → /kursevi?oblast=
 │   ├── signali.html            # Mod Učenik: mentori, signali, mentorstva / Mod Mentor: tabla signala i učenici
 │   ├── grupe.html              # grupne radionice
 │   ├── kursevi.html            # kursevi i vodiči
@@ -114,7 +114,7 @@ U `.env` upiši adresu baze, a za lokalni rad stavi `DEV=1`.
 uvicorn main:app --reload
 ```
 
-Backend radi na **http://localhost:8000**. Uz `DEV=1` dokumentacija API-ja je na **http://localhost:8000/docs**. Tabele i osam oblasti se prave same pri pokretanju.
+Backend radi na **http://localhost:8000**. Uz `DEV=1` dokumentacija API-ja je na **http://localhost:8000/docs**. Tabele i devet oblasti se prave same pri pokretanju.
 
 Brzo probanje bez PostgreSQL-a: `DATABASE_URL=sqlite:///lokalno.db uvicorn main:app --reload`. Test celog toka: `python test_api.py`.
 
@@ -182,7 +182,7 @@ Rute koje traže prijavu primaju zaglavlje `Authorization: Bearer <token>`. Toke
 | POST | `/auth/odjava` | briše sesiju |
 | GET / PATCH / DELETE | `/auth/ja` | moj nalog (sa ličnim podacima) |
 | PUT | `/auth/ja/mod` | prekidač `ucenik` / `mentor` |
-| GET | `/oblasti` | osam oblasti talenata |
+| GET | `/oblasti` | devet oblasti talenata |
 | PUT | `/anketa` | veštine (`uci`/`predaje`, nivo) i vibe profil |
 | POST | `/anketa/verifikacija` | mentor šalje link ka sertifikatu (čeka admina) |
 | GET / POST | `/provera/{oblast}` | mini-test: pitanja bez tačnih odgovora / predaja odgovora (2 od 3 potvrđuje oblast) |
@@ -253,7 +253,7 @@ erDiagram
 |---|---|
 | `users` | Nalog: email, heš lozinke, ime, grad, škola, kontakt (privatno), javna šifra `anon_code`, mod `ucenik`/`mentor` |
 | `sesije` | Heševi tokena aktivnih sesija |
-| `oblasti` | Osam oblasti talenata (seed) |
+| `oblasti` | Devet oblasti talenata (seed) |
 | `vestine` | Šta korisnik `uci` ili `predaje`, nivo, teme i verifikacija (`nema`, `ceka`, `potvrdjena`, `odbijena`) |
 | `vibe_profili` | Stil učenja, tempo, energija, ciljevi, sažetak |
 | `signali` | Gde je učenik zapeo; status `otvoren`, `preuzet`, `zatvoren` ili `otkazan` |

@@ -28,6 +28,7 @@
   --cat-jezici: oklch(0.541 0.247 293);
   --cat-sport: oklch(0.511 0.23 277);
   --cat-zanati: oklch(0.577 0.215 27.3);
+  --cat-drustvene: oklch(0.55 0.12 200);
   --font-sans: "DM Sans", ui-sans-serif, system-ui, sans-serif;
   --font-display: "Bricolage Grotesque", "DM Sans", ui-sans-serif, system-ui, sans-serif;
   --font-mono: var(--font-sans);
@@ -82,7 +83,7 @@ svg.lucide { width: 16px; height: 16px; stroke-width: 1.75; flex-shrink: 0; }
 /* Boje kategorija i ikonica */
 .c-it { color: var(--primary); } .c-dizajn { color: var(--primary); } .c-umetnost { color: var(--primary); }
 .c-nauka { color: var(--primary); } .c-biznis { color: var(--primary); } .c-jezici { color: var(--primary); }
-.c-sport { color: var(--primary); } .c-zanati { color: var(--primary); }
+.c-sport { color: var(--primary); } .c-zanati { color: var(--primary); } .c-drustvene { color: var(--primary); }
 .c-primary { color: var(--primary); } .c-ai { color: var(--ai-strong); } .c-success { color: var(--success-strong); }
 .c-success-light { color: var(--success); }
 .c-star { color: var(--star); fill: var(--star); }
@@ -175,6 +176,7 @@ textarea.field { resize: vertical; }
 .tiles { display: grid; gap: 1px; overflow: hidden; border: 1px solid var(--border); border-radius: 16px; background: var(--border); }
 .tiles > li { background: var(--card); }
 .tiles-4 { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+.tiles-3 { grid-template-columns: repeat(3, minmax(0, 1fr)); }
 .band { border-top: 1px solid var(--border); border-bottom: 1px solid var(--border); background: var(--card); padding: 32px 0; }
 .band-title { margin-bottom: 16px; font-family: var(--font-sans); font-size: 14px; font-weight: 600; letter-spacing: 0; }
 .cat { display: flex; align-items: center; gap: 12px; padding: 16px; height: 100%; transition: background 0.15s; }
@@ -326,7 +328,7 @@ fieldset { border: 0; }
   .hero, .modes { grid-template-columns: 1fr; }
   .hero { padding-top: 64px; padding-bottom: 64px; }
   .hero h1 { font-size: 46px; }
-  .tiles-4, .filters { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .tiles-4, .tiles-3, .filters { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
 /* ---------- Telefon ---------- */
 @media (max-width: 767px) {
