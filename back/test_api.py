@@ -404,4 +404,25 @@ N, _ = reg("nula@x.rs", "Nula")
 j = ok(c.put("/anketa", headers=N, json={"vestine": [], "profil": {"stilovi": ["korak"]}}))
 assert j["vestine"] == [] and j["profil"], j
 ok(c.post("/signali", headers=N, json={"oblast": "it", "opis": "Ne znam ništa o programiranju, odakle da počnem?", "nivo": "pocetni"}))
+# radionica od više sličnih signala: mentor poziva autore, signal se rešava kad se prijave
+G1, _ = reg("grupa1@x.rs", "Gaga"); G2, _ = reg("grupa2@x.rs", "Goran")
+g1 = ok(c.post("/signali", headers=G1, json={"oblast": "it", "teme": ["Python"], "opis": "Rekurzija mi nije jasna", "nivo": "pocetni"}))
+g2 = ok(c.post("/signali", headers=G2, json={"oblast": "it", "teme": ["Python"], "opis": "Ne razumem rekurziju", "nivo": "pocetni"}))
+gc = ok(c.post("/signali", headers=G2, json={"oblast": "it", "teme": ["C++"], "opis": "Pokazivači", "nivo": "pocetni"}))
+telo = {"oblast": "it", "naslov": "Rekurzija u Pythonu", "nivo": "pocetni", "vreme": "2027-01-10T18:00:00+01:00", "max_ucesnika": 6}
+ok(c.post("/radionice", headers=M, json={**telo, "signali": [g1["id"], gc["id"]]}), 409)   # C++ signal mentor ne zna
+assert ok(c.get("/signali/moji", headers=G1))[0]["grupa_id"] is None                       # odbijeno je sve ili ništa
+gr = ok(c.post("/radionice", headers=M, json={**telo, "signali": [g1["id"], g2["id"]]}))
+ob = ok(c.get("/obavestenja", headers=G1))["stavke"][0]
+assert ob["tip"] == "radionica" and ob["grupa_id"] == gr["id"] and "Rekurzija u Pythonu" in ob["tekst"], ob
+moj = ok(c.get("/signali/moji", headers=G1))[0]; assert moj["grupa_id"] == gr["id"] and moj["status"] == "otvoren", moj
+w = next(x for x in ok(c.get("/radionice", headers=G1)) if x["id"] == gr["id"]); assert w["za_moj_signal"] and not w["prijavljen"]
+assert not next(x for x in ok(c.get("/radionice", headers=U)) if x["id"] == gr["id"])["za_moj_signal"]
+ok(c.post(f"/radionice/{gr['id']}/prijava", headers=G1))
+assert ok(c.get("/signali/moji", headers=G1))[0]["status"] == "preuzet"
+ok(c.delete(f"/radionice/{gr['id']}/prijava", headers=G1))
+assert ok(c.get("/signali/moji", headers=G1))[0]["status"] == "otvoren"
+ok(c.post(f"/radionice/{gr['id']}/prijava", headers=G1))
+ok(c.post(f"/signali/{g2['id']}/otkazi", headers=G2))
+ok(c.post("/radionice", headers=M, json={**telo, "signali": [g2["id"]]}), 409)            # otkazan signal
 print("SVI API TESTOVI PROŠLI")

@@ -206,6 +206,7 @@ class SignalOut(BaseModel):
     autor_code: str
     autor_vestine: list[str] = []   # šta učenik već zna po anketi (uže teme, ili oblast ako tema nema) — bez imena
     iste_teme: list[str] = []       # samo na tabli mentora: oznake signala koje mentor zna (mala slova)
+    grupa_id: int | None = None     # pozvan u radionicu (grupu) ovog id-ja
 
 # ---------- mentorstva ----------
 class MentorstvoIn(BaseModel):
@@ -273,6 +274,7 @@ class RadionicaIn(BaseModel):
     max_ucesnika: int = Field(10, ge=1, le=50)
     link: str | None = Field(None, max_length=255)
     uputstvo: str = Field("", max_length=2000)
+    signali: list[int] = Field([], max_length=50)   # pri pravljenju: signali čiji autori se pozivaju u radionicu
 
 class RadionicaOut(BaseModel):
     id: int
@@ -290,6 +292,7 @@ class RadionicaOut(BaseModel):
     prijavljen: bool
     moja: bool = False               # ja vodim ovu radionicu
     ocenjeno: bool = False           # ja sam već ocenio ovu radionicu
+    za_moj_signal: bool = False      # mentor me je pozvao u ovu radionicu zbog mog signala
     link: str | None                 # samo mentoru i prijavljenima
     uputstvo: str | None = None      # isto
 
@@ -408,6 +411,7 @@ class ObavestenjeOut(Out):
     kurs_id: int | None
     mentorstvo_id: int | None = None
     prijateljstvo_id: int | None = None
+    grupa_id: int | None = None
     procitano: bool
     created_at: Vreme
 

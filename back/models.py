@@ -99,6 +99,8 @@ class Signal(Base):
     nivo: Mapped[str] = mapped_column(String(20))
     teme: Mapped[str] = mapped_column(String(255), default="", server_default="")  # oznake koje učenik izabere, odvojene zarezom
     status: Mapped[str] = mapped_column(String(20), default="otvoren")  # otvoren | preuzet | zatvoren | otkazan
+    # mentor je od više sličnih signala napravio grupu (radionicu) i pozvao autora; signal ostaje otvoren dok se ne prijavi
+    grupa_id: Mapped[int | None] = mapped_column(ForeignKey("grupe.id", ondelete="SET NULL"))
     created_at: Mapped[datetime] = mapped_column(server_default=func.now())
     autor: Mapped["User"] = relationship()
     oblast: Mapped["Oblast"] = relationship()
@@ -287,9 +289,10 @@ class Obavestenje(Base):
     kurs_id: Mapped[int | None] = mapped_column(ForeignKey("kursevi.id", ondelete="CASCADE"))
     mentorstvo_id: Mapped[int | None] = mapped_column(ForeignKey("mentorstva.id", ondelete="CASCADE"))
     prijateljstvo_id: Mapped[int | None] = mapped_column(ForeignKey("prijateljstva.id", ondelete="CASCADE"))
+    grupa_id: Mapped[int | None] = mapped_column(ForeignKey("grupe.id", ondelete="CASCADE"))   # poziv u radionicu
     procitano: Mapped[bool] = mapped_column(default=False)
     created_at: Mapped[datetime] = mapped_column(server_default=func.now())
-    kurs: Mapped["Kurs | None"] = relationship()
+    kurs: Mapped["Kurs | None"] = relationship(foreign_keys=[kurs_id])
 
 class Prijateljstvo(Base):
     """Veza između dva učenika: zahtev čeka, pa prihvaćeno. Vide se samo šifre, nikad imena."""

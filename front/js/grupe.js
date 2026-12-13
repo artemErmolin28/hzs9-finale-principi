@@ -46,7 +46,8 @@ function workshopCard(w) {
     ? gcalBtn({ naslov: `MentorHub radionica — ${w.naslov}`, vreme: w.vreme, minuta: w.trajanje_min, opis: w.opis, mesto: w.link ?? "" }) : "";
   return `<article class="card item ${w.moja ? "own" : ""}" id="r-${w.id}">
     <div class="row-between">
-      <div class="chips chips-tight">${catBadge(w.oblast.slug)}${w.prijavljen && w.status !== "odrzana" ? `<span class="prijavljen-bedz">${ic("circle-check")}Prijavljen si</span>` : ""}</div>
+      <div class="chips chips-tight">${catBadge(w.oblast.slug)}${w.prijavljen && w.status !== "odrzana" ? `<span class="prijavljen-bedz">${ic("circle-check")}Prijavljen si</span>`
+        : w.za_moj_signal && w.status !== "odrzana" ? `<span class="prijavljen-bedz poziv-bedz">${ic("radio")}Za tvoj signal</span>` : ""}</div>
       ${w.moja ? "" : reportBtn(w.mentor_code, "radionica: " + w.naslov)}
     </div>
     <h2 class="h-lg mt-12">${esc(w.naslov)}</h2>
@@ -68,8 +69,8 @@ function workshopCard(w) {
 async function render() {
   radionice = await api("/radionice");
   const sve = radionice.filter((w) => w.status !== "odrzana").sort((a, b) => new Date(a.vreme) - new Date(b.vreme));
-  const moje = sve.filter((w) => w.prijavljen || w.moja);
-  const predstojece = sve.filter((w) => !w.prijavljen && !w.moja);
+  const moje = sve.filter((w) => w.prijavljen || w.moja || w.za_moj_signal);
+  const predstojece = sve.filter((w) => !moje.includes(w));
   const odrzane = radionice.filter((w) => w.status === "odrzana");
   // kalendar: predstojeće grupisane po danu
   const poDanu = new Map();
@@ -115,7 +116,8 @@ const zaPolje = (iso) => {
 };
 
 // Bez argumenta pravi novu radionicu, sa radionicom (w) je menja.
-function openWorkshopForm(w = null) {
+// iz = { signali, oblast, tema, nivo }: radionica od više sličnih signala sa table mentora; autori dobijaju poziv.
+function openWorkshopForm(w = null, iz = null) {
   const potvrdjene = me.vestine.filter((v) => v.uloga === "predaje" && (v.verifikacija === "potvrdjena" || v.oblast.slug === w?.oblast.slug));
   const m = openModal({ title: w ? "Izmeni radionicu" : "Kreiraj radionicu", description: "Termin i pristupni podaci se prikazuju samo prijavljenim učenicima.", wide: true, onClose: refresh });
   if (!potvrdjene.length) {
@@ -130,13 +132,14 @@ function openWorkshopForm(w = null) {
   const opts = (list, sel) => list.map(([v, l]) => `<option value="${v}" ${v === sel ? "selected" : ""}>${l}</option>`).join("");
   const trajanja = [...new Set([45, 60, 90, 120, w?.trajanje_min ?? 60])].sort((a, b) => a - b).map((t) => [String(t), `${t} min`]);
   m.body.innerHTML = `<form class="stack">
+    ${iz ? `<p class="poziv-info icon-text">${ic("users")}<span>Pozivaš <strong>${iz.signali.length} učenika</strong> čiji signali imaju <span class="sig-oznaka">#${esc(iz.tema)}</span>. Dobiće obaveštenje i sami biraju da li se prijavljuju.</span></p>` : ""}
     <div><label for="w-title" class="label">Naziv radionice</label>
-      <input id="w-title" name="naslov" required minlength="3" maxlength="160" class="field" placeholder="npr. Uvod u Python kroz male igre" value="${esc(w?.naslov ?? "")}"></div>
+      <input id="w-title" name="naslov" required minlength="3" maxlength="160" class="field" placeholder="npr. Uvod u Python kroz male igre" value="${esc(w?.naslov ?? (iz ? `${iz.tema} — grupna radionica` : ""))}"></div>
     <div><label for="w-opis" class="label">Šta ćemo raditi</label><textarea id="w-opis" name="opis" rows="3" maxlength="2000" class="field" placeholder="npr. Pravimo igru pogađanja brojeva od nule. Za početnike, bez prethodnog znanja.">${esc(w?.opis ?? "")}</textarea></div>
     <div class="grid-2">
-      <div><label for="w-cat" class="label">Oblast (tvoje potvrđene)</label><select id="w-cat" name="oblast" class="field">${opts(potvrdjene.map((v) => [v.oblast.slug, v.oblast.naziv]), w?.oblast.slug)}</select></div>
-      <div><label for="w-level" class="label">Nivo grupe</label><select id="w-level" name="nivo" class="field">${opts(LEVELS.map((l) => [l.id, l.label]), w?.nivo ?? "pocetni")}</select></div>
-      <div><label for="w-cap" class="label">Maksimalan broj učesnika</label><input id="w-cap" name="max_ucesnika" type="number" min="${Math.max(2, w?.broj_ucesnika ?? 0)}" max="50" step="1" value="${w?.max_ucesnika ?? 20}" required class="field" inputmode="numeric"></div>
+      <div><label for="w-cat" class="label">Oblast (tvoje potvrđene)</label><select id="w-cat" name="oblast" class="field" ${iz ? "disabled" : ""}>${opts(potvrdjene.map((v) => [v.oblast.slug, v.oblast.naziv]), w?.oblast.slug ?? iz?.oblast)}</select></div>
+      <div><label for="w-level" class="label">Nivo grupe</label><select id="w-level" name="nivo" class="field">${opts(LEVELS.map((l) => [l.id, l.label]), w?.nivo ?? iz?.nivo ?? "pocetni")}</select></div>
+      <div><label for="w-cap" class="label">Maksimalan broj učesnika</label><input id="w-cap" name="max_ucesnika" type="number" min="${Math.max(2, w?.broj_ucesnika ?? 0)}" max="50" step="1" value="${w?.max_ucesnika ?? (iz ? Math.max(6, iz.signali.length + 2) : 20)}" required class="field" inputmode="numeric"></div>
       <div><label for="w-dur" class="label">Trajanje</label><select id="w-dur" name="trajanje_min" class="field">${opts(trajanja, String(w?.trajanje_min ?? 60))}</select></div>
     </div>
     <div><label for="w-when" class="label">Datum i vreme održavanja</label><input id="w-when" name="vreme" type="datetime-local" required class="field" value="${w ? zaPolje(w.vreme) : ""}"></div>
@@ -153,6 +156,7 @@ function openWorkshopForm(w = null) {
     const f = Object.fromEntries(new FormData(e.target));
     const body = {
       ...f,
+      ...(iz ? { oblast: iz.oblast, signali: iz.signali } : {}),
       naslov: f.naslov.trim(),
       opis: f.opis.trim(),
       link: f.link.trim() || null,
@@ -164,7 +168,7 @@ function openWorkshopForm(w = null) {
     };
     try {
       await api(w ? `/radionice/${w.id}` : "/radionice", { method: w ? "PATCH" : "POST", body });
-      flash(w ? "Izmene su sačuvane" : "Radionica je zakazana");
+      flash(w ? "Izmene su sačuvane" : iz ? `Radionica je zakazana, poziv je poslat učenicima (${iz.signali.length})` : "Radionica je zakazana");
       m.close();
     } catch (err) {
       flash(err.message, true);
@@ -201,7 +205,18 @@ function istakniIzAdrese() {
 }
 window.addEventListener("hashchange", istakniIzAdrese);
 
+// /grupe?od_signala=1,2&oblast=it&tema=Python&nivo=pocetni (sa table mentora) → odmah otvori formu
+function formaIzSignala() {
+  const p = new URLSearchParams(location.search);
+  if (!p.get("od_signala")) return;
+  history.replaceState(null, "", location.pathname + location.hash);
+  if (!me || mode() !== "mentor") return;
+  const signali = p.get("od_signala").split(",").map(Number).filter(Boolean);
+  if (signali.length) openWorkshopForm(null, { signali, oblast: p.get("oblast"), tema: p.get("tema") || "", nivo: p.get("nivo") || "pocetni" });
+}
+
 start(async () => {
   await render();
   istakniIzAdrese();
+  formaIzSignala();
 }, { snimak: true });

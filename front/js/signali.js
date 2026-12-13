@@ -272,7 +272,12 @@ const imaZakazan = (m) => m.status === "zavrseno" || m.termini.some((t) => ["pot
 // Jedan signal kao red u listi: Učenik | Zna (veštine iz ankete) | Signal sa oznakama | akcija. Ime se ne prikazuje.
 function signalRow(s, { ja = false, akcija = "" } = {}) {
   const tekst = s.opis?.trim() || s.naslov;
-  const status = s.status === "preuzet" ? `<span class="sig-status">${ic("circle-check")}Mentor je prihvatio — potvrdi gore u „Moja mentorstva“</span>` : "";
+  const status = s.grupa_id && ja
+    ? s.status === "preuzet"
+      ? `<a class="sig-status" href="/grupe#r-${s.grupa_id}">${ic("circle-check")}Prijavljen si na radionicu za ovaj signal</a>`
+      : `<a class="sig-status sig-poziv" href="/grupe#r-${s.grupa_id}">${ic("users")}Mentor te je pozvao u grupnu radionicu — pogledaj</a>`
+    : s.grupa_id ? `<span class="sig-status sig-poziv">${ic("users")}Pozvan u radionicu</span>`
+    : s.status === "preuzet" ? `<span class="sig-status">${ic("circle-check")}Mentor je prihvatio — potvrdi gore u „Moja mentorstva“</span>` : "";
   return `<li class="sig-row">
     <div class="sig-who">
       ${geoAvatar(s.autor_code, "avatar-sm")}
@@ -331,6 +336,39 @@ async function studentDashboard() {
   </div>`;
 }
 
+// Više učenika sa istom oznakom u istoj oblasti → jedna radionica umesto više časova 1 na 1.
+// Po jedan signal od svakog učenika; signali već pozvani u radionicu se ne računaju.
+function slicniSignali(tabla) {
+  const grupe = new Map();
+  for (const s of tabla) {
+    if (s.grupa_id) continue;
+    for (const t of s.teme ?? []) {
+      const k = s.oblast.slug + "|" + t.toLowerCase();
+      if (!grupe.has(k)) grupe.set(k, { oblast: s.oblast, tema: t, signali: new Map() });
+      const g = grupe.get(k);
+      if (!g.signali.has(s.autor_code)) g.signali.set(s.autor_code, s);
+    }
+  }
+  return [...grupe.values()].map((g) => ({ ...g, signali: [...g.signali.values()] }))
+    .filter((g) => g.signali.length >= 2).sort((a, b) => b.signali.length - a.signali.length).slice(0, 3);
+}
+
+function grupisiRed(g) {
+  const nivoi = g.signali.map((s) => s.nivo);
+  const nivo = [...new Set(nivoi)].sort((a, b) => nivoi.filter((x) => x === b).length - nivoi.filter((x) => x === a).length)[0];
+  const n = g.signali.length;
+  const dva = n % 10 >= 2 && n % 10 <= 4 && (n % 100 < 12 || n % 100 > 14);   // 2–4, 22–24…: „traže“, „časa“
+  const adresa = `/grupe?od_signala=${g.signali.map((s) => s.id).join(",")}&oblast=${g.oblast.slug}&tema=${encodeURIComponent(g.tema)}&nivo=${nivo}`;
+  return `<li class="grupisi-red">
+    <span class="grupisi-av">${g.signali.slice(0, 4).map((s) => geoAvatar(s.autor_code, "avatar-sm")).join("")}</span>
+    <div class="grupisi-txt">
+      <p class="small"><strong>${n} učenika</strong> ${dva ? "traže" : "traži"} <span class="sig-oznaka">#${esc(g.tema)}</span> · ${esc(g.oblast.naziv)}</p>
+      <p class="xs muted mt-4">Umesto ${n} ${dva ? "časa" : "časova"} 1 na 1 — jedna radionica. Svi dobijaju poziv.</p>
+    </div>
+    <a class="btn btn-primary" href="${adresa}">${ic("users")}Napravi radionicu</a>
+  </li>`;
+}
+
 async function mentorDashboard() {
   if (!me) return `<div class="stack-lg"><div><p class="eye">Mentor</p><h1 class="page-title mt-4">Signali učenika</h1></div>${loginNeeded("pregled signala")}</div>`;
   // nalog (poeni, potvrđene oblasti) se osvežava u istom talasu sa ostalim podacima, ne pre njih
@@ -369,7 +407,8 @@ async function mentorDashboard() {
         ? `<div class="card empty"><p class="strong">Prvo potvrdi oblast koju predaješ.</p><p class="muted small mt-4">Signali stižu samo iz oblasti koje si potvrdio mini-testom ili sertifikatom.</p><button type="button" class="btn btn-primary mt-16" data-a="verify">Potvrdi oblast</button></div>`
         : !tabla.length
           ? `<div class="card empty"><p class="strong">Trenutno nema otvorenih signala u tvojim oblastima.</p></div>`
-          : `<ul class="sig-list">${sigHead}${tabla.map((s) => signalRow(s, { akcija: `<button type="button" class="btn btn-primary" data-accept="${s.id}">${ic("check")}Prihvati signal</button>
+          : `${slicniSignali(tabla).length ? `<ul class="grupisi" aria-label="Više učenika traži isto">${slicniSignali(tabla).map(grupisiRed).join("")}</ul>` : ""}
+            <ul class="sig-list">${sigHead}${tabla.map((s) => signalRow(s, { akcija: `<button type="button" class="btn btn-primary" data-accept="${s.id}">${ic("check")}Prihvati signal</button>
               ${reportBtn(s.autor_code, "signal: " + s.naslov)}
               ${je_mod() ? `<button type="button" class="btn btn-ghost btn-sm" data-ukloni-sig="${s.id}">${ic("trash-2")}Ukloni</button>` : ""}` })).join("")}</ul>`}
     </section>
