@@ -330,6 +330,20 @@ function signalRow(s, { ja = false, akcija = "" } = {}) {
 
 const sigHead = `<li class="sig-row sig-head" aria-hidden="true"><span>Učenik</span><span>Zna</span><span>Signal</span><span></span></li>`;
 
+// Aktivna i ona na čekanju gore; završena (i odbijena) skupljena dole, sa dugmetom Poruke na kartici.
+function mentorstvaSekcija(moja, naslov) {
+  if (!moja.length) return "";
+  const gotova = moja.filter((m) => m.status === "zavrseno" || m.status === "odbijeno");
+  const tekuca = moja.filter((m) => !gotova.includes(m));
+  const lista = (ms) => `<ul class="cards cards-3 cards-top">${ms.map((m) => `<li>${mentorstvoCard(m)}</li>`).join("")}</ul>`;
+  return `<section aria-labelledby="moja-m" class="stack">
+      <h2 id="moja-m" class="h-xl">${naslov}</h2>
+      ${tekuca.length ? lista(tekuca) : `<p class="muted small">Trenutno nemaš aktivno mentorstvo.</p>`}
+      ${gotova.length ? `<details class="card pad"><summary class="small strong icon-text">${ic("history")}Završena mentorstva (${gotova.length})</summary>
+        <div class="mt-12">${lista(gotova)}</div></details>` : ""}
+    </section>`;
+}
+
 async function studentDashboard() {
   const [mentorstva, signali] = await Promise.all([me ? api("/mentorstva") : [], me ? api("/signali/moji") : []]);
   const moja = mentorstva.filter((m) => m.moja_uloga === "ucenik");
@@ -354,10 +368,7 @@ async function studentDashboard() {
       { gotovo: moja.some(imaZakazan), naslov: "Dogovori prvi čas", opis: "Kad mentor prihvati, predložiće termine — ti izabereš.", akcija: "" },
     ])}
 
-    ${moja.length ? `<section aria-labelledby="moja-m" class="stack">
-      <h2 id="moja-m" class="h-xl">Moja mentorstva</h2>
-      <ul class="cards cards-3 cards-top">${moja.map((m) => `<li>${mentorstvoCard(m)}</li>`).join("")}</ul>
-    </section>` : ""}
+    ${mentorstvaSekcija(moja, "Moja mentorstva")}
 
     ${me ? `<section aria-labelledby="moji-sig" class="stack">
       <h2 id="moji-sig" class="h-xl">Tvoji signali</h2>
@@ -461,7 +472,7 @@ async function mentorDashboard() {
         </div>
         <dl class="pro-stats">
           <div><dt>Poeni (od rada)</dt><dd>${ic("trophy", "c-success-light")}${st.poeni}</dd></div>
-          <div><dt>Ocena učenika</dt><dd class="small-dd">${st.prosek === null ? `${ic("star", "c-star")}${st.broj_ocena ? `${st.broj_ocena} ocena — prosek od ${pravila.min_ocena}` : "još nema ocena"}` : `${ic("star", "c-star")}${st.prosek.toFixed(2)} (${st.broj_ocena})`}</dd></div>
+          <div><dt>Ocena učenika</dt><dd class="small-dd">${st.prosek === null ? `${ic("star", "c-star")}${st.broj_ocena ? `${st.broj_ocena} ocena · prosek se vidi od ${pravila.min_ocena}` : "još nema ocena"}` : `${ic("star", "c-star")}${st.prosek.toFixed(2)} (${st.broj_ocena})`}</dd></div>
         </dl>
       </div>
       <div class="pro-foot">
@@ -474,10 +485,7 @@ async function mentorDashboard() {
       </div>
     </section>
 
-    ${moja.length ? `<section aria-labelledby="moja-m" class="stack">
-      <h2 id="moja-m" class="h-xl">Moji učenici</h2>
-      <ul class="cards cards-3 cards-top">${moja.map((m) => `<li>${mentorstvoCard(m)}</li>`).join("")}</ul>
-    </section>` : ""}
+    ${mentorstvaSekcija(moja, "Moji učenici")}
 
 
     <details class="card pad">
@@ -745,6 +753,7 @@ async function render() {
     history.replaceState(null, "", location.pathname + location.search);
     const el = document.getElementById("m-" + h[1]);
     if (el) {
+      el.closest("details")?.setAttribute("open", "");   // završeno mentorstvo je u skupljenom delu
       el.classList.add("istaknut");
       el.scrollIntoView?.({ block: "center", behavior: "smooth" });
       if (h[2]) openPoruke(Number(h[1]), "");

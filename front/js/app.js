@@ -653,7 +653,7 @@ const tagSpan = (t) => `<span class="tag">${esc(t)}</span>`;
 const stars = (avg) => `${ic("star", "c-star")}${avg.toFixed(1)}`;
 
 // Prosek ocena (zvezdice) — odvojeno od poena.
-const ratingText = (st) => (st.prosek === null ? `<span class="muted xs">${st.broj_ocena ? `${st.broj_ocena} ocena — prosek od 3` : "još nema ocena"}</span>` : `${stars(st.prosek)} <span class="muted xs">(${st.broj_ocena})</span>`);
+const ratingText = (st) => (st.prosek === null ? `<span class="muted xs">${st.broj_ocena ? `${st.broj_ocena} ocena · prosek se vidi od 3` : "još nema ocena"}</span>` : `${stars(st.prosek)} <span class="muted xs">(${st.broj_ocena})</span>`);
 
 const fmtDate = (iso) => new Date(iso).toLocaleString("sr-Latn-RS", { weekday: "short", day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" });
 

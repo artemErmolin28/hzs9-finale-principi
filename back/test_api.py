@@ -523,4 +523,9 @@ otvoreni = sum(1 for s in ok(c.get("/signali/moji", headers=U)) if s["status"] =
 for _ in range(5 - otvoreni):
     ok(c.post("/signali", headers=U, json={"oblast": "it", "naslov": "Još jedno pitanje", "nivo": "pocetni"}))
 ok(c.post("/signali", headers=U, json={"oblast": "it", "naslov": "Šesti", "nivo": "pocetni"}), 429)
+XF = {"X-Forwarded-For": "9.9.9.9"}   # isprobavanje mnogo naloga sa jedne adrese
+for i in range(50):
+    ok(c.post("/auth/prijava", headers=XF, json={"email": f"nepostoji{i}@x.rs", "password": "pogresna1"}), 401)
+ok(c.post("/auth/prijava", headers=XF, json={"email": "novi@x.rs", "password": "pogresna1"}), 429)
+ok(c.post("/auth/prijava", headers={"X-Forwarded-For": "8.8.8.8"}, json={"email": "nepostoji@x.rs", "password": "pogresna1"}), 401)   # druga adresa radi
 print("SVI API TESTOVI PROŠLI")

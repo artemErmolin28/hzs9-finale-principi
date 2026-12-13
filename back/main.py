@@ -531,6 +531,10 @@ def posalji_novi_kod(db: Session, user: models.User, posle_lozinke: bool, svrha:
 # shortcut: pogrešne prijave se broje u memoriji (restart ih briše); sa više servera prebaciti u bazu.
 pogresne_prijave: dict[str, list[datetime]] = {}
 MAX_POGRESNIH = 10   # po emailu u 15 minuta, pa pauza (pogađanje lozinke)
+MAX_POGRESNIH_IP = 50   # po adresi u 15 minuta (isprobavanje mnogo naloga); veće jer je cela škola često na jednoj adresi
+# shortcut: adresa je prva iz X-Forwarded-For (Render proxy) i može se lažirati; za ozbiljnu zaštitu limit na nivou proxyja.
+def ip_adresa(request: Request) -> str:
+    return request.headers.get("x-forwarded-for", request.client.host if request.client else "").split(",")[0].strip()
 
 def po_emailu(db: Session, email: str) -> models.User | None:
     return db.query(models.User).filter_by(email=email.strip().lower()).first()
@@ -553,16 +557,18 @@ def register(data: schemas.UserCreate, db: Session = Depends(get_db)):
     return posalji_novi_kod(db, user, posle_lozinke=True)
 
 @app.post("/auth/prijava", response_model=schemas.TokenOut | schemas.KodPoslat)
-def login(data: schemas.Login, db: Session = Depends(get_db)):
+def login(data: schemas.Login, request: Request, db: Session = Depends(get_db)):
     """Potvrđen nalog dobija token odmah; nepotvrđen dobija novi kod na email."""
-    kljuc = data.email.strip().lower()
-    pokusaji = [t for t in pogresne_prijave.get(kljuc, []) if t > sad() - timedelta(minutes=15)]
-    if len(pokusaji) >= MAX_POGRESNIH:
+    kljuc, ip = data.email.strip().lower(), "ip:" + ip_adresa(request)
+    skoro = lambda k: [t for t in pogresne_prijave.get(k, []) if t > sad() - timedelta(minutes=15)]
+    pokusaji, sa_adrese = skoro(kljuc), skoro(ip)
+    if len(pokusaji) >= MAX_POGRESNIH or len(sa_adrese) >= MAX_POGRESNIH_IP:
         raise HTTPException(429, "Previše pogrešnih pokušaja. Probaj ponovo za 15 minuta ili zatraži novu lozinku.")
     user = po_emailu(db, data.email)
     ok = check_password(data.password, user.password_hash if user else LAZNI_HES)
     if not user or not ok:
         pogresne_prijave[kljuc] = pokusaji + [sad()]
+        pogresne_prijave[ip] = sa_adrese + [sad()]   # uspešna prijava ga ne briše, da se ne resetuje svojim nalogom
         raise HTTPException(401, "Pogrešan email ili lozinka")
     pogresne_prijave.pop(kljuc, None)
     if je_banovan(user):

@@ -111,7 +111,7 @@ function poeniKartica() {
       <dl class="nalog-poeni">
         <div><dt class="xs muted">Nivo</dt><dd class="strong">${esc(st.nivo)}</dd></div>
         <div><dt class="xs muted">Poeni</dt><dd class="strong icon-text">${ic("trophy", "c-success")}${st.poeni}</dd></div>
-        <div><dt class="xs muted">Ocena učenika</dt><dd class="strong icon-text">${ic("star", "c-star")}${st.prosek === null ? (st.broj_ocena ? `${st.broj_ocena} ocena (prosek od 3)` : "još nema ocena") : `${st.prosek.toFixed(2)} (${st.broj_ocena})`}</dd></div>
+        <div><dt class="xs muted">Ocena učenika</dt><dd class="strong icon-text">${ic("star", "c-star")}${st.prosek === null ? (st.broj_ocena ? `${st.broj_ocena} ocena · prosek se vidi od 3` : "još nema ocena") : `${st.prosek.toFixed(2)} (${st.broj_ocena})`}</dd></div>
       </dl>
       ${st.istorija.length
         ? `<ul class="points-table">${st.istorija.map((e) => `<li><span>${esc(e.tekst)}</span><strong>+${e.poeni}</strong></li>`).join("")}</ul>`
