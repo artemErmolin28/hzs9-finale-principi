@@ -858,7 +858,7 @@ details > summary { cursor: pointer; }
 
 /* Pokretna magla iza hero dela (js/magla.js), boje prate temu */
 .hero-pozadina { position: relative; isolation: isolate; }
-/* Mirna magla u bojama teme vidi se odmah (i uz "smanji pokrete"); pokretna (canvas) se pretopi preko nje kad se učita */
+/* Mirna magla u bojama teme vidi se odmah (i uz "smanji pokrete"); pokretna (canvas) se pojavi preko nje odmah kad se učita, bez animacije */
 #magla {
   --m1: #d7eeec; --m2: #b4e4df; --m3: #8acfd6;
   /* završava se na dnu hero dela kao ranije. Donjih ~45% nestaje po zaobljenoj krivi (sporo počne, sporo završi):
@@ -875,8 +875,6 @@ details > summary { cursor: pointer; }
     var(--background);
 }
 :root[data-theme="dark"] #magla { --m1: #123238; --m2: #0f5c57; --m3: #2e8a96; }
-#magla canvas { animation: magla-ulaz 0.6s ease both; }
-@keyframes magla-ulaz { from { opacity: 0; } }
 
 /* Arhiva signala */
 .arh-filteri { display: grid; grid-template-columns: 1fr minmax(140px, 200px); gap: 8px; }
