@@ -92,7 +92,9 @@ async function prijave() {
 
 async function sertifikati() {
   const lista = await api("/admin/verifikacije");
-  if (!lista.length) return `<p class="muted small">Nema dokaza na proveri.</p>`;
+  if (!lista.length) return `<div class="card empty">${ic("circle-check", "icon-lg c-success")}
+    <p class="strong mt-8">Sve je pregledano</p>
+    <p class="muted small mt-4 measure center-x">Kad mentor pošalje GitHub, portfolio ili sertifikat kao dokaz znanja, pojaviće se ovde. Otvoriš link, upišeš poene i odobriš ili odbiješ.</p></div>`;
   const VRSTE = { github: "GitHub", portfolio: "Portfolio", sertifikat: "Sertifikat", link: "Link" };
   return `<ul class="stack-sm">${lista.map((v) => `<li class="card pad row-between">
       <span class="small">${catBadge(v.oblast.slug)} <span class="tag">${VRSTE[v.vrsta] ?? "Link"}</span> <strong>${esc(v.ime)}</strong> <span class="mono xs muted">${esc(v.anon_code)}</span><br>

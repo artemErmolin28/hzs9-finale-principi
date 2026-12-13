@@ -1014,3 +1014,4 @@ a.sig-status:hover { text-decoration: underline; }
 .nalog-poeni { display: grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); gap: 12px; }
 .nalog-poeni dd { margin: 2px 0 0; }
 .poeni-polje { width: 72px; }
+.center-x { margin-left: auto; margin-right: auto; }
