@@ -212,7 +212,7 @@ U drugom terminalu, iz korena repozitorijuma:
 npx serve front -l 3000
 ```
 
-Otvori **http://localhost:3000**. `serve` zna adrese bez `.html` (`/nalog`, `/signali`). Ako nemaš Node, može i `python3 -m http.server 3000 -d front`, ali tada otvaraj `/nalog.html`, `/signali.html` itd. Backend prihvata zahteve sa `localhost`-a na bilo kom portu.
+Otvori **http://localhost:3000**. `serve` zna adrese bez `.html` (`/nalog`, `/signali`). Ako nemaš Node, može i `python3 -m http.server 3000 -d front`, ali tada otvaraj `/nalog.html`, `/signali.html` itd. Uz `DEV=1` backend prihvata zahteve sa `localhost`-a na bilo kom portu.
 
 ### 4. Probaj tok
 
@@ -230,14 +230,14 @@ Sve se podešavaju u `back/.env` lokalno, odnosno u **Environment** na Renderu.
 | Promenljiva | Obavezna | Opis |
 |---|:---:|---|
 | `DATABASE_URL` | ✅ | Adresa baze: `postgresql://korisnik:lozinka@host:port/baza`, ili lokalno `sqlite:///lokalno.db` |
-| `CORS_ORIGINS` | | Sajtovi koji smeju da zovu API, odvojeni zarezom. `localhost` je uvek dozvoljen |
+| `CORS_ORIGINS` | | Sajtovi koji smeju da zovu API, odvojeni zarezom. `localhost` je dozvoljen samo uz `DEV=1` |
 | `EMAILJS_SERVICE_ID` | ✅* | ID EmailJS servisa |
 | `EMAILJS_TEMPLATE_ID` | ✅* | ID šablona za mejl sa kodom |
 | `EMAILJS_PUBLIC_KEY` | ✅* | Javni ključ EmailJS naloga |
 | `EMAILJS_PRIVATE_KEY` | ✅* | Privatni ključ, **tajna**, nikad u kodu ni na GitHubu |
 | `ADMIN_EMAILS` | | Emailovi naloga koji su **admini**, odvojeni zarezom. Admin se postavlja samo ovde, nikad sa sajta |
 | `MAX_MEJLOVA_DNEVNO` | | Najviše mejlova sa kodom dnevno za ceo sajt (čuva EmailJS kvotu). Podrazumevano `150` |
-| `DEV` | | `1` = kod se ispisuje u konzolu i radi `/docs`. **Samo lokalno.** |
+| `DEV` | | `1` = kod se ispisuje u konzolu, radi `/docs` i API prima zahteve sa `localhost`-a. **Samo lokalno.** |
 
 \* Obavezno na produkciji. Lokalno može da se zameni sa `DEV=1`.
 
