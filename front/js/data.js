@@ -32,6 +32,13 @@ const getCategory = (id) => CATEGORIES.find((c) => c.id === id);
 const levelLabel = (id) => LEVELS.find((l) => l.id === id)?.label ?? id;
 const styleLabel = (id) => STYLES.find((s) => s.id === id)?.label ?? id;
 
+// mentor u anketi opisuje kako predaje; to se vidi na njegovom profilu pod „Kako radi“
+const NACIN_EXAMPLES = [
+  "Objašnjavam kroz male projekte",
+  "Strpljivo, korak po korak, bez žurbe",
+  "Posle svakog časa dam zadatak za vežbu",
+  "Prvo nacrtam, pa tek onda kod ili formula",
+];
 const GOAL_EXAMPLES = [
   "Spremam projekat za srednjoškolsko takmičenje",
   "Želim da savladam osnove UI dizajna za praksu",
@@ -40,23 +47,6 @@ const GOAL_EXAMPLES = [
 ];
 
 const PRAISE_CHIPS = ["Jasno objašnjava", "Praktičan pristup", "Odlična energija", "Bez osude"];
-
-// Zašto se mentor poklapa sa tobom: konkretni razlozi umesto procenta.
-// mentor i ja su u obliku koji vraća API (vestine, profil.stil = "prakticni,korak").
-function matchReasons(mentor, ja) {
-  if (!ja?.profil) return [];
-  const out = [];
-  const uci = ja.vestine.filter((v) => v.uloga === "uci");
-  const predaje = mentor.vestine.filter((v) => v.uloga === "predaje");
-  const zajednicka = predaje.find((p) => uci.some((u) => u.oblast.slug === p.oblast.slug));
-  if (zajednicka) out.push("Tvoja oblast");
-  if (zajednicka && uci.some((u) => u.oblast.slug === zajednicka.oblast.slug && LEVELS.findIndex((l) => l.id === u.nivo) <= LEVELS.findIndex((l) => l.id === zajednicka.nivo)))
-    out.push("Radi sa tvojim nivoom");
-  const moji = ja.profil.stil.split(",");
-  const shared = (mentor.profil?.stil ?? "").split(",").filter((s) => moji.includes(s));
-  if (shared.length) out.push(shared.map(styleLabel).join(" + "));
-  return out;
-}
 
 const KEYWORDS = [
   { words: ["c++", "rekurzi", "algorit", "takmičenj"], category: "it", tag: "C++ i algoritmi" },

@@ -47,14 +47,14 @@ function stepOne() {
 
 function stepTwo() {
   return `<section>
-    <h1 class="page-title">${mentor() ? "Koliko dobro znaš i šta ti je cilj?" : "Koliko dobro to znaš?"}</h1>
+    <h1 class="page-title">${mentor() ? "Koliko dobro znaš i kako predaješ?" : "Koliko dobro to znaš?"}</h1>
     <div class="pick-grid pick-3">
       ${LEVELS.map((l) => `<button type="button" class="pick ${level === l.id ? "on" : ""}" aria-pressed="${level === l.id}" data-level="${l.id}">${ic(l.icon, "icon-lg c-primary")}<span class="pick-title">${l.label}</span><span class="muted xs">${l.hint}</span></button>`).join("")}
     </div>
     <div class="mt-24">
-      <label for="goal" class="label strong">Tvoj cilj (opciono)</label>
-      <input id="goal" class="field" placeholder="Napiši svojim rečima ili klikni na primer ispod" value="${esc(goal)}">
-      <div class="chips mt-8">${GOAL_EXAMPLES.map((g) => `<button type="button" class="chip" data-goal="${g}">„${g}“</button>`).join("")}</div>
+      <label for="goal" class="label strong">${mentor() ? "Kako predaješ (opciono)" : "Tvoj cilj (opciono)"}</label>
+      <input id="goal" class="field" maxlength="200" placeholder="Napiši svojim rečima ili klikni na primer ispod" value="${esc(goal)}">
+      <div class="chips mt-8">${(mentor() ? NACIN_EXAMPLES : GOAL_EXAMPLES).map((g) => `<button type="button" class="chip" data-goal="${g}">„${g}“</button>`).join("")}</div>
     </div>
   </section>`;
 }
@@ -81,7 +81,7 @@ function profileCard() {
           <div><h3 class="kicker">Preporučen format</h3><p class="display-strong mt-4">${styles.includes("grupa") ? "Radionica u maloj grupi" : "Mentorstvo 1 na 1"}</p></div>
         </div>
         <div><h3 class="kicker">${mentor() ? "Stil rada" : "Stil učenja"}</h3><div class="chips mt-8">${styles.map((s) => tagSpan(styleLabel(s))).join("")}</div></div>
-        ${goal.trim() ? `<div><h3 class="kicker">Cilj</h3><p class="small mt-4">„${esc(goal.trim())}“</p></div>` : ""}
+        ${goal.trim() ? `<div><h3 class="kicker">${mentor() ? "Kako predaješ" : "Cilj"}</h3><p class="small mt-4">„${esc(goal.trim())}“</p></div>` : ""}
       </div>
     </article>
     <div class="survey-nav end-actions">
