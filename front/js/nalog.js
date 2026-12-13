@@ -111,7 +111,7 @@ function poeniKartica() {
       </dl>
       ${st.istorija.length
         ? `<ul class="points-table">${st.istorija.map((e) => `<li><span>${esc(e.tekst)}</span><strong>+${e.poeni}</strong></li>`).join("")}</ul>`
-        : `<p class="muted small">Poene dobijaš kad potvrdiš oblast, održiš čas ili radionicu i brzo odgovoriš na signal.</p>`}
+        : `<p class="muted small">Poene dobijaš od ocena učenika, održanih časova i radionica, brzog odgovora na signal i odobrenog dokaza znanja.</p>`}
       ${predaje ? `<a href="${mentorHref(me.anon_code)}" class="btn btn-outline">${ic("award")}Moj javni profil</a>` : ""}
     </div>`;
 }

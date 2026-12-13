@@ -53,7 +53,6 @@ Stanje opisano ovde: 12. 12. 2026, `main` na commitu `053d0d1`.
 │   ├── schemas.py            # Pydantic ulaz/izlaz
 │   ├── database.py           # engine iz DATABASE_URL
 │   ├── posta.py              # slanje koda preko EmailJS (bez ključeva i uz DEV=1: ispis u konzolu)
-│   ├── pitanja.py            # mini-test po oblasti (tačni odgovori samo na serveru)
 │   ├── slicnost.py           # Arhiva signala: prepoznavanje sličnog pitanja i pretraga (bez AI-ja)
 │   ├── test_slicnost.py      # 36 pitanja koja moraju / ne smeju da se poklope → "SLIČNOST RADI"
 │   ├── test_api.py           # test celog toka na privremenoj SQLite bazi
@@ -75,7 +74,7 @@ Stanje opisano ovde: 12. 12. 2026, `main` na commitu `053d0d1`.
     ├── img/                  # favicon.svg, og.png (slika za deljenje linka 1200×630)
     ├── css/style.css         # jedan fajl; tamna tema pod :root[data-theme="dark"]
     └── js/
-        ├── app.js            # zajedničko: api(), me, prijava, mod, meni, zvonce, openModal, ocena, provera znanja, kolačići
+        ├── app.js            # zajedničko: api(), me, prijava, mod, meni, zvonce, openModal, ocena, dokaz znanja, kolačići
         ├── data.js           # oblasti, teme, nivoi, stilovi
         ├── signali.js, grupe.js, kursevi.js, mentor.js, anketa.js, nalog.js, admin.js
 ```
@@ -116,7 +115,7 @@ npx serve front -l 3000          # zna adrese bez .html
 # testovi
 cd back && python test_api.py    # mora da završi sa "SVI API TESTOVI PROŠLI"
 
-# demo sadržaj za prezentaciju (nalog mora imati potvrđenu oblast; lozinka se kuca u terminalu)
+# demo sadržaj za prezentaciju (nalog mora imati odobren dokaz znanja; lozinka se kuca u terminalu)
 cd back && python demo_podaci.py --api https://mentorhub-api-ymwb.onrender.com --email TVOJ_MEJL
 ```
 
@@ -136,7 +135,7 @@ Objava: push na `main` → GitHub Actions šalje `front/` na Loopiu, Render sam 
 
 **Učenik i mentor**
 - Anketa u 3 koraka (oblasti, teme, nivo, stil učenja); „Nazad“ na prvom koraku vodi na početnu.
-- Potvrda oblasti mentora: mini-test (2 od 3) ili sertifikat koji odobrava admin.
+- Dokaz znanja mentora je opcionalan (GitHub, portfolio, sertifikat, link; link vidi samo admin, koji bira poene, obično 50). Nov mentor bez dokaza i bez 3 ocene sa prosekom 4+ ima najviše 2 učenika istovremeno i ne vodi kurs ni radionicu. Mini-test je uklonjen (AI ga reši).
 - Lista anonimnih mentora sortirana po skoru poklapanja (`skor()`, heuristika), sa razlozima poklapanja.
 - Signali (strana Signali): šalje samo učenik, mentor vidi i prihvata samo signale iz potvrđenih oblasti.
 - Arhiva signala: mentor pri „Završi mentorstvo“ upiše problem i rešenje (samo šifre); pretraga i filter po oblasti; dok učenik piše signal, server traži sličan rešen (`back/slicnost.py`: koreni reči bez padeža, rečnik srodnih pojmova `POJMOVI`, greške u kucanju, retke reči vrede više; od 50%, bar dve reči i bar jedna ista reč; vraća i „Poklapa se: …“) i nudi „Pogledaj rešenje“ ili „Ipak pošalji“. Pet primera (`PRIMERI_ARHIVE`) se upiše samo u praznu arhivu.
@@ -144,7 +143,7 @@ Objava: push na `main` → GitHub Actions šalje `front/` na Loopiu, Render sam 
 - Termini: mentor predlaže 1–3 termina (online/uživo, link ili mesto), učenik bira ili odbija sa porukom; otkazivanje; „Čas je održan“ posle početka (+20 poena); dugme „Dodaj u kalendar“ (Google Calendar).
 - Poruke u mentorstvu (osvežavanje na 5 s dok je prozor otvoren) i obaveštenje u zvoncetu.
 - Ocena mentora (1–5, pohvale, komentar) posle prvog održanog časa; prosek se vidi od 3 ocene.
-- Poeni i nivoi mentora (čas 20, učenik na radionici 10, potvrda oblasti 50, brz odgovor 5) i traka do sledećeg nivoa.
+- Poeni i nivoi mentora (ocena 5/4/3 ★ = 20/10/5, jednom po učeniku; čas 20 kad ga učenik potvrdi; učenik koji oceni radionicu 10; odobren dokaz po izboru admina, obično 50; brz odgovor 5) i traka do sledećeg nivoa.
 - „Prvi koraci“ lista za učenika i mentora (može da se sakrije).
 - Javni profil mentora `/mentor?code=`: oblasti, stil, poeni, broj časova, utisci, kursevi, radionice, „Zatraži mentorstvo“.
 - Zvonce sa obaveštenjima (kurs, mentorstvo, termin, poruka) koja vode na pravo mesto.
@@ -156,7 +155,7 @@ Objava: push na `main` → GitHub Actions šalje `front/` na Loopiu, Render sam 
 - Radionice grupisane po danima, održane u posebnom delu, ocena posle održane.
 
 **Kursevi i vodiči**
-- Mentor sa potvrđenom oblašću objavljuje kurs: naziv, oblast, teme, nivo, stil, pisani vodič „Kako se to radi“ (`#` podnaslov, `1.` i `-` liste), prilozi samo `.pdf`/`.pptx` (drag & drop, do 10 MB, najviše 5, server proverava i sadržaj fajla).
+- Mentor sa odobrenim dokazom (ili 3 dobre ocene) objavljuje kurs: naziv, oblast, teme, nivo, stil, pisani vodič „Kako se to radi“ (`#` podnaslov, `1.` i `-` liste), prilozi samo `.pdf`/`.pptx` (drag & drop, do 10 MB, najviše 5, server proverava i sadržaj fajla).
 - Fajlovi se čuvaju u bazi (tabela `kurs_fajlovi`), jer se Render disk briše pri svakom deployu.
 - Učenik: pretraga, filter po oblasti, „Za tebe“ (poklapanje sa anketom), kartice sa poenima i bedžom mentora i oznakama PDF/PPTX/vodič, pregled kursa sa vodičem i dugmadima Pregledaj/Preuzmi, upis.
 - Učenici čija se anketa poklapa dobijaju obaveštenje kad se kurs objavi.

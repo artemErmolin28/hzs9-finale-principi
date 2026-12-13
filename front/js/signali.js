@@ -57,7 +57,9 @@ function terminiBox(m) {
       <p class="small">${nacinTekst(potvrdjen)}</p>
       ${potvrdjen.napomena ? `<p class="xs muted">${esc(potvrdjen.napomena)}</p>` : ""}
       <div class="row-actions mt-8">
-        ${proslo ? `<button type="button" class="btn btn-primary btn-sm" data-t="odrzan" data-id="${m.id}" data-tid="${potvrdjen.id}">${ic("calendar-check")}Čas je održan</button>` : ""}
+        ${proslo ? (m.moja_uloga === "ucenik"
+          ? `<button type="button" class="btn btn-primary btn-sm" data-t="odrzan" data-id="${m.id}" data-tid="${potvrdjen.id}">${ic("calendar-check")}Čas je održan</button>`
+          : `<span class="xs muted icon-text">${ic("hourglass")}Čeka da učenik potvrdi da je čas održan</span>`) : ""}
         ${gcalBtn({ naslov: `MentorHub — čas (${m.oblast.naziv})`, vreme: potvrdjen.vreme, minuta: potvrdjen.trajanje_min, opis: potvrdjen.napomena, mesto: potvrdjen.mesto })}
         <button type="button" class="btn btn-ghost btn-sm" data-t="otkazi" data-id="${m.id}" data-tid="${potvrdjen.id}">${ic("x")}Otkaži</button>
       </div>
@@ -408,6 +410,7 @@ async function mentorDashboard() {
   ]);
   me = ja;
   const moja = mentorstva.filter((m) => m.moja_uloga === "mentor" && m.status !== "odbijeno");
+  const aktivnih = moja.filter((m) => ["ceka", "aktivno"].includes(m.status) && m.mentor_prihvatio).length;
   const potvrde = moja.filter(cekaMene);
   const st = me.statistika;
   const predaje = me.vestine.filter((v) => v.uloga === "predaje");
@@ -422,7 +425,7 @@ async function mentorDashboard() {
       <div>
         <p class="eye">Mentor</p>
         <h1 class="page-title mt-4">Signali učenika</h1>
-        <p class="muted small mt-4 measure">Signale šalju učenici, bez imena. Vidiš i prihvataš samo signale iz oblasti koje si potvrdio${potvrdjene.length ? `: <strong>${potvrdjene.map((v) => esc(v.oblast.naziv)).join(", ")}</strong>` : ""}.</p>
+        <p class="muted small mt-4 measure">Signale šalju učenici, bez imena. Vidiš signale iz oblasti koje predaješ${predaje.length ? `: <strong>${predaje.map((v) => esc(v.oblast.naziv)).join(", ")}</strong>` : ""}.</p>
       </div>
       <div class="card-btns">${arhivaDugme()}<button type="button" class="btn btn-outline" data-a="signal" title="I mentor može nešto da uči — signal te prebacuje u režim Učenik">${ic("radio")}I ja želim da učim</button></div>
     </div>
@@ -430,15 +433,16 @@ async function mentorDashboard() {
     ${potvrdeHtml(potvrde)}
 
     ${prviKoraci("mentor", [
-      { gotovo: potvrdjene.length > 0, naslov: "Potvrdi oblast", opis: "Mini-test od 3 pitanja ili sertifikat — +50 poena.", akcija: `<button type="button" class="btn btn-outline btn-sm" data-a="verify">Potvrdi</button>` },
+      { gotovo: potvrdjene.length > 0, naslov: "Dodaj dokaz znanja (opciono)", opis: "GitHub, portfolio ili sertifikat: bedž „Proveren“, poeni i bez ograničenja od 2 učenika.", akcija: `<button type="button" class="btn btn-outline btn-sm" data-a="verify">Dodaj</button>` },
       { gotovo: moja.some((m) => m.status !== "ceka"), naslov: "Prihvati prvog učenika", opis: "Signali učenika su ispod.", akcija: `<a href="#signali-naslov" class="btn btn-outline btn-sm">Signali</a>` },
       { gotovo: kursevi.some((k) => k.moj) || radionice.some((r) => r.moja), naslov: "Objavi kurs ili zakaži radionicu", opis: "Učenici sa istim temama dobijaju obaveštenje.", akcija: `<a href="/kursevi" class="btn btn-outline btn-sm">Kursevi</a>` },
     ])}
 
     <section aria-labelledby="signali-naslov" class="stack">
       <h2 id="signali-naslov" class="h-xl">Otvoreni signali u tvojim oblastima</h2>
-      ${!potvrdjene.length
-        ? `<div class="card empty"><p class="strong">Prvo potvrdi oblast koju predaješ.</p><p class="muted small mt-4">Signali stižu samo iz oblasti koje si potvrdio mini-testom ili sertifikatom.</p><button type="button" class="btn btn-primary mt-16" data-a="verify">Potvrdi oblast</button></div>`
+      ${st.nov && aktivnih >= st.limit ? `<p class="info-box small icon-text">${ic("sprout")}Kao nov mentor imaš najviše ${st.limit} učenika istovremeno, a sada ih imaš ${aktivnih}. Završi jedno mentorstvo, skupi 3 ocene (prosek 4+) ili <button type="button" class="link-btn" data-a="verify">dodaj dokaz znanja</button>.</p>` : ""}
+      ${!predaje.length
+        ? `<div class="card empty"><p class="strong">Izaberi u anketi šta predaješ.</p><p class="muted small mt-4">Signali stižu iz oblasti koje predaješ.</p><a href="/anketa" class="btn btn-primary mt-16">Popuni anketu</a></div>`
         : !tabla.length
           ? `<div class="card empty"><p class="strong">Trenutno nema otvorenih signala u tvojim oblastima.</p></div>`
           : `${slicniSignali(tabla).length ? `<ul class="grupisi" aria-label="Više učenika traži isto">${slicniSignali(tabla).map(grupisiRed).join("")}</ul>` : ""}
@@ -451,7 +455,8 @@ async function mentorDashboard() {
       <div class="pro-top">
         <div class="stack-sm">
           <p class="pro-pill">${ic("shield-check")}${st.nivo}</p>
-          <p class="small" role="status">Potvrđene oblasti: <strong>${potvrdjene.length ? potvrdjene.map((v) => v.oblast.naziv).join(", ") : "još nijedna"}</strong></p>
+          <p class="small" role="status">Proverene oblasti: <strong>${potvrdjene.length ? potvrdjene.map((v) => v.oblast.naziv).join(", ") : "još nijedna"}</strong></p>
+          ${st.dokazan_ocenama ? `<p>${ocenamaBadge(st)}</p>` : st.nov ? `<p class="xs">Nov mentor: najviše ${st.limit} učenika istovremeno (sada ${aktivnih}). Ograničenje nestaje uz dokaz znanja ili 3 ocene sa prosekom 4+.</p>` : ""}
           ${predaje.some((v) => v.verifikacija === "ceka") ? `<p class="xs">Na proveri: ${predaje.filter((v) => v.verifikacija === "ceka").map((v) => v.oblast.naziv).join(", ")}</p>` : ""}
         </div>
         <dl class="pro-stats">
@@ -465,7 +470,7 @@ async function mentorDashboard() {
           <span class="bar bar-pro" role="progressbar" aria-label="Napredak do sledećeg nivoa" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${procenat}"><span style="width:${procenat}%"></span></span>
           ${next ? `<p class="xxs nivo-oznake"><span>${st.poeni}</span><span>${next.min}</span></p>` : ""}
         </div>
-        <button type="button" class="btn btn-outline" data-a="verify">${ic("plus")}Potvrdi oblast</button>
+        <button type="button" class="btn btn-outline" data-a="verify">${ic("plus")}Dodaj dokaz znanja</button>
       </div>
     </section>
 
@@ -478,11 +483,12 @@ async function mentorDashboard() {
     <details class="card pad">
       <summary class="small strong icon-text">${ic("trophy")}Kako dobijaš poene i tvoja istorija</summary>
       <div class="mt-12">
-      <p class="muted xs mb-8">Poeni dolaze od tvog rada. Ocene učenika su posebno — vidi se prosek zvezdica i ne menja poene.</p>
+      <p class="muted xs mb-8">Poeni dolaze od rada i od ocena učenika. Svaki učenik se broji jednom, poslednjom ocenom, pa ocene ne mogu da se nabiju.</p>
       <ul class="points-table">
-        <li><span>Održan čas 1 na 1</span><strong>+${P.cas}</strong></li>
-        <li><span>Svaki učenik na tvojoj održanoj radionici</span><strong>+${P.ucenik_na_radionici}</strong></li>
-        <li><span>Potvrđena oblast (mini-test ili sertifikat)</span><strong>+${P.provera}</strong></li>
+        <li><span>Ocena 5 ★ / 4 ★ / 3 ★</span><strong>+${pravila.poeni_ocena[5]} / +${pravila.poeni_ocena[4]} / +${pravila.poeni_ocena[3]}</strong></li>
+        <li><span>Održan čas 1 na 1 (potvrđuje učenik)</span><strong>+${P.cas}</strong></li>
+        <li><span>Svaki učenik koji oceni tvoju održanu radionicu</span><strong>+${P.ucenik_na_radionici}</strong></li>
+        <li><span>Odobren dokaz znanja (GitHub, portfolio, sertifikat)</span><strong>obično +${P.provera}</strong></li>
         <li><span>Signal prihvaćen za manje od 24 h</span><strong>+${P.brz_odgovor}</strong></li>
       </ul>
       ${st.istorija.length ? `<h3 class="kicker mt-16 mb-8">Tvoji poeni</h3><ul class="points-table">${st.istorija.map((e) => `<li><span>${esc(e.tekst)}</span><strong>+${e.poeni}</strong></li>`).join("")}</ul>` : ""}

@@ -10,7 +10,6 @@ from sqlalchemy.exc import DataError, IntegrityError
 from sqlalchemy.orm import Session, object_session
 from database import Base, engine, get_db, SessionLocal
 import models, posta, schemas, slicnost
-from pitanja import PITANJA, PROLAZ
 
 # Devet oblasti talenata — isto kao CATEGORIES u front/js/data.js (slug = id na frontu)
 OBLASTI = [
@@ -26,13 +25,16 @@ OBLASTI = [
 ]
 
 # ---------- Poeni mentora ----------
-# Poeni dolaze samo od rada mentora. Ocene učenika su posebno (prosek zvezdica) i ne menjaju poene.
+# Poeni dolaze od rada mentora i od ocena učenika (svaki učenik se broji jednom, poslednjom ocenom).
 POENI = {
-    "cas": 20,                 # završeno mentorstvo (održan čas 1 na 1)
-    "ucenik_na_radionici": 10, # svaki učenik na održanoj radionici
-    "provera": 50,             # potvrđena oblast (mini-test ili sertifikat), jednom po oblasti
+    "cas": 20,                 # čas 1 na 1 koji je UČENIK potvrdio kao održan
+    "ucenik_na_radionici": 10, # svaki učenik koji je ocenio održanu radionicu
+    "provera": 50,             # odobren dokaz (GitHub, portfolio, sertifikat); admin može da da i drugačije
     "brz_odgovor": 5,          # signal prihvaćen za manje od 24 h
 }
+POENI_OCENA = {5: 20, 4: 10, 3: 5, 2: 0, 1: 0}
+NOV_MENTOR_LIMIT = 2           # mentor bez dokaza i bez dobrih ocena: najviše ovoliko učenika istovremeno
+DOKAZAN_OCENAMA = (3, 4.0)     # 3 ocene sa prosekom bar 4 skidaju ograničenje
 NIVOI = [(1500, "Elitni mentor"), (600, "Pro mentor"), (200, "Iskusni mentor"), (0, "Novi mentor")]
 MIN_OCENA = 3              # prosek se prikazuje tek od ovoliko ocena
 ADMINI = {e.strip().lower() for e in os.getenv("ADMIN_EMAILS", "").split(",") if e.strip()}
@@ -50,6 +52,8 @@ with engine.begin() as conn:
         conn.execute(text("ALTER TABLE users ADD COLUMN IF NOT EXISTS verifikovan boolean NOT NULL DEFAULT true"))
         conn.execute(text("ALTER TABLE users ADD COLUMN IF NOT EXISTS godine integer"))
         conn.execute(text("ALTER TABLE obavestenja ADD COLUMN IF NOT EXISTS poruka_od integer"))
+        conn.execute(text("ALTER TABLE vestine ADD COLUMN IF NOT EXISTS dokaz_vrsta varchar(20)"))
+        conn.execute(text("ALTER TABLE vestine ADD COLUMN IF NOT EXISTS poeni_dokaz integer"))
         conn.execute(text("ALTER TABLE users ADD COLUMN IF NOT EXISTS uloga varchar(20) NOT NULL DEFAULT 'korisnik'"))
         conn.execute(text("ALTER TABLE users ADD COLUMN IF NOT EXISTS banovan_do timestamp"))
         conn.execute(text("ALTER TABLE users ADD COLUMN IF NOT EXISTS ban_razlog varchar(300)"))
@@ -350,12 +354,37 @@ def oblast_po_slugu(db: Session, slug: str) -> models.Oblast:
 def predaje(user: models.User, oblast_id: int) -> models.Vestina | None:
     return next((v for v in user.vestine if v.uloga == "predaje" and v.oblast_id == oblast_id), None)
 
+def ocene_po_uceniku(db: Session, mentor_id: int) -> list[models.Ocena]:
+    """Svaki učenik se broji jednom (poslednja ocena), da se ocene ne nabijaju sa više mentorstava."""
+    O = models.Ocena
+    poslednje = {}
+    for o in db.query(O).filter(O.mentor_id == mentor_id).order_by(O.id):
+        poslednje[o.ucenik_id] = o
+    return list(poslednje.values())
+
+def dokazan_ocenama(db: Session, mentor_id: int) -> bool:
+    zv = [o.zvezdice for o in ocene_po_uceniku(db, mentor_id)]
+    return len(zv) >= DOKAZAN_OCENAMA[0] and sum(zv) / len(zv) >= DOKAZAN_OCENAMA[1]
+
+def nov_mentor(db: Session, user: models.User) -> bool:
+    """Bez odobrenog dokaza ni u jednoj oblasti i bez dobrih ocena: važi ograničenje broja učenika."""
+    return not any(v.uloga == "predaje" and v.verifikacija == "potvrdjena" for v in user.vestine) \
+        and not dokazan_ocenama(db, user.id)
+
+def proveri_limit(db: Session, mentor: models.User, osim: int | None = None):
+    """Broje se mentorstva koja je mentor prihvatio i koja traju (zahtev koji još nije prihvatio se ne broji)."""
+    M = models.Mentorstvo
+    if nov_mentor(db, mentor) and db.query(M).filter(M.mentor_id == mentor.id, M.id != (osim or 0), M.status.in_(["ceka", "aktivno"]),
+                                                    M.mentor_prihvatio_at.isnot(None)).count() >= NOV_MENTOR_LIMIT:
+        raise HTTPException(409, f"Nov mentor može da ima najviše {NOV_MENTOR_LIMIT} učenika istovremeno. "
+                                 "Završi jedno mentorstvo, skupi 3 ocene ili dodaj dokaz znanja.")
+
 def moze_da_vodi(user: models.User, oblast_id: int, sta: str):
-    """Jedno pravilo za svaku grupu koju neko vodi (radionica, kurs, prihvaćen signal): potvrđena oblast.
+    """Radionicu i kurs vodi mentor sa odobrenim dokazom u toj oblasti ili onaj koga su učenici dobro ocenili.
     Vođenje je radnja mentora, pa nalog prelazi u režim Mentor."""
     v = predaje(user, oblast_id)
-    if v is None or v.verifikacija != "potvrdjena":
-        raise HTTPException(403, f"{sta} vodi mentor sa potvrđenom oblašću (mini-test ili sertifikat)")
+    if v is None or (v.verifikacija != "potvrdjena" and not dokazan_ocenama(object_session(user), user.id)):
+        raise HTTPException(403, f"{sta} vodi mentor sa odobrenim dokazom (GitHub, portfolio, sertifikat) ili sa 3 dobre ocene učenika")
     user.mod = "mentor"
 
 def u_utc(d: datetime) -> datetime:
@@ -409,25 +438,35 @@ def statistika(db: Session, user: models.User, istorija: bool = False) -> schema
     ist = []
     for v in user.vestine:
         if v.uloga == "predaje" and v.verifikacija == "potvrdjena":
-            ist.append(schemas.PoenStavka(tekst=f"Potvrđena oblast {v.oblast.naziv}", poeni=POENI["provera"]))
+            ist.append(schemas.PoenStavka(tekst=f"Odobren dokaz — {v.oblast.naziv}",
+                                          poeni=POENI["provera"] if v.poeni_dokaz is None else v.poeni_dokaz))
     M = models.Mentorstvo
     for m, t in odrzani_casovi(db, M.mentor_id == user.id):
-        dan = f", {t.vreme:%d.%m.}" if t else ""
-        ist.append(schemas.PoenStavka(tekst=f"Održan čas — {m.oblast.naziv} ({m.ucenik.anon_code}{dan})", poeni=POENI["cas"]))
+        if t:   # poeni samo za čas koji je potvrdio učenik (stara završena mentorstva bez termina se ne boduju)
+            ist.append(schemas.PoenStavka(tekst=f"Održan čas — {m.oblast.naziv} ({m.ucenik.anon_code}, {t.vreme:%d.%m.})", poeni=POENI["cas"]))
+    ocene = ocene_po_uceniku(db, user.id)
+    for o in ocene:
+        if POENI_OCENA[o.zvezdice]:
+            ist.append(schemas.PoenStavka(tekst=f"Ocena {o.zvezdice} ★ od {db.get(models.User, o.ucenik_id).anon_code}",
+                                          poeni=POENI_OCENA[o.zvezdice]))
     for m in db.query(M).filter(M.mentor_id == user.id, M.signal_id.isnot(None), M.pokrenuo == "mentor"):
         s = db.get(models.Signal, m.signal_id)
         if s and m.mentor_prihvatio_at and m.mentor_prihvatio_at - s.created_at <= timedelta(hours=24):
             ist.append(schemas.PoenStavka(tekst=f"Brz odgovor na signal — {s.naslov}", poeni=POENI["brz_odgovor"]))
     R = models.Radionica
     for r in db.query(R).filter(R.mentor_id == user.id, R.status == "odrzana"):
-        if r.ucenici:
-            ist.append(schemas.PoenStavka(tekst=f"Održana radionica — {r.naslov} ({len(r.ucenici)} učenika)",
-                                          poeni=POENI["ucenik_na_radionici"] * len(r.ucenici)))
+        ocenili = db.query(models.Ocena).filter_by(grupa_id=r.id).count()
+        if ocenili:
+            ist.append(schemas.PoenStavka(tekst=f"Održana radionica — {r.naslov} ({ocenili} učenika ocenilo)",
+                                          poeni=POENI["ucenik_na_radionici"] * ocenili))
     poeni = sum(x.poeni for x in ist)
-    zv = [z for (z,) in db.query(models.Ocena.zvezdice).filter(models.Ocena.mentor_id == user.id)]
+    zv = [o.zvezdice for o in ocene]
+    dobar = len(zv) >= DOKAZAN_OCENAMA[0] and sum(zv) / len(zv) >= DOKAZAN_OCENAMA[1]
     return schemas.Statistika(poeni=poeni, nivo=next(n for p, n in NIVOI if poeni >= p),
                               prosek=round(sum(zv) / len(zv), 2) if len(zv) >= MIN_OCENA else None,
-                              broj_ocena=len(zv), istorija=ist if istorija else [])
+                              broj_ocena=len(zv), istorija=ist if istorija else [], dokazan_ocenama=dobar,
+                              nov=not dobar and not any(v.uloga == "predaje" and v.verifikacija == "potvrdjena" for v in user.vestine),
+                              limit=NOV_MENTOR_LIMIT)
 
 def ja_out(db: Session, user: models.User) -> schemas.Ja:
     ja = schemas.Ja.model_validate(user)
@@ -438,7 +477,7 @@ def ja_out(db: Session, user: models.User) -> schemas.Ja:
 @app.get("/poeni")
 def pravila_poena():
     """Pravila za poene i nivoe, da ih frontend prikaže iz jednog izvora."""
-    return {"poeni": POENI, "nivoi": [{"min": p, "naziv": n} for p, n in NIVOI], "min_ocena": MIN_OCENA}
+    return {"poeni": POENI, "poeni_ocena": POENI_OCENA, "limit": NOV_MENTOR_LIMIT, "nivoi": [{"min": p, "naziv": n} for p, n in NIVOI], "min_ocena": MIN_OCENA}
 
 # ---------- potvrda emaila (kod šalje i proverava server, preko EmailJS-a) ----------
 KOD_VAZI_MIN = 10          # kod važi 10 minuta
@@ -613,14 +652,15 @@ def sazetak(data: schemas.AnketaIn) -> str:
 @app.put("/anketa", response_model=schemas.Ja)
 def save_anketa(data: schemas.AnketaIn, user: models.User = Depends(current_user), db: Session = Depends(get_db)):
     """Anketa zamenjuje veštine i profil. Verifikacija postojećih veština se čuva."""
-    stara = {(v.oblast_id, v.uloga): (v.verifikacija, v.dokaz) for v in user.vestine}
+    stara = {(v.oblast_id, v.uloga): (v.verifikacija, v.dokaz, v.dokaz_vrsta, v.poeni_dokaz) for v in user.vestine}
     user.vestine.clear()
     db.flush()
     for v in data.vestine:
         o = oblast_po_slugu(db, v.oblast)
-        verifikacija, dokaz = stara.get((o.id, v.uloga), ("nema", None))
+        verifikacija, dokaz, vrsta, poeni = stara.get((o.id, v.uloga), ("nema", None, None, None))
         user.vestine.append(models.Vestina(oblast_id=o.id, uloga=v.uloga, nivo=v.nivo, teme=v.teme,
-                                           verifikacija=verifikacija, dokaz=dokaz))
+                                           verifikacija=verifikacija, dokaz=dokaz,
+                                           dokaz_vrsta=vrsta, poeni_dokaz=poeni))
     profil = data.profil.model_dump()
     profil["stil"] = ",".join(profil.pop("stilovi"))
     if user.profil is None:
@@ -638,7 +678,7 @@ def request_verification(data: schemas.VerifikacijaIn, user: models.User = Depen
     v = predaje_ili_nova(db, user, oblast_po_slugu(db, data.oblast))
     if v.verifikacija == "potvrdjena":
         raise HTTPException(409, "Ova oblast je već potvrđena")
-    v.verifikacija, v.dokaz = "ceka", data.dokaz
+    v.verifikacija, v.dokaz, v.dokaz_vrsta = "ceka", data.dokaz, data.vrsta
     db.commit()
     return ja_out(db, user)
 
@@ -651,35 +691,6 @@ def predaje_ili_nova(db: Session, user: models.User, o: models.Oblast) -> models
         db.flush()
         db.refresh(v)
     return v
-
-# ---------- provera znanja (mini-test) ----------
-# shortcut: pauza posle pada pamti se u memoriji servera (briše se restartom); sa više servera prebaciti u bazu.
-PAUZA_POSLE_PADA = timedelta(seconds=60)
-poslednji_pad: dict[tuple[int, str], datetime] = {}
-
-@app.get("/provera/{oblast}", response_model=list[schemas.PitanjeOut])
-def quiz_questions(oblast: str, user: models.User = Depends(current_user)):
-    if oblast not in PITANJA:
-        raise HTTPException(404, f"Nepoznata oblast: {oblast}")
-    return [{"q": p["q"], "options": p["options"]} for p in PITANJA[oblast]]
-
-@app.post("/provera/{oblast}", response_model=schemas.ProveraOut)
-def quiz_check(oblast: str, data: schemas.ProveraIn, user: models.User = Depends(current_user),
-               db: Session = Depends(get_db)):
-    o = oblast_po_slugu(db, oblast)
-    pad = poslednji_pad.get((user.id, oblast))
-    if pad and sad() - pad < PAUZA_POSLE_PADA:
-        raise HTTPException(429, "Sačekaj minut pre novog pokušaja")
-    pitanja = PITANJA[oblast]
-    tacno = sum(1 for i, p in enumerate(pitanja) if i < len(data.odgovori) and data.odgovori[i] == p["correct"])
-    polozeno = tacno >= PROLAZ
-    if polozeno:
-        v = predaje_ili_nova(db, user, o)
-        v.verifikacija, v.dokaz = "potvrdjena", "mini-test"
-        db.commit()
-    else:
-        poslednji_pad[(user.id, oblast)] = sad()
-    return schemas.ProveraOut(tacno=tacno, ukupno=len(pitanja), polozeno=polozeno, korisnik=ja_out(db, user))
 
 # ---------- admin panel ----------
 def moderator(user: models.User = Depends(current_user)) -> models.User:
@@ -700,7 +711,7 @@ def zapisi(db: Session, mod: models.User, akcija: str, cilj: models.User | None,
 def pending_verifications(_: models.User = Depends(moderator), db: Session = Depends(get_db)):
     V = models.Vestina
     q = db.query(V).filter(V.verifikacija == "ceka").order_by(V.id)
-    return [schemas.VerifikacijaAdminOut(id=v.id, oblast=v.oblast, dokaz=v.dokaz or "",
+    return [schemas.VerifikacijaAdminOut(id=v.id, oblast=v.oblast, dokaz=v.dokaz or "", vrsta=v.dokaz_vrsta or "link",
                                          anon_code=db.get(models.User, v.user_id).anon_code,
                                          ime=db.get(models.User, v.user_id).ime) for v in q]
 
@@ -711,8 +722,11 @@ def decide_verification(id: int, data: schemas.OdlukaIn, mod: models.User = Depe
     if v.verifikacija != "ceka":
         raise HTTPException(409, "Ova provera je već rešena")
     v.verifikacija = "potvrdjena" if data.potvrdi else "odbijena"
+    if data.potvrdi:
+        v.poeni_dokaz = data.poeni
     zapisi(db, mod, "sertifikat", db.get(models.User, v.user_id),
-           f"{'Potvrđen' if data.potvrdi else 'Odbijen'} sertifikat: {v.oblast.naziv}")
+           f"{'Odobren' if data.potvrdi else 'Odbijen'} dokaz ({v.dokaz_vrsta or 'link'}): {v.oblast.naziv}"
+           + (f", {data.poeni} poena" if data.potvrdi else ""))
     db.commit()
     return {"ok": True, "verifikacija": v.verifikacija}
 
@@ -889,7 +903,7 @@ def mentor_profile(code: str, user: models.User | None = Depends(optional_user),
     if not m or je_banovan(m) or not any(v.uloga == "predaje" for v in m.vestine):
         raise HTTPException(404, "Mentor ne postoji")
     st = statistika(db, m)
-    ocene = db.query(models.Ocena).filter_by(mentor_id=m.id).order_by(models.Ocena.id.desc()).all()
+    ocene = ocene_po_uceniku(db, m.id)[::-1]   # svaki učenik jednom, najnovije prvo
     pohvale: dict[str, int] = {}
     komentari: list[str] = []
     if len(ocene) >= MIN_OCENA:   # pojedinačne ocene se ne pokazuju pre proseka, da se ne pogodi ko je šta dao
@@ -965,7 +979,7 @@ def create_signal(data: schemas.SignalIn, user: models.User = Depends(current_us
     # mentori koji su potvrdili ovu oblast i čije se teme poklapaju dobiju obaveštenje
     for v in db.query(models.Vestina).join(models.User, models.Vestina.user_id == models.User.id) \
                .filter(models.Vestina.oblast_id == o.id, models.Vestina.uloga == "predaje",
-                       models.Vestina.verifikacija == "potvrdjena", models.User.id != user.id, nije_banovan()):
+                       models.User.id != user.id, nije_banovan()):
         if signal_za_mentora(s, db.get(models.User, v.user_id)):
             db.add(models.Obavestenje(user_id=v.user_id, tip="signal",
                                       tekst=f"Novi signal iz oblasti {o.naziv}: {naslov}"[:300]))
@@ -979,10 +993,10 @@ def my_signals(user: models.User = Depends(current_user), db: Session = Depends(
 
 @app.get("/signali/tabla", response_model=list[schemas.SignalOut])
 def signal_board(user: models.User = Depends(current_user), db: Session = Depends(get_db)):
-    """Tabla mentora: otvoreni signali samo u oblastima koje je mentor potvrdio (mini-test ili sertifikat)."""
+    """Tabla mentora: otvoreni signali u oblastima koje mentor predaje."""
     if user.mod != "mentor":
         return []
-    oblasti = [v.oblast_id for v in user.vestine if v.uloga == "predaje" and v.verifikacija == "potvrdjena"]
+    oblasti = [v.oblast_id for v in user.vestine if v.uloga == "predaje"]
     S = models.Signal
     q = db.query(S).join(models.User, S.user_id == models.User.id) \
           .filter(S.status == "otvoren", S.oblast_id.in_(oblasti), S.user_id != user.id, nije_banovan()) \
@@ -1012,9 +1026,9 @@ def accept_signal(id: int, user: models.User = Depends(current_user), db: Sessio
         raise HTTPException(409, "Signal je već preuzet ili zatvoren")
     if s.user_id == user.id:
         raise HTTPException(400, "Ne možeš prihvatiti svoj signal")
-    v = predaje(user, s.oblast_id)
-    if v is None or v.verifikacija != "potvrdjena":
-        raise HTTPException(403, "Signal prihvataš samo u oblasti koju si potvrdio")
+    if predaje(user, s.oblast_id) is None:
+        raise HTTPException(403, "Signal prihvataš samo u oblasti koju predaješ")
+    proveri_limit(db, user)
     user.mod = "mentor"
     M = models.Mentorstvo
     if db.query(M).filter(M.ucenik_id == s.user_id, M.mentor_id == user.id, M.oblast_id == s.oblast_id,
@@ -1138,6 +1152,8 @@ def accept_mentorstvo(id: int, user: models.User = Depends(current_user), db: Se
     if user.id == m.ucenik_id:
         m.ucenik_prihvatio_at = m.ucenik_prihvatio_at or sad()
     else:
+        if m.mentor_prihvatio_at is None:   # zahtev učenika: i ovde važi ograničenje novog mentora
+            proveri_limit(db, user, osim=m.id)
         m.mentor_prihvatio_at = m.mentor_prihvatio_at or sad()
     if m.ucenik_prihvatio_at and m.mentor_prihvatio_at:
         m.status, m.otkljucano_at = "aktivno", sad()   # oboje prihvatili → identitet se otkriva
@@ -1278,8 +1294,10 @@ def cancel_termin(id: int, termin_id: int, user: models.User = Depends(current_u
 
 @app.post("/mentorstva/{id}/termini/{termin_id}/odrzan", response_model=schemas.MentorstvoOut)
 def termin_held(id: int, termin_id: int, user: models.User = Depends(current_user), db: Session = Depends(get_db)):
-    """Posle časa (bilo ko od njih dvoje): mentor dobija poene za čas, učenik može da oceni."""
+    """Posle časa učenik potvrđuje da je održan (mentor ne može sam sebi da da poene), pa može da oceni."""
     m = moje_mentorstvo(db, id, user)
+    if user.id != m.ucenik_id:
+        raise HTTPException(403, "Da je čas održan potvrđuje učenik")
     t = termin_od(db, m, termin_id)
     if t.status != "potvrdjen":
         raise HTTPException(409, "Održan može biti samo potvrđen termin")

@@ -65,6 +65,7 @@ async function render() {
           <p class="eye">Mentor</p>
           <h1 class="page-title icon-text">${ic("lock", "muted")}${esc(p.anon_code)}</h1>
           <p class="muted small">Ime, škola i grad se otkrivaju tek kad oboje prihvatite mentorstvo.</p>
+          ${st.dokazan_ocenama || st.nov ? `<p class="mt-8">${st.nov ? `<span class="tag">${ic("sprout")}Nov mentor</span>` : ocenamaBadge(st)}</p>` : ""}
         </div>
         <div class="profil-akcije">${me ? prijateljDugme(prijatelji) : ""}${ja ? "" : reportBtn(p.anon_code, "profil mentora")}</div>
       </div>

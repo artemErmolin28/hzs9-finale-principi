@@ -49,7 +49,7 @@ hzs9-finale-principi/
 │   ├── css/style.css           # jedan fajl, tamna tema pod :root[data-theme="dark"]
 │   ├── img/                    # favicon.svg, og.png
 │   └── js/
-│       ├── app.js              # zajedničko: api(), prijava, mod, meni, zvonce, prozori (ocena, provera znanja)
+│       ├── app.js              # zajedničko: api(), prijava, mod, meni, zvonce, prozori (ocena, dokaz znanja)
 │       ├── data.js             # oblasti, teme, nivoi, stilovi
 │       └── signali.js, grupe.js, kursevi.js, mentor.js, anketa.js, nalog.js, admin.js
 │
@@ -59,7 +59,6 @@ hzs9-finale-principi/
 │   ├── schemas.py              # Pydantic šeme (ulaz i izlaz API-ja)
 │   ├── database.py             # konekcija na bazu
 │   ├── posta.py                # slanje koda na email preko EmailJS-a
-│   ├── pitanja.py              # pitanja za mini-test (tačni odgovori samo na serveru)
 │   ├── slicnost.py             # Arhiva signala: prepoznavanje sličnog pitanja i pretraga (bez AI-ja)
 │   ├── test_slicnost.py        # 36 pitanja koja moraju / ne smeju da se poklope
 │   ├── test_api.py             # test celog toka na SQLite bazi
@@ -147,18 +146,21 @@ Otvori **http://localhost:3000**. Sajt koristi adrese bez `.html` (`/nalog`, `/s
 Dve odvojene stvari:
 
 - **Ocena** je ono što učenik da posle prvog održanog časa ili radionice: 1–5 zvezdica, pohvale i komentar. Na kartici mentora piše prosek, npr. ★ 4.7 (12), tek kad mentor ima bar 3 ocene. Ocena ne menja poene.
-- **Poeni** dolaze od rada mentora i određuju nivo:
+- **Dokaz znanja je opcionalan**: GitHub, portfolio, sertifikat ili drugi link. Link vidi samo admin (otkrio bi identitet); učenici vide bedž „Proveren GitHub“ i sl. Admin pri odobravanju bira poene (obično 50).
+- **Nov mentor** (bez odobrenog dokaza i bez dobrih ocena) prima signale i zahteve, ali ima najviše **2 učenika istovremeno**. Ograničenje nestaje uz odobren dokaz ili 3 ocene sa prosekom 4+ (bedž „Potvrđen od učenika“). Kurs i radionicu vodi tek tada.
+- **Poeni** dolaze od rada i od ocena učenika i određuju nivo:
 
-| Šta mentor uradi | Poeni |
+| Za šta | Poeni |
 |---|---|
-| Održan čas 1 na 1 (termin označen kao održan) | +20 |
-| Svaki učenik na održanoj radionici | +10 |
-| Potvrđena oblast (mini-test ili sertifikat) | +50 |
+| Ocena 5 ★ / 4 ★ / 3 ★ (svaki učenik se broji jednom, poslednjom ocenom) | +20 / +10 / +5 |
+| Održan čas 1 na 1 (potvrđuje učenik) | +20 |
+| Svaki učenik koji oceni održanu radionicu | +10 |
+| Odobren dokaz znanja (admin bira, obično) | +50 |
 | Signal prihvaćen za manje od 24 h | +5 |
 
 Nivoi: Novi mentor (0), Iskusni (200), Pro (600), Elitni (1500).
 
-Primer: Mila položi mini-test iz IT-a (+50), održi 8 časova (+160) i jednu radionicu sa 5 učenika (+50). Ima 260 poena, pa je **Iskusni mentor**. Učenici su joj dali 5, 5, 4 i 5, pa joj na kartici stoji ★ 4.8 (4).
+Primer: Mila doda GitHub i admin ga odobri (+50), održi 6 časova sa 4 učenika (+120), a ti učenici joj daju 5, 5, 4 i 5 (+70). Ima 240 poena, pa je **Iskusni mentor**, a na kartici joj stoji ★ 4.75 (4).
 
 ## Uloge i admin panel
 
@@ -185,7 +187,6 @@ Rute koje traže prijavu primaju zaglavlje `Authorization: Bearer <token>`. Toke
 | GET | `/oblasti` | devet oblasti talenata |
 | PUT | `/anketa` | veštine (`uci`/`predaje`, nivo) i vibe profil |
 | POST | `/anketa/verifikacija` | mentor šalje link ka sertifikatu (čeka admina) |
-| GET / POST | `/provera/{oblast}` | mini-test: pitanja bez tačnih odgovora / predaja odgovora (2 od 3 potvrđuje oblast) |
 | GET / POST | `/admin/verifikacije`, `/admin/verifikacije/{id}` | moderator vidi i rešava poslate sertifikate |
 | POST | `/prijave` | korisnik prijavljuje drugog korisnika (po šifri) moderatorima |
 | GET | `/admin/statistika`, `/admin/korisnici?q=&samo_banovani=`, `/admin/prijave`, `/admin/dnevnik` | admin panel (moderator i admin) |
@@ -215,7 +216,7 @@ Rute koje traže prijavu primaju zaglavlje `Authorization: Bearer <token>`. Toke
 | GET / POST | `/radionice` | radionice; pravi ih samo mentor te oblasti |
 | POST / DELETE | `/radionice/{id}/prijava` | prijava / odjava (link vide samo mentor i prijavljeni) |
 | POST | `/radionice/{id}/odrzana`, `/radionice/{id}/ocena` | mentor označava održanu / učesnik ocenjuje |
-| GET / POST | `/kursevi` | kursevi; objavljuje samo mentor sa potvrđenom oblašću |
+| GET / POST | `/kursevi` | kursevi; objavljuje mentor sa odobrenim dokazom ili 3 dobre ocene |
 | POST / DELETE | `/kursevi/{id}/upis` | upis / ispis |
 | DELETE | `/kursevi/{id}` | uklanjanje kursa (autor ili moderator) |
 | POST | `/kursevi/{id}/fajlovi` | prilog `.pdf`/`.pptx`, do 10 MB, najviše 5 po kursu |

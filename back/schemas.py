@@ -74,7 +74,7 @@ class VestinaOut(Out):
     nivo: str
     teme: str
     verifikacija: str
-    nacin: str | None = None      # mini-test | sertifikat
+    nacin: str | None = None      # github | portfolio | sertifikat | link | mini-test (stari)
 
 class ProfilOut(Out):
     stil: str
@@ -94,6 +94,9 @@ class Statistika(BaseModel):
     prosek: float | None          # None dok nema bar MIN_OCENA ocena
     broj_ocena: int
     istorija: list[PoenStavka] = []
+    nov: bool = False             # bez dokaza i dobrih ocena: najviše `limit` učenika istovremeno
+    dokazan_ocenama: bool = False # 3+ ocene sa prosekom 4+
+    limit: int = 2
 
 class Ja(Kontakt):
     id: int
@@ -137,30 +140,20 @@ class AnketaIn(BaseModel):
 
 class VerifikacijaIn(BaseModel):
     oblast: str
-    dokaz: str = Field(min_length=1, max_length=500)
-
-class PitanjeOut(BaseModel):
-    q: str
-    options: list[str]
-
-class ProveraIn(BaseModel):
-    odgovori: list[int] = Field(max_length=10)
-
-class ProveraOut(BaseModel):
-    tacno: int
-    ukupno: int
-    polozeno: bool
-    korisnik: Ja
+    vrsta: Literal["github", "portfolio", "sertifikat", "link"] = "link"
+    dokaz: str = Field(min_length=8, max_length=500, pattern=r"^https?://")
 
 class VerifikacijaAdminOut(BaseModel):
     id: int                       # id veštine
     oblast: OblastOut
     dokaz: str
+    vrsta: str
     anon_code: str
     ime: str
 
 class OdlukaIn(BaseModel):
     potvrdi: bool
+    poeni: int = Field(50, ge=0, le=500)   # koliko poena donosi odobren dokaz
 
 # ---------- anonimni prikaz ----------
 class AnonOut(Out):

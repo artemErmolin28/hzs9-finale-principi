@@ -637,10 +637,14 @@ function catBadge(id) {
   return c ? `<span class="cat-badge">${ic(c.icon, "c-" + c.id)}${c.label}</span>` : "";
 }
 
-const verifiedBadge = (v) =>
-  v.nacin === "mini-test"
-    ? `<span class="verified">${ic("badge-check")}Položena provera znanja</span>`
-    : `<span class="verified">${ic("file-check-2")}Proveren sertifikat</span>`;
+const BEDZ_DOKAZA = { github: ["github", "Proveren GitHub"], portfolio: ["palette", "Proveren portfolio"], sertifikat: ["file-check-2", "Proveren sertifikat"],
+  link: ["badge-check", "Proveren rad"], "mini-test": ["badge-check", "Proveren mentor"] };
+const verifiedBadge = (v) => {
+  const [i, t] = BEDZ_DOKAZA[v.nacin] ?? BEDZ_DOKAZA.link;
+  return `<span class="verified">${ic(i)}${t}</span>`;
+};
+// 3 ocene sa prosekom 4+: učenici su potvrdili mentora
+const ocenamaBadge = (st) => (st?.dokazan_ocenama ? `<span class="verified">${ic("users-round")}Potvrđen od učenika</span>` : "");
 
 const reasonLine = (reasons) => (reasons.length ? `<p class="why mt-12">${ic("circle-check")}<span><strong>Poklapa se:</strong> ${reasons.map(esc).join(" · ")}</span></p>` : "");
 
@@ -777,174 +781,81 @@ function openRating({ title, subtitle, send }) {
   draw();
 }
 
-// ---------- Provera znanja (mentor) ----------
-// Pitanja dolaze sa servera bez tačnih odgovora; server proverava i dodeljuje oblast.
-const QUIZ_SECONDS = 60;
+// ---------- Dokaz znanja (mentor), opciono ----------
+// GitHub, portfolio ili sertifikat pregleda admin; odobren dokaz daje bedž „Proveren“ i poene.
+// Link se ne prikazuje javno (otkrio bi identitet), učenici vide samo vrstu dokaza.
+const DOKAZI = [
+  ["github", "GitHub", "github", "https://github.com/…"],
+  ["portfolio", "Portfolio", "palette", "https://behance.net/… ili tvoj sajt"],
+  ["sertifikat", "Sertifikat", "file-check-2", "https://drive.google.com/… (link do sertifikata)"],
+  ["link", "Drugi link", "link", "https://…"],
+];
 
 function openVerification() {
-  let category = CATEGORIES[0].id;
-  let tab = "test";
-  let phase = "intro"; // intro | running | done
-  let questions = [];
-  let answers = [];
-  let result = null;
-  let seconds = QUIZ_SECONDS;
+  const predaje = () => me?.vestine.filter((v) => v.uloga === "predaje") ?? [];
+  let category = predaje().find((v) => v.verifikacija !== "potvrdjena")?.oblast.slug ?? predaje()[0]?.oblast.slug ?? CATEGORIES[0].id;
+  let vrsta = "github";
   let link = "";
-  let timer = null;
-
   const m = openModal({
-    title: "Provera znanja",
-    description: "Mentor prihvata signale i vodi radionice samo u oblastima koje je potvrdio.",
-    onClose: () => {
-      clearInterval(timer);
-      refresh();
-    },
+    title: "Dokaz znanja (opciono)",
+    description: "Možeš da predaješ i bez dokaza. Dokaz skida ograničenje od 2 učenika i donosi bedž „Proveren“ i poene.",
+    onClose: () => refresh(),
   });
-
-  const catLabel = () => getCategory(category).label;
-  const myVestina = () => me?.vestine.find((v) => v.uloga === "predaje" && v.oblast.slug === category);
-  const reset = () => {
-    clearInterval(timer);
-    phase = "intro";
-    answers = [];
-    result = null;
-    seconds = QUIZ_SECONDS;
-  };
-
-  async function finish() {
-    clearInterval(timer);
-    if (phase !== "running") return;
-    phase = "done";
-    try {
-      result = await api(`/provera/${category}`, { method: "POST", body: { odgovori: questions.map((_, i) => answers[i] ?? -1) } });
-      me = result.korisnik;
-    } catch (e) {
-      flash(e.message, true);
-      phase = "intro";
-    }
-    draw();
-  }
-
-  function testTab() {
-    const v = myVestina();
-    if (phase !== "done" && v?.verifikacija === "potvrdjena") return `<div class="ok-box"><p class="q-label">Oblast ${catLabel()} je potvrđena:</p>${verifiedBadge(v)}</div>`;
-    if (phase === "intro")
-      return `<div class="stack-sm">
-        <p class="muted small">3 pitanja iz oblasti ${catLabel()}, ${QUIZ_SECONDS} sekundi. Potrebna su najmanje 2 tačna odgovora. Posle neuspeha sledeći pokušaj je za minut.</p>
-        <button type="button" class="btn btn-primary" data-a="startquiz">Započni proveru</button>
-      </div>`;
-    if (phase === "running")
-      return `<form class="stack" data-form="quiz">
-        <p class="timer" aria-label="Preostalo vreme">${ic("clock")}<span id="sec">${seconds}</span>s</p>
-        ${questions.map((q, qi) => `<fieldset class="stack-sm"><legend class="q-label">${qi + 1}. ${esc(q.q)}</legend>
-          ${q.options.map((opt, oi) => `<label class="opt ${answers[qi] === oi ? "on" : ""}"><input type="radio" name="q${qi}" value="${oi}" ${answers[qi] === oi ? "checked" : ""}>${esc(opt)}</label>`).join("")}
-        </fieldset>`).join("")}
-        <button type="submit" class="btn btn-primary btn-block">Završi proveru</button>
-      </form>`;
-    return `<div class="stack-sm" role="status">
-      <p class="mono small">Rezultat: <strong>${result.tacno}/${result.ukupno}</strong> tačnih</p>
-      ${result.polozeno
-        ? `<div class="ok-box"><p class="q-label">Oblast ${catLabel()} je potvrđena:</p>${verifiedBadge({ nacin: "mini-test" })}</div>`
-        : `<p class="info-box muted">Potrebna su najmanje 2 tačna odgovora. Novi pokušaj za minut.</p>`}
-      <div class="row-actions">
-        ${result.polozeno ? "" : `<button type="button" class="btn btn-outline" data-a="reset">${ic("rotate-ccw")}Nazad</button>`}
-        <button type="button" class="btn btn-primary" data-a="close">Idi na signale učenika</button>
-      </div>
-    </div>`;
-  }
-
-  function certTab() {
-    const v = myVestina();
-    if (v?.verifikacija === "potvrdjena") return `<div class="ok-box"><p class="q-label">Oblast ${catLabel()} je potvrđena:</p>${verifiedBadge(v)}</div>`;
-    return `<div class="stack">
-      ${v?.verifikacija === "ceka" ? `<p class="info-box small icon-text">${ic("clock")}Dokaz je poslat i čeka proveru.</p>` : ""}
-      ${v?.verifikacija === "odbijena" ? `<p class="info-box small icon-text">${ic("x")}Prethodni dokaz je odbijen. Pošalji novi.</p>` : ""}
-      <div>
-        <label for="ver-link" class="label">Link ka sertifikatu ili radovima (Google Drive, GitHub, Figma, Behance)</label>
-        <input id="ver-link" type="url" class="field" maxlength="500" placeholder="https://…" value="${esc(link)}" data-in="link">
-      </div>
-      ${note("Dokaz pregleda administrator. Mini-test je najbrži način da potvrdiš oblast.")}
-      <button type="button" class="btn btn-primary btn-block" data-a="cert" ${link.trim() ? "" : "disabled"}>${ic("send")}Pošalji na proveru</button>
-    </div>`;
-  }
+  const myVestina = () => predaje().find((v) => v.oblast.slug === category);
 
   function draw() {
-    m.body.innerHTML = `
-      <div class="stack">
-        <div>
-          <label for="ver-cat" class="label">Oblast koju predaješ</label>
-          <select id="ver-cat" class="field" data-in="cat" ${phase === "running" ? "disabled" : ""}>
-            ${CATEGORIES.map((c) => `<option value="${c.id}" ${c.id === category ? "selected" : ""}>${c.label}</option>`).join("")}
-          </select>
-        </div>
-        <div class="tabs" role="tablist">
-          <button type="button" role="tab" class="tab ${tab === "test" ? "on" : ""}" aria-selected="${tab === "test"}" data-tab="test">${ic("brain-circuit")}Mini-test</button>
-          <button type="button" role="tab" class="tab ${tab === "cert" ? "on" : ""}" aria-selected="${tab === "cert"}" data-tab="cert">${ic("file-check-2")}Sertifikat ili link</button>
-        </div>
-        <div role="tabpanel">${tab === "test" ? testTab() : certTab()}</div>
-      </div>`;
+    const v = myVestina();
+    const [, , , primer] = DOKAZI.find((d) => d[0] === vrsta);
+    m.body.innerHTML = `<div class="stack">
+      <div>
+        <label for="ver-cat" class="label">Oblast koju predaješ</label>
+        <select id="ver-cat" class="field" data-in="cat">
+          ${CATEGORIES.map((c) => `<option value="${c.id}" ${c.id === category ? "selected" : ""}>${c.label}</option>`).join("")}
+        </select>
+      </div>
+      ${v?.verifikacija === "potvrdjena"
+        ? `<div class="ok-box"><p class="q-label">Oblast ${getCategory(category).label} je potvrđena:</p>${verifiedBadge(v)}</div>`
+        : `${v?.verifikacija === "ceka" ? `<p class="info-box small icon-text">${ic("clock")}Dokaz je poslat i čeka proveru. Možeš da pošalješ drugi.</p>` : ""}
+          ${v?.verifikacija === "odbijena" ? `<p class="info-box small icon-text">${ic("x")}Prethodni dokaz nije prihvaćen. Pošalji drugi.</p>` : ""}
+          <div>
+            <p class="label">Šta šalješ</p>
+            <div class="chips">${DOKAZI.map(([id, l, i]) => `<button type="button" class="chip ${vrsta === id ? "on" : ""}" aria-pressed="${vrsta === id}" data-vrsta="${id}">${ic(i)}${l}</button>`).join("")}</div>
+          </div>
+          <div>
+            <label for="ver-link" class="label">Link</label>
+            <input id="ver-link" type="url" class="field" maxlength="500" placeholder="${primer}" value="${esc(link)}" data-in="link">
+          </div>
+          ${note("Link vidi samo administrator. Učenici na tvom profilu vide samo bedž, na primer „Proveren GitHub“, bez linka, jer bi otkrio ko si.")}
+          <button type="button" class="btn btn-primary btn-block" data-a="cert" ${/^https?:\/\/\S{4,}/.test(link.trim()) ? "" : "disabled"}>${ic("send")}Pošalji na proveru</button>`}
+    </div>`;
     m.draw();
   }
 
   m.body.addEventListener("click", async (e) => {
     const t = e.target.closest("button");
     if (!t) return;
-    if (t.dataset.tab && phase !== "running") tab = t.dataset.tab;
-    const a = t.dataset.a;
-    if (a === "close") return m.close();
-    if (a === "reset") reset();
-    if (a === "startquiz") {
+    if (t.dataset.vrsta) { vrsta = t.dataset.vrsta; return draw(); }
+    if (t.dataset.a === "cert") {
       try {
-        questions = await api(`/provera/${category}`);
-      } catch (err) {
-        return flash(err.message, true);
-      }
-      phase = "running";
-      timer = setInterval(() => {
-        seconds = Math.max(0, seconds - 1);
-        const el = m.body.querySelector("#sec");
-        if (el) el.textContent = seconds;
-        if (seconds === 0) finish();
-      }, 1000);
-    }
-    if (a === "cert") {
-      try {
-        me = await api("/anketa/verifikacija", { method: "POST", body: { oblast: category, dokaz: link.trim() } });
+        me = await api("/anketa/verifikacija", { method: "POST", body: { oblast: category, vrsta, dokaz: link.trim() } });
         link = "";
         flash("Dokaz je poslat na proveru");
       } catch (err) {
         flash(err.message, true);
       }
-    }
-    if (t.dataset.tab || a) draw();
-  });
-
-  m.body.addEventListener("change", (e) => {
-    const t = e.target;
-    if (t.dataset.in === "cat") {
-      category = t.value;
-      reset();
       draw();
     }
-    if (t.name?.startsWith("q")) {
-      answers[Number(t.name.slice(1))] = Number(t.value);
-      t.closest("fieldset").querySelectorAll(".opt").forEach((l) => l.classList.toggle("on", l.contains(t)));
-    }
   });
-
+  m.body.addEventListener("change", (e) => {
+    if (e.target.dataset.in === "cat") { category = e.target.value; draw(); }
+  });
   m.body.addEventListener("input", (e) => {
     if (e.target.dataset.in === "link") {
       link = e.target.value;
       const btn = m.body.querySelector('[data-a="cert"]');
-      if (btn) btn.disabled = !link.trim();
+      if (btn) btn.disabled = !/^https?:\/\/\S{4,}/.test(link.trim());
     }
   });
-
-  m.body.addEventListener("submit", (e) => {
-    e.preventDefault();
-    finish();
-  });
-
   draw();
 }
 

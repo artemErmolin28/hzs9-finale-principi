@@ -50,20 +50,22 @@ assert [o["slug"] for o in ok(c.get("/oblasti"))][:2] == ["it", "dizajn"]
 # anketa sa više stilova
 ok(c.put("/anketa", headers=U, json={"vestine": [{"oblast": "it", "uloga": "uci", "nivo": "pocetni"}], "profil": {"stilovi": ["prakticni", "korak"]}}))
 ok(c.put("/anketa", headers=M, json={"vestine": [{"oblast": "it", "uloga": "uci", "nivo": "srednji"}], "profil": {"stilovi": ["korak"]}}))
-# provera znanja: pitanja bez odgovora, pad pa pauza, pa prolaz
-qs = ok(c.get("/provera/it", headers=M)); assert "correct" not in qs[0]
-r = ok(c.post("/provera/it", headers=M, json={"odgovori": [2, 2, 2]})); assert not r["polozeno"]
-ok(c.post("/provera/it", headers=M, json={"odgovori": [0, 1, 1]}), 429)
-main.poslednji_pad.clear()
-r = ok(c.post("/provera/it", headers=M, json={"odgovori": [0, 1, 1]})); assert r["polozeno"]
-assert r["korisnik"]["statistika"]["poeni"] == 50, r["korisnik"]["statistika"]
-# sertifikat → admin
-ok(c.post("/anketa/verifikacija", headers=M, json={"oblast": "dizajn", "dokaz": "https://behance.net/mila"}))
+# dokaz znanja (GitHub, portfolio, sertifikat): samo http link, admin odobrava i bira poene (podrazumevano 50)
+ok(c.get("/provera/it", headers=M), 404)   # mini-testa više nema
+ok(c.post("/anketa/verifikacija", headers=M, json={"oblast": "it", "vrsta": "github", "dokaz": "github.com/mila"}), 422)
+ok(c.post("/anketa/verifikacija", headers=M, json={"oblast": "it", "vrsta": "github", "dokaz": "https://github.com/mila"}))
+assert ok(c.get("/auth/ja", headers=M))["statistika"]["nov"]
 ok(c.get("/admin/verifikacije", headers=M), 403)
-pend = ok(c.get("/admin/verifikacije", headers=A)); assert len(pend) == 1
+pend = ok(c.get("/admin/verifikacije", headers=A)); assert len(pend) == 1 and pend[0]["vrsta"] == "github"
 ok(c.post(f"/admin/verifikacije/{pend[0]['id']}", headers=A, json={"potvrdi": True}))
+r = ok(c.get("/auth/ja", headers=M)); assert r["statistika"]["poeni"] == 50 and not r["statistika"]["nov"], r["statistika"]
+assert next(v for v in r["vestine"] if v["uloga"] == "predaje")["nacin"] == "github"
+ok(c.post("/anketa/verifikacija", headers=M, json={"oblast": "dizajn", "vrsta": "portfolio", "dokaz": "https://behance.net/mila"}))
+pend = ok(c.get("/admin/verifikacije", headers=A)); assert len(pend) == 1
+ok(c.post(f"/admin/verifikacije/{pend[0]['id']}", headers=A, json={"potvrdi": True, "poeni": 501}), 422)
+ok(c.post(f"/admin/verifikacije/{pend[0]['id']}", headers=A, json={"potvrdi": True, "poeni": 30}))   # admin bira koliko
 # mentori: učenik vidi mentora sa statistikom (bez proseka dok nema 3 ocene)
-kart = ok(c.get("/mentori?oblast=it", headers=U)); assert len(kart) == 1 and kart[0]["statistika"]["poeni"] == 100 and kart[0]["statistika"]["prosek"] is None
+kart = ok(c.get("/mentori?oblast=it", headers=U)); assert len(kart) == 1 and kart[0]["statistika"]["poeni"] == 80 and kart[0]["statistika"]["prosek"] is None
 code = kart[0]["anon_code"]
 # signal → mentor prihvata (brz odgovor) → učenik prihvata → završeno → ocena
 sig = ok(c.post("/signali", headers=U, json={"oblast": "it", "naslov": "C++ i algoritmi", "opis": "rekurzija", "nivo": "pocetni"}))
@@ -79,8 +81,7 @@ assert tabla[0]["autor_vestine"] == [] and "ime" not in tabla[0], tabla[0]   # s
 # signal iz oblasti koju mentor nije potvrdio: ne vidi ga i ne može da ga prihvati
 ok(c.put("/anketa", headers=M, json={"vestine": [{"oblast": "it", "uloga": "predaje", "nivo": "napredni"}, {"oblast": "dizajn", "uloga": "predaje", "nivo": "srednji"}, {"oblast": "sport", "uloga": "predaje", "nivo": "srednji"}], "profil": {"stilovi": ["korak"]}}))
 sig_sport = ok(c.post("/signali", headers=U, json={"oblast": "sport", "naslov": "Kondicija", "nivo": "pocetni"}))
-assert sig_sport["id"] not in [s["id"] for s in ok(c.get("/signali/tabla", headers=M))]
-ok(c.post(f"/signali/{sig_sport['id']}/prihvati", headers=M), 403)
+assert sig_sport["id"] in [s["id"] for s in ok(c.get("/signali/tabla", headers=M))]   # signali stižu i bez dokaza u toj oblasti
 ok(c.post(f"/signali/{sig_sport['id']}/otkazi", headers=U))
 ok(c.put("/auth/ja/mod", headers=M, json={"mod": "ucenik"}))
 ms = ok(c.post(f"/signali/{sig['id']}/prihvati", headers=M))   # iz režima Učenik: prihvata i prelazi u Mentor
@@ -125,7 +126,7 @@ ok(c.post(f"/mentorstva/{ms['id']}/ocena", headers=M, json={"zvezdice": 5}), 403
 r = ok(c.post(f"/mentorstva/{ms['id']}/ocena", headers=U, json={"zvezdice": 4, "pohvale": ["Jasno objašnjava"], "komentar": "super"})); assert r["ocenjeno"]
 ok(c.post(f"/mentorstva/{ms['id']}/ocena", headers=U, json={"zvezdice": 5}), 409)
 st = ok(c.get("/auth/ja", headers=M))["statistika"]
-assert st["poeni"] == 50 + 50 + 20 + 5 and st["broj_ocena"] == 1 and st["prosek"] is None, st
+assert st["poeni"] == 50 + 30 + 10 + 5 and st["broj_ocena"] == 1 and st["prosek"] is None, st
 # zahtev po šifri (drugi tok) → mentor prihvata
 ms2 = ok(c.post("/mentorstva", headers=U, json={"mentor_code": code, "oblast": "it"}))
 ok(c.post("/mentorstva", headers=U, json={"mentor_code": code, "oblast": "it"}), 409)
@@ -147,7 +148,8 @@ izabran = [t for t in r["termini"] if t["status"] == "predlozen"][1]["id"]
 ok(c.post(f"/mentorstva/{mid}/termini/{izabran}/potvrdi", headers=M), 403)
 r = ok(c.post(f"/mentorstva/{mid}/termini/{izabran}/potvrdi", headers=U))
 assert [t["status"] for t in r["termini"] if t["id"] == izabran] == ["potvrdjen"] and not any(t["status"] == "predlozen" for t in r["termini"])
-ok(c.post(f"/mentorstva/{mid}/termini/{izabran}/odrzan", headers=M), 409)   # čas još nije počeo
+ok(c.post(f"/mentorstva/{mid}/termini/{izabran}/odrzan", headers=M), 403)   # održan potvrđuje učenik
+ok(c.post(f"/mentorstva/{mid}/termini/{izabran}/odrzan", headers=U), 409)   # čas još nije počeo
 ok(c.post(f"/mentorstva/{mid}/ocena", headers=U, json={"zvezdice": 5}), 409)
 with main.SessionLocal() as db:   # vreme prolazi: čas je bio juče
     db.get(main.models.Termin, izabran).vreme = main.sad() - timedelta(days=1); db.commit()
@@ -197,11 +199,24 @@ r = ok(c.patch(f"/radionice/{r20['id']}", headers=M, json={**izmena, "max_ucesni
 ok(c.delete(f"/radionice/{r20['id']}/prijava", headers=U))
 ok(c.patch(f"/radionice/{rad['id']}", headers=M, json=izmena), 409)
 st = ok(c.get("/auth/ja", headers=M))["statistika"]
-assert st["poeni"] == 125 + 20 + 10 and st["broj_ocena"] == 3, st
-# javni profil mentora: bez imena; posle 3 ocene vide se pohvale i komentari
+# dokazi 50 + 30, čas koji je učenik potvrdio 20, brz odgovor 5, radionica (1 ocena) 10, ocena 5★ 20;
+# isti učenik je ocenio 3 puta (2 mentorstva + radionica), a broji se jednom, poslednjom ocenom
+assert st["poeni"] == 50 + 30 + 20 + 5 + 10 + 20 and st["broj_ocena"] == 1 and not st["dokazan_ocenama"], st
+prof = ok(c.get(f"/mentori/{code}"))
+assert prof["statistika"]["prosek"] is None and prof["pohvale"] == {} and prof["komentari"] == [], prof
+# još dva različita učenika ocene → prosek, pohvale i komentari se vide; 3 ocene sa prosekom 4+ = dokazan ocenama
+for i, (zv, kom) in enumerate([(4, "super"), (5, "")]):
+    _, tj = reg(f"ocenjivac{i}@x.rs", f"Ocena{i}")
+    with main.SessionLocal() as db:
+        db.add(main.models.Ocena(ucenik_id=db.query(main.models.User).filter_by(anon_code=tj["anon_code"]).one().id,
+                                 mentor_id=db.query(main.models.User).filter_by(anon_code=code).one().id,
+                                 grupa_id=ms["id"], zvezdice=zv, pohvale="Jasno objašnjava", komentar=kom)); db.commit()
 prof = ok(c.get(f"/mentori/{code}"))
 assert prof["anon_code"] == code and "ime" not in prof and prof["broj_casova"] == 2 and prof["statistika"]["prosek"] is not None, prof
-assert prof["pohvale"] == {"Jasno objašnjava": 1} and prof["komentari"] == ["super"], prof
+assert prof["pohvale"] == {"Jasno objašnjava": 2} and prof["komentari"] == ["super"] and prof["statistika"]["dokazan_ocenama"], prof
+with main.SessionLocal() as db:   # nazad na stanje bez tih ocena, da ostatak testa ostane isti
+    db.query(main.models.Ocena).filter(main.models.Ocena.zvezdice.in_([4, 5]), main.models.Ocena.komentar != "x",
+                                       main.models.Ocena.ucenik_id.in_(db.query(main.models.User.id).filter(main.models.User.ime.like("Ocena%")))).delete(synchronize_session=False); db.commit()
 ok(c.get(f"/mentori/{uj['anon_code']}"), 404)   # učenik koji ne predaje nema profil mentora
 ok(c.get("/mentori/M-NEMA"), 404)
 js = ok(c.get("/javno/statistika")); assert js["mentora"] == 1 and js["casova"] == 3 and js["radionica"] == 2, js
@@ -414,6 +429,23 @@ ob = ok(c.get("/obavestenja", headers=Z))["stavke"]
 assert any(o["kurs_id"] == k2["id"] and "Python" in o["tekst"] for o in ob), ob
 assert ok(c.get("/kursevi", headers=Z))[0]["za_tebe"][:1] == ["Python"]
 
+# ---------- nov mentor: bez dokaza i bez dobrih ocena najviše 2 učenika istovremeno ----------
+NM, nmj = reg("novmentor@x.rs", "Novi")
+ok(c.put("/anketa", headers=NM, json={"vestine": [{"oblast": "it", "uloga": "predaje", "nivo": "srednji"}], "profil": {"stilovi": ["korak"]}}))
+assert ok(c.get("/auth/ja", headers=NM))["statistika"]["nov"]
+ok(c.post("/kursevi", headers=NM, json={**kurs_body, "oblast": "it"}), 403)          # kurs tek uz dokaz ili 3 dobre ocene
+ucenici_nm = [reg(f"nmu{i}@x.rs", f"Nmu{i}")[0] for i in range(4)]
+sigs = [ok(c.post("/signali", headers=h, json={"oblast": "it", "naslov": f"Pomoć {i}", "nivo": "pocetni"})) for i, h in enumerate(ucenici_nm[:3])]
+ok(c.put("/auth/ja/mod", headers=NM, json={"mod": "mentor"}))
+tabla_nm = [x["id"] for x in ok(c.get("/signali/tabla", headers=NM))]
+assert all(x["id"] in tabla_nm for x in sigs)                                       # signali stižu i bez dokaza
+ok(c.post(f"/signali/{sigs[0]['id']}/prihvati", headers=NM)); ok(c.post(f"/signali/{sigs[1]['id']}/prihvati", headers=NM))
+r = c.post(f"/signali/{sigs[2]['id']}/prihvati", headers=NM); assert r.status_code == 409 and "najviše 2" in r.json()["detail"], r.text
+zah = ok(c.post("/mentorstva", headers=ucenici_nm[3], json={"mentor_code": nmj["anon_code"], "oblast": "it"}))   # zahtev učenika
+ok(c.post(f"/mentorstva/{zah['id']}/prihvati", headers=NM), 409)                    # i ovde važi ograničenje
+prvo = next(m for m in ok(c.get("/mentorstva", headers=NM)) if m["moja_uloga"] == "mentor" and m["mentor_prihvatio"])
+ok(c.post(f"/mentorstva/{prvo['id']}/odbij", headers=NM))                           # oslobodi se mesto
+ok(c.post(f"/mentorstva/{zah['id']}/prihvati", headers=NM))
 print("istorija:", [(x["tekst"], x["poeni"]) for x in st["istorija"]])
 print("pravila:", ok(c.get("/poeni")))
 # anketa „Još ne znam ništa“: učenik bez ijedne veštine, samo stil učenja

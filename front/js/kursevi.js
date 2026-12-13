@@ -251,13 +251,13 @@ function istakniIzAdrese() {
 
 // Bez argumenta objavljuje novi kurs, sa kursom (izm) ga menja. Prilozi se pri izmeni dodaju i brišu u pregledu kursa.
 function openCourseForm(izm = null) {
-  const potvrdjene = me.vestine.filter((v) => v.uloga === "predaje" && v.verifikacija === "potvrdjena");
+  const potvrdjene = me.vestine.filter((v) => v.uloga === "predaje" && (v.verifikacija === "potvrdjena" || me.statistika?.dokazan_ocenama));
   const m = openModal(izm
     ? { title: "Izmeni kurs", description: "Izmena ne šalje nova obaveštenja. PDF i PPTX dodaješ i brišeš u pregledu kursa.", wide: true, onClose: refresh }
     : { title: "Dodaj kurs ili vodič", description: "Napiši uputstvo i/ili dodaj PDF i PPTX. Učenici čija se anketa poklapa sa temama dobiće obaveštenje.", wide: true, onClose: refresh });
   if (!potvrdjene.length) {
-    m.body.innerHTML = `<div class="stack"><p class="small">Kurs objavljuju mentori sa potvrđenom oblašću (mini-test ili sertifikat).</p>
-      <button type="button" class="btn btn-primary btn-block">Potvrdi oblast</button></div>`;
+    m.body.innerHTML = `<div class="stack"><p class="small">Kurs objavljuje mentor sa odobrenim dokazom znanja (GitHub, portfolio, sertifikat) ili onaj koga su 3 učenika ocenila sa prosekom 4 ili više.</p>
+      <button type="button" class="btn btn-primary btn-block">Dodaj dokaz znanja</button></div>`;
     m.body.querySelector("button").onclick = () => {
       m.close();
       openVerification();

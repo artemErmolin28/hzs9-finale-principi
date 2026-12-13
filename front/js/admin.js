@@ -5,7 +5,7 @@ const TABS = [
   ["pregled", "Pregled", "layout-dashboard"],
   ["korisnici", "Korisnici", "users"],
   ["prijave", "Prijave", "flag"],
-  ["sertifikati", "Sertifikati", "file-check-2"],
+  ["sertifikati", "Dokazi znanja", "file-check-2"],
   ["dnevnik", "Dnevnik", "scroll-text"],
 ];
 let tab = TABS.some(([t]) => t === location.hash.slice(1)) ? location.hash.slice(1) : "pregled";
@@ -14,7 +14,7 @@ let samoBanovani = false;
 
 const kratkoVreme = (iso) => new Date(iso).toLocaleString("sr-Latn-RS", { day: "numeric", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit" });
 const banDo = (k) => (new Date(k.banovan_do).getFullYear() >= 9999 ? "trajno" : "do " + new Date(k.banovan_do).toLocaleDateString("sr-Latn-RS"));
-const AKCIJE = { ban: "Ban", skinut_ban: "Skinut ban", uloga: "Promena uloge", obrisan_nalog: "Obrisan nalog", odbacena_prijava: "Odbačena prijava", sertifikat: "Sertifikat", uklonjen_signal: "Uklonjen signal", otkazana_radionica: "Otkazana radionica", uklonjen_kurs: "Uklonjen kurs", uklonjen_iz_arhive: "Uklonjeno iz arhive" };
+const AKCIJE = { ban: "Ban", skinut_ban: "Skinut ban", uloga: "Promena uloge", obrisan_nalog: "Obrisan nalog", odbacena_prijava: "Odbačena prijava", sertifikat: "Dokaz znanja", uklonjen_signal: "Uklonjen signal", otkazana_radionica: "Otkazana radionica", uklonjen_kurs: "Uklonjen kurs", uklonjen_iz_arhive: "Uklonjeno iz arhive" };
 
 // Šta trenutni moderator sme da radi ovom korisniku (isto pravilo kao na serveru).
 const smeDa = (k) => k.id !== me.id && k.uloga !== "admin" && (k.uloga !== "moderator" || me.uloga === "admin");
@@ -47,16 +47,16 @@ async function pregled() {
   const s = await api("/admin/statistika");
   const polja = [
     ["Korisnika", s.korisnika], ["Mentora", s.mentora], ["Aktivnih mentorstava", s.aktivnih_mentorstava], ["Otvorenih signala", s.otvorenih_signala],
-    ["Radionica", s.radionica], ["Ocena", s.ocena], ["Otvorenih prijava", s.otvorenih_prijava], ["Sertifikata na proveri", s.sertifikata_na_proveri], ["Banovanih", s.banovanih],
+    ["Radionica", s.radionica], ["Ocena", s.ocena], ["Otvorenih prijava", s.otvorenih_prijava], ["Dokaza na proveri", s.sertifikata_na_proveri], ["Banovanih", s.banovanih],
   ];
   const hitno = [
     ["prijave", "Otvorene prijave", s.otvorenih_prijava, "flag"],
-    ["sertifikati", "Sertifikati na proveri", s.sertifikata_na_proveri, "file-check-2"],
+    ["sertifikati", "Dokazi na proveri", s.sertifikata_na_proveri, "file-check-2"],
   ];
   return `<div class="admin-todo">${hitno.map(([t, l, v, i]) => `<button type="button" class="admin-todo-item ${v ? "hot" : ""}" data-tab="${t}">
       ${ic(i)}<span><strong>${v}</strong>${l}</span>${v ? ic("arrow-right") : `<span class="xs muted">sve rešeno</span>`}
     </button>`).join("")}</div>
-    <dl class="admin-stats mt-16">${polja.filter(([l]) => !["Otvorenih prijava", "Sertifikata na proveri"].includes(l)).map(([l, v]) => `<div><dt>${l}</dt><dd>${v}</dd></div>`).join("")}</dl>`;
+    <dl class="admin-stats mt-16">${polja.filter(([l]) => !["Otvorenih prijava", "Dokaza na proveri"].includes(l)).map(([l, v]) => `<div><dt>${l}</dt><dd>${v}</dd></div>`).join("")}</dl>`;
 }
 
 async function korisnici() {
@@ -92,13 +92,15 @@ async function prijave() {
 
 async function sertifikati() {
   const lista = await api("/admin/verifikacije");
-  if (!lista.length) return `<p class="muted small">Nema sertifikata na proveri.</p>`;
+  if (!lista.length) return `<p class="muted small">Nema dokaza na proveri.</p>`;
+  const VRSTE = { github: "GitHub", portfolio: "Portfolio", sertifikat: "Sertifikat", link: "Link" };
   return `<ul class="stack-sm">${lista.map((v) => `<li class="card pad row-between">
-      <span class="small">${catBadge(v.oblast.slug)} <strong>${esc(v.ime)}</strong> <span class="mono xs muted">${esc(v.anon_code)}</span><br>
+      <span class="small">${catBadge(v.oblast.slug)} <span class="tag">${VRSTE[v.vrsta] ?? "Link"}</span> <strong>${esc(v.ime)}</strong> <span class="mono xs muted">${esc(v.anon_code)}</span><br>
         ${/^https?:\/\//.test(v.dokaz) ? `<a href="${esc(v.dokaz)}" target="_blank" rel="noopener noreferrer">${esc(v.dokaz)}</a>` : esc(v.dokaz)}</span>
       <span class="row-actions">
+        <label class="xs muted icon-text">Poeni <input type="number" class="field field-sm poeni-polje" min="0" max="500" step="5" value="50" data-poeni="${v.id}" aria-label="Poeni za odobren dokaz"></label>
         <button type="button" class="btn btn-outline btn-sm" data-sert="${v.id}" data-ok="0">Odbij</button>
-        <button type="button" class="btn btn-primary btn-sm" data-sert="${v.id}" data-ok="1">Potvrdi</button>
+        <button type="button" class="btn btn-primary btn-sm" data-sert="${v.id}" data-ok="1">Odobri</button>
       </span>
     </li>`).join("")}</ul>`;
 }
@@ -173,7 +175,11 @@ app.addEventListener("click", (e) => {
   if (d.ban) return openBan(d.ban, d.ime, d.razlog);
   if (d.unban) return act(() => api(`/admin/korisnici/${d.unban}/ban`, { method: "DELETE" }), "Ban je skinut");
   if (d.odbaci) return act(() => api(`/admin/prijave/${d.odbaci}/odbaci`, { method: "POST" }), "Prijava je odbačena");
-  if (d.sert) return act(() => api(`/admin/verifikacije/${d.sert}`, { method: "POST", body: { potvrdi: d.ok === "1" } }), d.ok === "1" ? "Sertifikat je potvrđen" : "Sertifikat je odbijen");
+  if (d.sert) {
+    const poeni = Math.max(0, Math.min(500, Math.round(Number(app.querySelector(`[data-poeni="${d.sert}"]`)?.value) || 0)));
+    return act(() => api(`/admin/verifikacije/${d.sert}`, { method: "POST", body: { potvrdi: d.ok === "1", poeni } }),
+      d.ok === "1" ? `Dokaz je odobren (+${poeni} poena)` : "Dokaz je odbijen");
+  }
   if (d.obrisi && confirm(`Trajno obrisati nalog ${d.ime}? Brišu se i njegovi signali, mentorstva i ocene.`))
     return act(() => api(`/admin/korisnici/${d.obrisi}`, { method: "DELETE" }), "Nalog je obrisan");
 });

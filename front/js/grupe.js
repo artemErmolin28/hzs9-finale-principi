@@ -160,11 +160,11 @@ const zaPolje = (iso) => {
 // Bez argumenta pravi novu radionicu, sa radionicom (w) je menja.
 // iz = { signali, oblast, tema, nivo }: radionica od više sličnih signala sa table mentora; autori dobijaju poziv.
 function openWorkshopForm(w = null, iz = null) {
-  const potvrdjene = me.vestine.filter((v) => v.uloga === "predaje" && (v.verifikacija === "potvrdjena" || v.oblast.slug === w?.oblast.slug));
+  const potvrdjene = me.vestine.filter((v) => v.uloga === "predaje" && (v.verifikacija === "potvrdjena" || me.statistika?.dokazan_ocenama || v.oblast.slug === w?.oblast.slug));
   const m = openModal({ title: w ? "Izmeni radionicu" : "Kreiraj radionicu", description: "Termin i pristupni podaci se prikazuju samo prijavljenim učenicima.", wide: true, onClose: refresh });
   if (!potvrdjene.length) {
-    m.body.innerHTML = `<div class="stack"><p class="small">Prvo potvrdi oblast koju predaješ (mini-test ili sertifikat).</p>
-      <button type="button" class="btn btn-primary btn-block">Potvrdi oblast</button></div>`;
+    m.body.innerHTML = `<div class="stack"><p class="small">Radionicu vodi mentor sa odobrenim dokazom znanja (GitHub, portfolio, sertifikat) ili onaj koga su 3 učenika ocenila sa prosekom 4 ili više.</p>
+      <button type="button" class="btn btn-primary btn-block">Dodaj dokaz znanja</button></div>`;
     m.body.querySelector("button").onclick = () => {
       m.close();
       openVerification();

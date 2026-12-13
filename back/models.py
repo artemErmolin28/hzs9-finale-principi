@@ -67,12 +67,14 @@ class Vestina(Base):
     nivo: Mapped[str] = mapped_column(String(20))           # pocetni | srednji | napredni
     teme: Mapped[str] = mapped_column(String(1000), default="")
     verifikacija: Mapped[str] = mapped_column(String(20), default="nema")  # nema | ceka | potvrdjena | odbijena
-    dokaz: Mapped[str | None] = mapped_column(String(500))  # link na portfolio ili "mini-test"
+    dokaz: Mapped[str | None] = mapped_column(String(500))  # link na GitHub, portfolio ili sertifikat ("mini-test" kod starih)
+    dokaz_vrsta: Mapped[str | None] = mapped_column(String(20))   # github | portfolio | sertifikat | link
+    poeni_dokaz: Mapped[int | None]   # koliko poena je admin dao za odobren dokaz (stari: 50)
 
     @property
     def nacin(self) -> str | None:
-        """Kako je oblast potvrđena, bez samog linka (link bi otkrio identitet)."""
-        return None if not self.dokaz else "mini-test" if self.dokaz == "mini-test" else "sertifikat"
+        """Kako je oblast potvrđena, bez samog linka (GitHub i portfolio bi otkrili identitet)."""
+        return None if not self.dokaz else "mini-test" if self.dokaz == "mini-test" else self.dokaz_vrsta or "sertifikat"
     oblast: Mapped["Oblast"] = relationship()
 
 class VibeProfil(Base):

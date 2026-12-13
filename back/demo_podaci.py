@@ -72,7 +72,7 @@ def main():
     ja = zahtev(api, "/auth/ja", token)
     oblasti = [v["oblast"]["slug"] for v in ja["vestine"] if v["uloga"] == "predaje" and v["verifikacija"] == "potvrdjena"]
     if not oblasti:
-        sys.exit("Nalog nema potvrđenu oblast. Na sajtu: Mentor → Potvrdi oblast.")
+        sys.exit("Nalog nema potvrđenu oblast. Na sajtu: Mentor → Dodaj dokaz znanja, pa ga odobri u admin panelu.")
     glavna = "it" if "it" in oblasti else oblasti[0]
     naziv = next(v["oblast"]["naziv"] for v in ja["vestine"] if v["oblast"]["slug"] == glavna)
 
