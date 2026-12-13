@@ -58,8 +58,92 @@ with engine.begin() as conn:
         conn.execute(text("ALTER TABLE signali ADD COLUMN IF NOT EXISTS teme varchar(255) NOT NULL DEFAULT ''"))
         conn.execute(text("ALTER TABLE prijave ADD COLUMN IF NOT EXISTS dokaz text"))
         conn.execute(text("ALTER TABLE obavestenja ADD COLUMN IF NOT EXISTS prijateljstvo_id integer REFERENCES prijateljstva(id) ON DELETE CASCADE"))
+        conn.execute(text("ALTER TABLE obavestenja ADD COLUMN IF NOT EXISTS grupa_id integer REFERENCES grupe(id) ON DELETE CASCADE"))
+        conn.execute(text("ALTER TABLE signali ADD COLUMN IF NOT EXISTS grupa_id integer REFERENCES grupe(id) ON DELETE SET NULL"))
     # sesije starije od 30 dana ne važe — počisti ih
     conn.execute(text("DELETE FROM sesije WHERE created_at < :g"), {"g": sad() - SESIJA_TRAJE})
+
+# ---------- prelazak na grupe + članstva (jednom, na postojećoj Postgres bazi) ----------
+# Ranije: mentorstva (ucenik_id, mentor_id), radionice (mentor_id) + ucesnici, kursevi (mentor_id) + kurs_upisi.
+# Sada: grupe (zajedničko) + clanstva (ko je u grupi i u kojoj ulozi); mentorstva/radionice/kursevi čuvaju samo svoja polja
+# i imaju isti id kao njihova grupa. Radionice i kursevi dobijaju nove id-jeve (pomeraj), da se ne poklope sa mentorstvima.
+# Sve je u jednoj transakciji: ako bilo šta ne uspe, baza ostaje kakva je bila, a server se ne podiže (Render ostavlja staru verziju).
+# Stari podaci ostaju u rezervnim tabelama staro_*.
+def u_grupe():
+    if engine.dialect.name != "postgresql":
+        return
+    with engine.begin() as c:
+        q = lambda sql, **k: c.execute(text(sql), k)
+        if not q("SELECT 1 FROM information_schema.columns WHERE table_name = 'mentorstva' AND column_name = 'mentor_id'").first():
+            return   # već prebačeno
+        print("Baza: prelazak na grupe + clanstva…")
+
+        def skini_fk(tabela, cilj):
+            for (ime,) in q("SELECT conname FROM pg_constraint WHERE contype = 'f' AND conrelid = CAST(:t AS regclass) "
+                            "AND confrelid = CAST(:c AS regclass)", t=tabela, c=cilj).all():
+                q(f'ALTER TABLE {tabela} DROP CONSTRAINT "{ime}"')
+
+        for t in ("mentorstva", "radionice", "ucesnici", "kursevi", "kurs_upisi", "ocene", "termini", "poruke"):
+            q(f"CREATE TABLE IF NOT EXISTS staro_{t} AS TABLE {t}")
+
+        off_r = q("SELECT COALESCE(MAX(id), 0) FROM mentorstva").scalar()
+        off_k = off_r + q("SELECT COALESCE(MAX(id), 0) FROM radionice").scalar()
+
+        # veze koje pokazuju na stare id-jeve skidaju se pre pomeranja, pa se vraćaju na grupe/kurseve
+        for tabela, cilj in (("ucesnici", "radionice"), ("ocene", "radionice"), ("ocene", "mentorstva"),
+                             ("kurs_upisi", "kursevi"), ("kurs_fajlovi", "kursevi"), ("obavestenja", "kursevi"),
+                             ("termini", "mentorstva"), ("poruke", "mentorstva")):
+            skini_fk(tabela, cilj)
+        # u dva koraka (preko negativnih), da se usput ne sudare sa postojećim id-jem
+        for t, o in (("radionice", off_r), ("kursevi", off_k)):
+            q(f"UPDATE {t} SET id = -id")
+            q(f"UPDATE {t} SET id = -id + :o", o=o)
+        q("UPDATE kurs_fajlovi SET kurs_id = kurs_id + :o", o=off_k)
+        q("UPDATE obavestenja SET kurs_id = kurs_id + :o WHERE kurs_id IS NOT NULL", o=off_k)
+
+        q("""INSERT INTO grupe (id, tip, oblast_id, created_at)
+             SELECT id, 'mentorstvo', oblast_id, created_at FROM mentorstva
+             UNION ALL SELECT id, 'radionica', oblast_id, created_at FROM radionice
+             UNION ALL SELECT id, 'kurs', oblast_id, created_at FROM kursevi""")
+        q("SELECT setval(pg_get_serial_sequence('grupe', 'id'), (SELECT COALESCE(MAX(id), 0) + 1 FROM grupe), false)")
+        q("""INSERT INTO clanstva (grupa_id, user_id, uloga, created_at)
+             SELECT id, mentor_id, 'mentor', created_at FROM mentorstva
+             UNION ALL SELECT id, ucenik_id, 'ucenik', created_at FROM mentorstva
+             UNION ALL SELECT id, mentor_id, 'mentor', created_at FROM radionice
+             UNION ALL SELECT radionica_id + :r, user_id, 'ucenik', created_at FROM ucesnici
+             UNION ALL SELECT id, mentor_id, 'mentor', created_at FROM kursevi
+             UNION ALL SELECT kurs_id + :k, user_id, 'ucenik', created_at FROM kurs_upisi
+             ON CONFLICT DO NOTHING""", r=off_r, k=off_k)
+
+        # ocena pripada grupi (ranije: mentorstvo ILI radionica)
+        q("ALTER TABLE ocene ADD COLUMN grupa_id integer")
+        q("UPDATE ocene SET grupa_id = COALESCE(mentorstvo_id, radionica_id + :r)", r=off_r)
+        q("DELETE FROM ocene WHERE grupa_id IS NULL")
+        q("ALTER TABLE ocene ALTER COLUMN grupa_id SET NOT NULL")
+        q("ALTER TABLE ocene DROP COLUMN mentorstvo_id CASCADE, DROP COLUMN radionica_id CASCADE")
+        q("ALTER TABLE ocene ADD CONSTRAINT ocene_grupa_id_fkey FOREIGN KEY (grupa_id) REFERENCES grupe(id) ON DELETE CASCADE")
+        q("ALTER TABLE ocene ADD CONSTRAINT uq_ocena_jednom_po_grupi UNIQUE (ucenik_id, grupa_id)")
+        q("CREATE INDEX IF NOT EXISTS ix_ocene_grupa_id ON ocene (grupa_id)")
+
+        # termini i poruke pripadaju grupi (ranije samo mentorstvu)
+        for t in ("termini", "poruke"):
+            q(f"ALTER TABLE {t} RENAME COLUMN mentorstvo_id TO grupa_id")
+            q(f"ALTER TABLE {t} ADD CONSTRAINT {t}_grupa_id_fkey FOREIGN KEY (grupa_id) REFERENCES grupe(id) ON DELETE CASCADE")
+            q(f"DROP INDEX IF EXISTS ix_{t}_mentorstvo_id")
+            q(f"CREATE INDEX IF NOT EXISTS ix_{t}_grupa_id ON {t} (grupa_id)")
+
+        # mentorstva/radionice/kursevi: zajednička polja i članovi su prešli u grupe i clanstva
+        for t in ("mentorstva", "radionice", "kursevi"):
+            kolone = ["mentor_id", "oblast_id", "created_at"] + (["ucenik_id"] if t == "mentorstva" else [])
+            q(f"ALTER TABLE {t} " + ", ".join(f"DROP COLUMN {k} CASCADE" for k in kolone))
+            q(f"ALTER TABLE {t} ALTER COLUMN id DROP DEFAULT")
+            q(f"ALTER TABLE {t} ADD CONSTRAINT {t}_id_fkey FOREIGN KEY (id) REFERENCES grupe(id) ON DELETE CASCADE")
+            q(f"DROP SEQUENCE IF EXISTS {t}_id_seq")
+        q("ALTER TABLE kurs_fajlovi ADD CONSTRAINT kurs_fajlovi_kurs_id_fkey FOREIGN KEY (kurs_id) REFERENCES kursevi(id) ON DELETE CASCADE")
+        q("ALTER TABLE obavestenja ADD CONSTRAINT obavestenja_kurs_id_fkey FOREIGN KEY (kurs_id) REFERENCES kursevi(id) ON DELETE CASCADE")
+        q("DROP TABLE ucesnici, kurs_upisi")
+        print(f"Baza: prebačeno u grupe ({q('SELECT COUNT(*) FROM grupe').scalar()}) i clanstva ({q('SELECT COUNT(*) FROM clanstva').scalar()}).")
+u_grupe()
 
 # ---------- ograničenja u bazi ----------
 # Nova baza dobija CHECK-ove iz modela (create_all). Postojeća (Postgres na Renderu) ih dobija ovde kao NOT VALID:
@@ -77,15 +161,13 @@ def ogranicenja():
                     koraci.append(f"ALTER TABLE {tabela.name} VALIDATE CONSTRAINT {c.name}")
     najmanji, najveci = ("LEAST", "GREATEST") if engine.dialect.name == "postgresql" else ("MIN", "MAX")
     koraci += [
-        # jedno otvoreno (čeka/aktivno) mentorstvo po paru učenik–mentor u istoj oblasti
-        "CREATE UNIQUE INDEX IF NOT EXISTS ux_mentorstvo_otvoreno ON mentorstva (ucenik_id, mentor_id, oblast_id) "
-        "WHERE status IN ('ceka', 'aktivno')",
+        # tačno jedan mentor po grupi (da mentor postoji, proverava API pri pravljenju grupe)
+        "CREATE UNIQUE INDEX IF NOT EXISTS ux_clanstvo_jedan_mentor ON clanstva (grupa_id) WHERE uloga = 'mentor'",
         # jedno prijateljstvo po paru, bez obzira ko je poslao zahtev
         f"CREATE UNIQUE INDEX IF NOT EXISTS ux_prijateljstvo_par ON prijateljstva ({najmanji}(od_id, za_id), {najveci}(od_id, za_id))",
-        # brzina: tabla mentora čita samo otvorene signale po oblasti; mentorstva se traže po učeniku i po mentoru
+        # brzina: tabla mentora čita samo otvorene signale po oblasti; grupe se traže po članu i ulozi
         "CREATE INDEX IF NOT EXISTS ix_signali_otvoreni ON signali (oblast_id, created_at) WHERE status = 'otvoren'",
-        "CREATE INDEX IF NOT EXISTS ix_mentorstva_ucenik ON mentorstva (ucenik_id)",
-        "CREATE INDEX IF NOT EXISTS ix_mentorstva_mentor ON mentorstva (mentor_id)",
+        "CREATE INDEX IF NOT EXISTS ix_clanstva_uloga ON clanstva (user_id, uloga)",
         "CREATE INDEX IF NOT EXISTS ix_vestine_oblast ON vestine (oblast_id, uloga)",
     ]
     for sql in koraci:
@@ -242,6 +324,14 @@ def optional_user(cred: HTTPAuthorizationCredentials | None = Depends(bearer),
     return sesija.user if sesija and not je_banovan(sesija.user) else None
 
 # ---------- pomoćne ----------
+def obrisi_grupe(db: Session, user: models.User):
+    """Pre brisanja naloga: grupe koje vodi i mentorstva u kojima uči nestaju s njim (samo članstvo bi
+    nestalo, a grupa bez mentora ili mentorstvo bez učenika nema smisla)."""
+    M = models.Mentorstvo
+    for g in db.query(models.Grupa).filter(models.Grupa.mentor_id == user.id).all() + db.query(M).filter(M.ucenik_id == user.id).all():
+        db.delete(g)
+    db.flush()
+
 def get_or_404(db, model, id):
     obj = db.get(model, id)
     if not obj:
@@ -299,7 +389,7 @@ def iste_teme(a: str | None, b: str | None) -> set[str]:
 def odrzani_casovi(db: Session, *uslov) -> list[tuple[models.Mentorstvo, models.Termin | None]]:
     """Održani časovi 1 na 1: svaki održan termin, a završeno mentorstvo bez termina (pre kalendara) kao jedan čas."""
     M, T = models.Mentorstvo, models.Termin
-    casovi = [(t_m, t) for t, t_m in db.query(T, M).join(M, T.mentorstvo_id == M.id).filter(T.status == "odrzan", *uslov)]
+    casovi = [(t_m, t) for t, t_m in db.query(T, M).join(M, T.grupa_id == M.id).filter(T.status == "odrzan", *uslov)]
     sa_terminom = {m.id for m, _ in casovi}
     casovi += [(m, None) for m in db.query(M).filter(M.status == "zavrseno", *uslov) if m.id not in sa_terminom]
     return casovi
@@ -319,9 +409,9 @@ def statistika(db: Session, user: models.User, istorija: bool = False) -> schema
             ist.append(schemas.PoenStavka(tekst=f"Brz odgovor na signal — {s.naslov}", poeni=POENI["brz_odgovor"]))
     R = models.Radionica
     for r in db.query(R).filter(R.mentor_id == user.id, R.status == "odrzana"):
-        if r.ucesnici:
-            ist.append(schemas.PoenStavka(tekst=f"Održana radionica — {r.naslov} ({len(r.ucesnici)} učenika)",
-                                          poeni=POENI["ucenik_na_radionici"] * len(r.ucesnici)))
+        if r.ucenici:
+            ist.append(schemas.PoenStavka(tekst=f"Održana radionica — {r.naslov} ({len(r.ucenici)} učenika)",
+                                          poeni=POENI["ucenik_na_radionici"] * len(r.ucenici)))
     poeni = sum(x.poeni for x in ist)
     zv = [z for (z,) in db.query(models.Ocena.zvezdice).filter(models.Ocena.mentor_id == user.id)]
     return schemas.Statistika(poeni=poeni, nivo=next(n for p, n in NIVOI if poeni >= p),
@@ -464,6 +554,7 @@ def set_mode(data: schemas.ModIn, user: models.User = Depends(current_user), db:
 
 @app.delete("/auth/ja")
 def delete_me(user: models.User = Depends(current_user), db: Session = Depends(get_db)):
+    obrisi_grupe(db, user)
     db.delete(user)
     db.commit()
     return {"ok": True}
@@ -682,6 +773,7 @@ def set_role(id: int, data: schemas.UlogaIn, adm: models.User = Depends(admin), 
 def delete_user(id: int, adm: models.User = Depends(admin), db: Session = Depends(get_db)):
     cilj = meta_moderacije(db, adm, id)
     zapisi(db, adm, "obrisan_nalog", cilj)
+    obrisi_grupe(db, cilj)
     db.delete(cilj)
     db.commit()
     return {"ok": True}
@@ -818,7 +910,7 @@ def signal_za_mentora(s: models.Signal, mentor: models.User | None) -> bool:
 def signal_out(s: models.Signal, mentor: models.User | None = None) -> schemas.SignalOut:
     out = schemas.SignalOut(id=s.id, oblast=s.oblast, naslov=s.naslov, opis=s.opis, nivo=s.nivo,
                             status=s.status, created_at=s.created_at, autor_code=s.autor.anon_code, teme=lista(s.teme),
-                            autor_vestine=vestine_ucenika(s.autor))
+                            autor_vestine=vestine_ucenika(s.autor), grupa_id=s.grupa_id)
     if mentor is not None:   # na tabli mentora: oznake signala koje mentor zna (mala slova)
         out.iste_teme = sorted({t.lower() for t in lista(s.teme)} & teme_mentora(mentor, s.oblast_id))
     return out
@@ -933,8 +1025,8 @@ def mentorstvo_out(m: models.Mentorstvo, ja: models.User) -> schemas.MentorstvoO
         otkljucano=otkljucano, druga_strana_code=drugi.anon_code,
         druga_strana=schemas.Kontakt.model_validate(drugi) if otkljucano else None,
         signal_id=m.signal_id, termini=m.termini if otkljucano else [], created_at=m.created_at,
-        broj_poruka=object_session(m).query(models.Poruka).filter_by(mentorstvo_id=m.id).count() if otkljucano else 0,
-        ocenjeno=object_session(m).query(models.Ocena).filter_by(mentorstvo_id=m.id).first() is not None)
+        broj_poruka=object_session(m).query(models.Poruka).filter_by(grupa_id=m.id).count() if otkljucano else 0,
+        ocenjeno=object_session(m).query(models.Ocena).filter_by(grupa_id=m.id).first() is not None)
 
 def moje_mentorstvo(db: Session, id: int, user: models.User) -> models.Mentorstvo:
     m = db.get(models.Mentorstvo, id)
@@ -1033,9 +1125,9 @@ def rate_mentorstvo(id: int, data: schemas.OcenaIn, user: models.User = Depends(
         raise HTTPException(403, "Ocenjuje samo učenik")
     if m.status != "zavrseno" and not any(t.status == "odrzan" for t in m.termini):
         raise HTTPException(409, "Mentora ocenjuješ posle održanog časa")
-    if db.query(models.Ocena).filter_by(mentorstvo_id=m.id).first():
+    if db.query(models.Ocena).filter_by(grupa_id=m.id).first():
         raise HTTPException(409, "Već si ocenio ovo mentorstvo")
-    db.add(models.Ocena(ucenik_id=user.id, mentor_id=m.mentor_id, mentorstvo_id=m.id, zvezdice=data.zvezdice,
+    db.add(models.Ocena(ucenik_id=user.id, mentor_id=m.mentor_id, grupa_id=m.id, zvezdice=data.zvezdice,
                         pohvale=",".join(data.pohvale), komentar=data.komentar.strip()))
     db.commit()
     return mentorstvo_out(m, user)
@@ -1043,7 +1135,7 @@ def rate_mentorstvo(id: int, data: schemas.OcenaIn, user: models.User = Depends(
 # ---------- termini: mentor predloži 1–3, učenik izabere jedan, posle časa „održan“ ----------
 def termin_od(db: Session, m: models.Mentorstvo, termin_id: int) -> models.Termin:
     t = db.get(models.Termin, termin_id)
-    if not t or t.mentorstvo_id != m.id:
+    if not t or t.grupa_id != m.id:
         raise HTTPException(404, "Termin ne postoji")
     return t
 
@@ -1088,7 +1180,7 @@ def decline_termini(id: int, data: schemas.OdbijTermineIn, user: models.User = D
     for t in predlozeni:
         t.status = "odbijen"
     if data.poruka.strip():
-        db.add(models.Poruka(mentorstvo_id=m.id, autor_id=user.id, tekst="Termini mi ne odgovaraju: " + data.poruka.strip()))
+        db.add(models.Poruka(grupa_id=m.id, autor_id=user.id, tekst="Termini mi ne odgovaraju: " + data.poruka.strip()))
     obavesti(db, m.mentor_id, "termin", f"Učeniku {user.anon_code} ne odgovaraju predloženi termini. Predloži nove.", m.id)
     db.commit()
     return mentorstvo_out(m, user)
@@ -1144,7 +1236,7 @@ def otkljucano_mentorstvo(db: Session, id: int, user: models.User) -> models.Men
 def list_poruke(id: int, user: models.User = Depends(current_user), db: Session = Depends(get_db)):
     m = otkljucano_mentorstvo(db, id, user)
     P = models.Poruka
-    q = db.query(P).filter(P.mentorstvo_id == m.id, P.id.notin_(skrivene(db, user, "mentorstvo"))) \
+    q = db.query(P).filter(P.grupa_id == m.id, P.id.notin_(skrivene(db, user, "mentorstvo"))) \
           .order_by(P.id.desc()).limit(200).all()
     # otvaranje razgovora = pročitana obaveštenja o porukama iz njega
     db.query(models.Obavestenje).filter_by(user_id=user.id, mentorstvo_id=m.id, tip="poruka", procitano=False) \
@@ -1160,7 +1252,7 @@ def send_poruka(id: int, data: schemas.PorukaIn, user: models.User = Depends(cur
     tekst = data.tekst.strip()
     if not tekst:
         raise HTTPException(400, "Poruka je prazna")
-    p = models.Poruka(mentorstvo_id=m.id, autor_id=user.id, tekst=tekst)
+    p = models.Poruka(grupa_id=m.id, autor_id=user.id, tekst=tekst)
     db.add(p)
     # šifra, ne ime: zvonce vidi samo primalac, ali ime ne treba ni tu
     obavesti_poruka(db, druga_strana(m, user).id, f"{user.anon_code} · {m.oblast.naziv}", tekst, mentorstvo_id=m.id)
@@ -1217,15 +1309,17 @@ def ukloni_iz_arhive(id: int, user: models.User = Depends(current_user), db: Ses
 
 # ---------- radionice ----------
 def radionica_out(r: models.Radionica, ja: models.User | None) -> schemas.RadionicaOut:
-    prijavljen = ja is not None and any(u.user_id == ja.id for u in r.ucesnici)
+    prijavljen = ja is not None and any(u.user_id == ja.id for u in r.ucenici)
     vidi_link = prijavljen or (ja is not None and r.mentor_id == ja.id)
     return schemas.RadionicaOut(
         id=r.id, oblast=r.oblast, naslov=r.naslov, opis=r.opis, nivo=r.nivo, vreme=r.vreme,
         trajanje_min=r.trajanje_min, min_ucesnika=r.min_ucesnika, max_ucesnika=r.max_ucesnika,
-        broj_ucesnika=len(r.ucesnici), status=r.status, mentor_code=r.mentor.anon_code,
+        broj_ucesnika=len(r.ucenici), status=r.status, mentor_code=r.mentor.anon_code,
         prijavljen=prijavljen, moja=ja is not None and r.mentor_id == ja.id,
         ocenjeno=ja is not None and object_session(r).query(models.Ocena)
-            .filter_by(radionica_id=r.id, ucenik_id=ja.id).first() is not None,
+            .filter_by(grupa_id=r.id, ucenik_id=ja.id).first() is not None,
+        za_moj_signal=ja is not None and object_session(r).query(models.Signal)
+            .filter_by(grupa_id=r.id, user_id=ja.id).first() is not None,
         link=r.link if vidi_link else None, uputstvo=r.uputstvo if vidi_link else None)
 
 @app.get("/radionice", response_model=list[schemas.RadionicaOut])
@@ -1248,8 +1342,16 @@ def create_radionica(data: schemas.RadionicaIn, user: models.User = Depends(curr
     if data.max_ucesnika < data.min_ucesnika:
         raise HTTPException(422, "max_ucesnika mora biti bar koliko min_ucesnika")
     r = models.Radionica(mentor_id=user.id, oblast_id=o.id,
-                         **data.model_dump(exclude={"oblast", "vreme"}), vreme=u_utc(data.vreme))
+                         **data.model_dump(exclude={"oblast", "vreme", "signali"}), vreme=u_utc(data.vreme))
     db.add(r)
+    db.flush()
+    # radionica od više sličnih signala: autori dobijaju poziv; signal ostaje otvoren dok se ne prijave
+    for s in db.query(models.Signal).filter(models.Signal.id.in_(data.signali)):
+        if s.status != "otvoren" or s.oblast_id != o.id or s.user_id == user.id or not signal_za_mentora(s, user):
+            raise HTTPException(409, f"Signal „{s.naslov}“ više nije otvoren u ovoj oblasti")
+        s.grupa_id = r.id
+        db.add(models.Obavestenje(user_id=s.user_id, tip="radionica", grupa_id=r.id,
+                                  tekst=f"Mentor {user.anon_code} je napravio radionicu „{r.naslov}“ za tvoj signal i još učenika sa istim pitanjem. Prijavi se."[:300]))
     db.commit()
     return radionica_out(r, user)
 
@@ -1264,12 +1366,12 @@ def edit_radionica(id: int, data: schemas.RadionicaIn, user: models.User = Depen
     o = oblast_po_slugu(db, data.oblast)
     if not predaje(user, o.id):
         raise HTTPException(403, "Radionicu može da vodi samo mentor te oblasti")
-    if data.max_ucesnika < max(data.min_ucesnika, len(r.ucesnici)):
-        raise HTTPException(422, f"Već je prijavljeno {len(r.ucesnici)} učenika, pa mesta ne može biti manje")
-    for k, v in data.model_dump(exclude={"oblast", "vreme"}).items():
+    if data.max_ucesnika < max(data.min_ucesnika, len(r.ucenici)):
+        raise HTTPException(422, f"Već je prijavljeno {len(r.ucenici)} učenika, pa mesta ne može biti manje")
+    for k, v in data.model_dump(exclude={"oblast", "vreme", "signali"}).items():
         setattr(r, k, v)
     r.oblast_id, r.vreme = o.id, u_utc(data.vreme)
-    r.status = "popunjena" if len(r.ucesnici) >= r.max_ucesnika else "otvorena"
+    r.status = "popunjena" if len(r.ucenici) >= r.max_ucesnika else "otvorena"
     db.commit()
     return radionica_out(r, user)
 
@@ -1278,24 +1380,27 @@ def join_radionica(id: int, user: models.User = Depends(current_user), db: Sessi
     r = get_or_404(db, models.Radionica, id)
     if r.mentor_id == user.id:
         raise HTTPException(400, "Ti vodiš ovu radionicu")
-    if any(u.user_id == user.id for u in r.ucesnici):
+    if any(u.user_id == user.id for u in r.ucenici):
         return radionica_out(r, user)
-    if r.status != "otvorena" or len(r.ucesnici) >= r.max_ucesnika:
+    if r.status != "otvorena" or len(r.ucenici) >= r.max_ucesnika:
         raise HTTPException(409, "Radionica je popunjena ili zatvorena")
-    r.ucesnici.append(models.Ucesnik(user_id=user.id))
-    if len(r.ucesnici) >= r.max_ucesnika:
+    r.ucenici.append(models.Clanstvo(user_id=user.id))
+    if len(r.ucenici) >= r.max_ucesnika:
         r.status = "popunjena"
+    # signal zbog kog je pozvan je rešen ovom radionicom
+    db.query(models.Signal).filter_by(grupa_id=r.id, user_id=user.id, status="otvoren").update({"status": "preuzet"})
     db.commit()
     return radionica_out(r, user)
 
 @app.delete("/radionice/{id}/prijava", response_model=schemas.RadionicaOut)
 def leave_radionica(id: int, user: models.User = Depends(current_user), db: Session = Depends(get_db)):
     r = get_or_404(db, models.Radionica, id)
-    u = next((u for u in r.ucesnici if u.user_id == user.id), None)
+    u = next((u for u in r.ucenici if u.user_id == user.id), None)
     if u:
-        r.ucesnici.remove(u)
+        r.ucenici.remove(u)
         if r.status == "popunjena":
             r.status = "otvorena"
+        db.query(models.Signal).filter_by(grupa_id=r.id, user_id=user.id, status="preuzet").update({"status": "otvoren"})
         db.commit()
     return radionica_out(r, user)
 
@@ -1314,13 +1419,13 @@ def workshop_held(id: int, user: models.User = Depends(current_user), db: Sessio
 def rate_workshop(id: int, data: schemas.OcenaIn, user: models.User = Depends(current_user),
                   db: Session = Depends(get_db)):
     r = get_or_404(db, models.Radionica, id)
-    if not any(u.user_id == user.id for u in r.ucesnici):
+    if not any(u.user_id == user.id for u in r.ucenici):
         raise HTTPException(403, "Ocenjuju samo učesnici radionice")
     if r.status != "odrzana":
         raise HTTPException(409, "Radionicu ocenjuješ kad je održana")
-    if db.query(models.Ocena).filter_by(radionica_id=r.id, ucenik_id=user.id).first():
+    if db.query(models.Ocena).filter_by(grupa_id=r.id, ucenik_id=user.id).first():
         raise HTTPException(409, "Već si ocenio ovu radionicu")
-    db.add(models.Ocena(ucenik_id=user.id, mentor_id=r.mentor_id, radionica_id=r.id, zvezdice=data.zvezdice,
+    db.add(models.Ocena(ucenik_id=user.id, mentor_id=r.mentor_id, grupa_id=r.id, zvezdice=data.zvezdice,
                         pohvale=",".join(data.pohvale), komentar=data.komentar.strip()))
     db.commit()
     return radionica_out(r, user)
@@ -1361,7 +1466,7 @@ def poklapanje(k: models.Kurs, ucenik: models.User) -> list[str]:
     return razlozi
 
 def kurs_out(k: models.Kurs, ja: models.User | None, cls=schemas.KursOut, st: schemas.Statistika | None = None):
-    upisan = ja is not None and any(u.user_id == ja.id for u in k.upisani)
+    upisan = ja is not None and any(u.user_id == ja.id for u in k.ucenici)
     moj = ja is not None and k.mentor_id == ja.id
     st = st or statistika(object_session(k), k.mentor)
     v = predaje(k.mentor, k.oblast_id)
@@ -1369,7 +1474,7 @@ def kurs_out(k: models.Kurs, ja: models.User | None, cls=schemas.KursOut, st: sc
                potvrdjen=v is not None and v.verifikacija == "potvrdjena",
                id=k.id, oblast=k.oblast, naslov=k.naslov, opis=k.opis, nivo=k.nivo, teme=lista(k.teme),
                stilovi=lista(k.stilovi), trajanje=k.trajanje, created_at=k.created_at,
-               mentor_code=k.mentor.anon_code, broj_upisanih=len(k.upisani), upisan=upisan, moj=moj,
+               mentor_code=k.mentor.anon_code, broj_upisanih=len(k.ucenici), upisan=upisan, moj=moj,
                za_tebe=poklapanje(k, ja) if ja else [], link=k.link if (upisan or moj) else None)
 
 def aktivan_kurs(db: Session, id: int) -> models.Kurs:
@@ -1448,17 +1553,17 @@ def enroll_kurs(id: int, user: models.User = Depends(current_user), db: Session 
     k = aktivan_kurs(db, id)
     if k.mentor_id == user.id:
         raise HTTPException(400, "Ovo je tvoj kurs")
-    if not any(u.user_id == user.id for u in k.upisani):
-        k.upisani.append(models.KursUpis(user_id=user.id))
+    if not any(u.user_id == user.id for u in k.ucenici):
+        k.ucenici.append(models.Clanstvo(user_id=user.id))
         db.commit()
     return kurs_out(k, user)
 
 @app.delete("/kursevi/{id}/upis", response_model=schemas.KursOut)
 def leave_kurs(id: int, user: models.User = Depends(current_user), db: Session = Depends(get_db)):
     k = aktivan_kurs(db, id)
-    u = next((u for u in k.upisani if u.user_id == user.id), None)
+    u = next((u for u in k.ucenici if u.user_id == user.id), None)
     if u:
-        k.upisani.remove(u)
+        k.ucenici.remove(u)
         db.commit()
     return kurs_out(k, user)
 
@@ -1679,7 +1784,7 @@ def report_poruka_prijatelju(id: int, pid: int, data: schemas.PrijavaPorukeIn, u
 def report_poruka_mentorstvo(id: int, pid: int, data: schemas.PrijavaPorukeIn, user: models.User = Depends(current_user),
                              db: Session = Depends(get_db)):
     m = otkljucano_mentorstvo(db, id, user)
-    return prijavi_poruku(db, user, "mentorstvo", models.Poruka, models.Poruka.mentorstvo_id == m.id, pid, data)
+    return prijavi_poruku(db, user, "mentorstvo", models.Poruka, models.Poruka.grupa_id == m.id, pid, data)
 
 @app.post("/prijatelji/{id}/poruke/obrisi")
 def delete_poruke_prijatelju(id: int, data: schemas.BrisanjePorukaIn, user: models.User = Depends(current_user),
@@ -1692,7 +1797,7 @@ def delete_poruke_prijatelju(id: int, data: schemas.BrisanjePorukaIn, user: mode
 def delete_poruke_mentorstvo(id: int, data: schemas.BrisanjePorukaIn, user: models.User = Depends(current_user),
                              db: Session = Depends(get_db)):
     m = otkljucano_mentorstvo(db, id, user)
-    return obrisi_poruke(db, user, "mentorstvo", models.Poruka, models.Poruka.mentorstvo_id == m.id, data)
+    return obrisi_poruke(db, user, "mentorstvo", models.Poruka, models.Poruka.grupa_id == m.id, data)
 
 @app.get("/razgovori", response_model=schemas.RazgovoriOut)
 def list_razgovori(user: models.User = Depends(current_user), db: Session = Depends(get_db)):
@@ -1713,7 +1818,7 @@ def list_razgovori(user: models.User = Depends(current_user), db: Session = Depe
         drugi = m.mentor if m.ucenik_id == user.id else m.ucenik
         if je_banovan(drugi):
             continue
-        last = db.query(models.Poruka).filter(models.Poruka.mentorstvo_id == m.id, models.Poruka.id.notin_(skrivene(db, user, "mentorstvo"))) \
+        last = db.query(models.Poruka).filter(models.Poruka.grupa_id == m.id, models.Poruka.id.notin_(skrivene(db, user, "mentorstvo"))) \
             .order_by(models.Poruka.id.desc()).first()
         neprocitano = db.query(models.Obavestenje).filter_by(user_id=user.id, mentorstvo_id=m.id, tip="poruka", procitano=False).count()
         stavke.append(schemas.RazgovorOut(
