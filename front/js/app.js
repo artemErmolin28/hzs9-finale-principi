@@ -136,6 +136,7 @@ async function start(render, { snimak = false } = {}) {
   pageRender = render;
   snimakStrane = snimak;
   document.querySelectorAll("[data-mode]").forEach((b) => b.addEventListener("click", () => setMode(b.dataset.mode)));
+  osveziGlagol(); // odmah iz zapamćenog moda, da naslov ne trepne
   const app = document.getElementById("app");
   if (!(snimak && app && prikaziSnimak(app))) showLoading();
   kolaciciUFuteru();
@@ -164,12 +165,18 @@ function showLoading() {
   setTimeout(() => app.querySelector(".wake")?.removeAttribute("hidden"), 3000);
 }
 
+// Naslov na početnoj prati mod: učenik uči, mentor predaje.
+function osveziGlagol() {
+  document.querySelectorAll("[data-glagol]").forEach((el) => { el.textContent = mode() === "mentor" ? "Predaj" : "Uči"; });
+}
+
 function renderNav() {
   document.querySelectorAll("[data-mode]").forEach((b) => {
     const on = b.dataset.mode === mode();
     b.classList.toggle("on", on);
     b.setAttribute("aria-pressed", on);
   });
+  osveziGlagol();
   const link = document.querySelector("[data-nalog]");
   renderZvono(link);
   if (!link) return;
