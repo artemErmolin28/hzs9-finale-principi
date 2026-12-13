@@ -806,6 +806,23 @@ details > summary { cursor: pointer; }
 .sig-status.sig-poziv { color: var(--accent); }
 a.sig-status { text-decoration: none; }
 a.sig-status:hover { text-decoration: underline; }
+.link-btn { display: inline-block; padding: 0; border: 0; background: none; color: var(--accent); font-family: inherit; font-weight: 600; text-decoration: underline; text-underline-offset: 3px; cursor: pointer; }
+.link-btn:hover { color: var(--foreground); }
+/* Moje grupe: sve vrste učenja u jednoj listi (strana Grupe) */
+.mg-lista { display: grid; }
+.mg-red { display: flex; align-items: center; gap: 14px; padding: 14px 4px; border-top: 1px solid var(--border); }
+.mg-red:last-child { border-bottom: 1px solid var(--border); }
+.mg-ik { display: inline-flex; align-items: center; justify-content: center; width: 40px; height: 40px; flex-shrink: 0; border-radius: 12px; background: color-mix(in oklch, var(--accent) 12%, transparent); color: var(--accent); }
+.mg-ik svg.lucide { width: 20px; height: 20px; }
+.mg-txt { flex: 1; min-width: 0; }
+.mg-naslov { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.mg-uloga { font-weight: 600; color: var(--foreground); }
+.mg-uloga.vodis { color: var(--accent); }
+.mg-akcije { display: flex; gap: 6px; flex-shrink: 0; }
+@media (max-width: 640px) { .mg-red { flex-wrap: wrap; } .mg-akcije { width: 100%; padding-left: 54px; } }
+.grupa-av { display: inline-flex; align-items: center; justify-content: center; border-radius: 50%; background: color-mix(in oklch, var(--accent) 14%, transparent); color: var(--accent); }
+.grupa-av svg.lucide { width: 20px; height: 20px; }
+.poruka-autor { display: block; margin-bottom: 2px; font-size: 12px; font-weight: 600; color: var(--accent); }
 /* Više učenika traži isto → jedna radionica (iznad liste signala na tabli mentora) */
 .grupisi { display: grid; margin-bottom: 8px; }
 .grupisi-red { display: flex; align-items: center; gap: 16px; padding: 14px 16px; border-left: 3px solid var(--accent); background: color-mix(in oklch, var(--accent) 7%, transparent); }

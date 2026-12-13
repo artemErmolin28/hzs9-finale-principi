@@ -76,6 +76,18 @@ async function setMode(m) {
   else refresh();
 }
 
+// Radnja jednog režima pokrenuta iz drugog (npr. mentor šalje signal) ne vraća grešku: režim se prebaci tiho,
+// bez osvežavanja strane, pa radnja ide dalje. Isti nalog i uči i predaje; uloga zavisi od grupe.
+async function predjiURezim(m) {
+  if (mode() === m) return;
+  localStorage.setItem(MODE_KEY, m);
+  if (me) me = await api("/auth/ja/mod", { method: "PUT", body: { mod: m } }).catch(() => ({ ...me, mod: m }));
+  renderNav();
+}
+// 1 član, 2–4 člana, 5+ članova (21 član, 22 člana, 11–14 članova)
+const brojClanova = (n) => `${n} ${n % 10 === 1 && n % 100 !== 11 ? "član" : n % 10 >= 2 && n % 10 <= 4 && (n % 100 < 12 || n % 100 > 14) ? "člana" : "članova"}`;
+const mozeDaVodi = () => !!me?.vestine?.some((v) => v.uloga === "predaje" && v.verifikacija === "potvrdjena");
+
 // ---------- Osvežavanje strane ----------
 let pageRender = async () => {};
 
@@ -296,6 +308,7 @@ async function openObavestenja() {
   // poruka (prijatelj ili mentor) otvara baš taj razgovor na strani Poruke
   const href = (o) => (o.tip === "poruka" && o.prijateljstvo_id ? `/poruke#prijatelj-${o.prijateljstvo_id}`
     : o.tip === "poruka" && o.mentorstvo_id ? `/poruke#mentor-${o.mentorstvo_id}`
+    : o.tip === "poruka" && o.grupa_id ? `/poruke#grupa-${o.grupa_id}`
     : o.tip === "prijatelj" ? "/poruke" : o.tip === "radionica" && o.grupa_id ? `/grupe#r-${o.grupa_id}` : o.kurs_id ? `/kursevi#kurs-${o.kurs_id}` : o.tip === "signal" ? "/signali" : o.mentorstvo_id ? `/signali#m-${o.mentorstvo_id}${o.tip === "poruka" ? "-poruke" : ""}` : "#");
   m.body.innerHTML = obav.stavke.length
     ? `<ul class="obav-lista">${obav.stavke.map((o) => `<li>
@@ -323,7 +336,7 @@ function porukaHtml(p, izbor, klasa) {
   const on = izbor.ids.has(p.id);
   const uloga = izbor.aktivan ? ` role="checkbox" aria-checked="${on}"` : ` aria-haspopup="menu" title="Desni klik za opcije"`;
   return `<div class="${klasa} ${p.moja ? "moja" : ""} ${on ? "izabrana" : ""}" data-poruka="${p.id}" tabindex="0"${uloga}>
-    ${izbor.aktivan ? `<span class="izbor-kv" aria-hidden="true">${on ? ic("check") : ""}</span>` : ""}<p>${esc(p.tekst)}</p><time class="xxs">${fmtDate(p.created_at)}</time></div>`;
+    ${izbor.aktivan ? `<span class="izbor-kv" aria-hidden="true">${on ? ic("check") : ""}</span>` : ""}${p.autor ? `<span class="poruka-autor">${esc(p.autor)}</span>` : ""}<p>${esc(p.tekst)}</p><time class="xxs">${fmtDate(p.created_at)}</time></div>`;
 }
 
 // Traka se vidi samo dok biraš poruke (kao gornja traka u WhatsApp-u).
