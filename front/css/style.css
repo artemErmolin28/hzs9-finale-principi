@@ -884,7 +884,21 @@ a.sig-status:hover { text-decoration: underline; }
 .razg-top { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
 .razg-broj { min-width: 20px; height: 20px; padding: 0 6px; border-radius: 999px; background: var(--cat-zanati); color: #fff; font-size: 11px; font-weight: 700; line-height: 20px; text-align: center; }
 .razg-pregled { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; color: var(--muted-fg); }
-.zahtev { display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 8px; padding: 10px; border: 1px solid var(--border); border-radius: 12px; }
+.zahtev { display: flex; align-items: center; gap: 10px; padding: 10px 12px; border: 1px solid var(--border); border-radius: 14px; }
+.zahtev-novi { border-color: color-mix(in oklch, var(--primary) 40%, transparent); background: color-mix(in oklch, var(--accent) 8%, var(--card)); }
+.zahtev-tekst { flex: 1; min-width: 0; }
+.zahtev-dugmad { display: flex; gap: 6px; flex-shrink: 0; }
+.razg-filteri { display: flex; flex-wrap: wrap; gap: 8px; }
+.dodaj-red { display: flex; gap: 8px; }
+.dodaj-red .field { flex: 1; min-width: 0; text-transform: uppercase; }
+.dodaj-red .field::placeholder { text-transform: none; }
+.moja-sifra { margin-top: 8px; display: flex; flex-wrap: wrap; align-items: center; gap: 4px; }
+.kopiraj-btn { display: inline-flex; align-items: center; gap: 3px; padding: 0; border: 0; background: none; color: var(--primary); font: inherit; font-weight: 600; cursor: pointer; }
+.kopiraj-btn svg.lucide { width: 13px; height: 13px; }
+.razg-vreme { flex-shrink: 0; font-size: 11px; color: var(--muted-fg); }
+.razg-vreme.novo { color: var(--primary); font-weight: 700; }
+.razg-dno { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.razg-dno .razg-pregled { flex: 1; min-width: 0; }
 /* visina je fiksna: skroluju se samo poruke, zaglavlje i polje za unos stoje */
 .chat-kolona { height: min(72dvh, 680px); display: flex; overflow: hidden; border-radius: 0; }
 .chat-prazan { margin: auto; text-align: center; padding: 32px; display: grid; justify-items: center; }
@@ -923,19 +937,28 @@ a.sig-status:hover { text-decoration: underline; }
 .chat-nazad { display: none; }
 @media (max-width: 839px) {
   .poruke-grid { grid-template-columns: 1fr; }
-  /* telefon: ili lista ili razgovor, kao u WhatsApp-u */
-  .poruke-grid:not(.ima-razgovor) > .chat-kolona, .poruke-grid.ima-razgovor > aside { display: none; }
-  /* otvoren razgovor zauzima ekran između gornje i donje trake; naslov strane se tada sklanja */
-  #app:has(.ima-razgovor) > .eye, #app:has(.ima-razgovor) > .page-title { display: none; }
-  .chat-kolona { height: calc(100dvh - 190px - env(safe-area-inset-bottom)); min-height: 340px; }
+  .poruke-grid > .chat-kolona { display: none; }
+  /* telefon: lista izgleda kao aplikacija, a razgovor se otvori preko celog ekrana i uklizi sa desne strane */
+  .razg-kolona { padding: 0; border: 0; background: none; box-shadow: none; }
+  .poruke-grid.ima-razgovor > .chat-kolona { display: flex; position: fixed; inset: 0; z-index: 55; height: 100dvh; min-height: 0; border: 0; border-radius: 0; padding-bottom: env(safe-area-inset-bottom); animation: chat-ulaz 0.22s ease-out; }
+  body.chat-otvoren { overflow: hidden; }
   .chat-ko > :first-child { flex-shrink: 0; }
   .chat-nazad { display: inline-flex; margin-left: -8px; }
-  .chat-head { padding: 10px 12px; gap: 8px; flex-wrap: nowrap; }
+  .chat-head { padding: calc(10px + env(safe-area-inset-top)) 12px 10px; gap: 8px; flex-wrap: nowrap; background: var(--card); }
   .chat-head .chat-ko { min-width: 0; flex: 1; }
   .chat-head .chat-ko p { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .chat-poruke { padding: 14px 12px; }
-  .chat-unos { padding: 10px 12px; }
+  .chat-unos { padding: 10px 12px; background: var(--card); }
+  .razg-filteri { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; margin: 0 -16px; padding: 2px 16px; }
+  .razg-filteri::-webkit-scrollbar { display: none; }
+  .razg-filteri .chip { flex-shrink: 0; }
+  .razg-lista { gap: 0; }
+  .razg { padding: 12px 2px; border: 0; border-bottom: 1px solid var(--border); border-radius: 0; }
+  .razg.on { background: none; }
+  .razg-av .avatar { width: 48px; height: 48px; }
 }
+@keyframes chat-ulaz { from { transform: translateX(100%); } to { transform: none; } }
+@media (prefers-reduced-motion: reduce) { .poruke-grid.ima-razgovor > .chat-kolona { animation: none; } }
 .sig-oznaka { font-weight: 600; color: var(--accent); }
 .sig-preview { padding: 10px 12px; border-radius: 10px; background: color-mix(in oklch, var(--accent) 7%, transparent); }
 .dokaz { padding: 8px 12px; border-left: 3px solid var(--accent); background: var(--background); white-space: pre-wrap; overflow-wrap: anywhere; }

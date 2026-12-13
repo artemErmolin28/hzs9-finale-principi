@@ -16,6 +16,14 @@ const FILTER_TIP = { prijatelji: "prijatelj", mentori: "mentor", grupe: "grupa" 
 const vidljivi = () => razgovori.filter((r) => filter === "sve" || r.tip === FILTER_TIP[filter]);
 const VRSTA = { radionica: "Radionica", kurs: "Kurs" };
 const ko = (r) => (r.tip === "prijatelj" ? "Prijatelj" : r.tip === "mentor" ? "Mentor" : VRSTA[r.vrsta] ?? "Grupa");
+const telefon = () => matchMedia("(max-width: 839px)").matches;
+// vreme u listi kao u aplikacijama za poruke: danas sat, ove nedelje dan, inače datum
+function kadPoruka(iso) {
+  const d = new Date(iso), sad = new Date();
+  if (d.toDateString() === sad.toDateString()) return d.toLocaleTimeString("sr-Latn-RS", { hour: "2-digit", minute: "2-digit" });
+  if (sad - d < 6 * 864e5) return d.toLocaleDateString("sr-Latn-RS", { weekday: "short" });
+  return d.toLocaleDateString("sr-Latn-RS", { day: "numeric", month: "numeric" });
+}
 const avatar = (r) => (r.tip === "grupa" ? `<span class="avatar avatar-sm grupa-av" aria-hidden="true">${ic("users")}</span>` : geoAvatar(r.code, "avatar-sm"));
 
 // ---------- leva kolona ----------
@@ -27,9 +35,10 @@ function listaHtml() {
           <span class="razg-av">${avatar(r)}</span>
           <span class="razg-tekst">
             <span class="razg-top"><span class="strong small">${r.tip === "grupa" ? esc(r.naslov) : `${r.ime ? esc(r.ime) : ko(r)} <span class="mono xs muted">${esc(r.code)}</span>`}</span>
-              ${r.neprocitano ? `<span class="razg-broj">${r.neprocitano}</span>` : ""}</span>
+              <span class="razg-vreme ${r.neprocitano ? "novo" : ""}">${r.poslednja ? kadPoruka(r.vreme) : ""}</span></span>
             <span class="xs muted block">${r.tip === "grupa" ? `${ko(r)} · ${brojClanova(r.clanova)}` : esc(r.naslov)}</span>
-            <span class="small block razg-pregled">${r.poslednja ? esc(r.poslednja) : "Još nema poruka"}</span>
+            <span class="razg-dno"><span class="small razg-pregled">${r.poslednja ? esc(r.poslednja) : "Još nema poruka"}</span>
+              ${r.neprocitano ? `<span class="razg-broj">${r.neprocitano}</span>` : ""}</span>
           </span></button></li>`).join("")}</ul>`
     : `<div class="stack-sm"><p class="small">${filter === "prijatelji" ? "Još nemaš prijatelja." : filter === "mentori" ? "Još nemaš otključanog mentora." : filter === "grupe" ? "Još nisi ni u jednoj grupi sa drugima." : "Još nema razgovora."}</p>
         <p class="muted xs">Prijatelja dodaješ po šifri, mentora dobijaš kad oboje prihvatite mentorstvo, a razgovor grupe kad se prijaviš na radionicu ili kurs.</p></div>`;
@@ -40,16 +49,18 @@ function zahteviHtml() {
   const primljeni = prijatelji.filter((p) => p.status === "ceka" && p.smer === "primljen");
   const poslati = prijatelji.filter((p) => p.status === "ceka" && p.smer === "poslat");
   if (!primljeni.length && !poslati.length) return "";
-  return `<section class="stack-sm mt-16" aria-labelledby="zahtevi-nasl">
+  return `<section class="stack-sm" aria-labelledby="zahtevi-nasl">
     <h3 id="zahtevi-nasl" class="kicker">Zahtevi za prijateljstvo</h3>
-    ${primljeni.map((p) => `<div class="zahtev">
-      <span class="small"><span class="mono strong">${esc(p.code)}</span> želi da bude prijatelj</span>
-      <span class="row-actions">
-        <button type="button" class="btn btn-primary btn-sm" data-prihvati="${p.id}">${ic("user-check")}Prihvati</button>
-        <button type="button" class="btn btn-ghost btn-sm" data-odbij="${p.id}">${ic("user-x")}Odbij</button>
+    ${primljeni.map((p) => `<div class="zahtev zahtev-novi">
+      ${geoAvatar(p.code, "avatar-sm")}
+      <span class="zahtev-tekst"><a href="${mentorHref(p.code)}" class="mono strong who-link">${esc(p.code)}</a><span class="xs muted block">želi da budete prijatelji</span></span>
+      <span class="zahtev-dugmad">
+        <button type="button" class="btn btn-primary btn-sm" data-prihvati="${p.id}" aria-label="Prihvati ${esc(p.code)}" title="Prihvati">${ic("check")}</button>
+        <button type="button" class="btn btn-outline btn-sm" data-odbij="${p.id}" aria-label="Odbij ${esc(p.code)}" title="Odbij">${ic("x")}</button>
       </span></div>`).join("")}
     ${poslati.map((p) => `<div class="zahtev">
-      <span class="small muted">Čeka odgovor: <span class="mono">${esc(p.code)}</span></span>
+      ${geoAvatar(p.code, "avatar-sm")}
+      <span class="zahtev-tekst"><span class="mono small">${esc(p.code)}</span><span class="xs muted block">čeka odgovor</span></span>
       <button type="button" class="btn btn-ghost btn-sm" data-odbij="${p.id}">Otkaži</button></div>`).join("")}
   </section>`;
 }
@@ -108,7 +119,12 @@ async function otvori(tip, id) {
       <button type="submit" class="btn btn-primary" aria-label="Pošalji">${ic("send")}</button>
     </form>
   </div>`;
-  app.querySelector(".poruke-grid").classList.add("ima-razgovor"); // telefon: lista se sklanja, vidi se razgovor
+  app.querySelector(".poruke-grid").classList.add("ima-razgovor"); // telefon: razgovor se otvori preko celog ekrana
+  if (telefon()) {
+    document.body.classList.add("chat-otvoren");
+    const h = `#${tip}-${id}`;
+    if (location.hash !== h) history.pushState({ chat: true }, "", h);
+  }
   lucide.createIcons();
   vezajPoruke(app.querySelector("[data-poruke]"), app.querySelector("[data-traka]"),
     { izbor, poruke: () => poruke, putanja, crtaj: () => crtajPoruke(false), ucitaj: () => ucitajPoruke(true) });
@@ -174,19 +190,21 @@ async function render() {
   app.innerHTML = `<p class="eye">Poruke</p>
     <h1 class="page-title mt-4 mb-12">Komunikacioni centar</h1>
     <div class="poruke-grid ${aktivan ? "ima-razgovor" : ""}">
-      <aside class="card pad stack" aria-label="Razgovori">
+      <aside class="card pad stack razg-kolona" aria-label="Razgovori">
         <form class="dodaj-prijatelja" data-dodaj>
           <label for="pr-kod" class="label">Dodaj prijatelja po šifri</label>
-          <div class="row-actions">
-            <input id="pr-kod" class="field mono" maxlength="12" placeholder="npr. M-7F3K" autocomplete="off" required>
-            <button type="submit" class="btn btn-primary">${ic("user-plus")}Dodaj</button>
+          <div class="dodaj-red">
+            <input id="pr-kod" class="field mono" maxlength="12" placeholder="npr. M-7F3K" autocomplete="off" autocapitalize="characters" required>
+            <button type="submit" class="btn btn-primary" aria-label="Pošalji zahtev">${ic("user-plus")}<span class="hide-sm">Dodaj</span></button>
           </div>
+          <p class="xs muted moja-sifra">Tvoja šifra: <span class="mono strong">${esc(me.anon_code)}</span>
+            <button type="button" class="kopiraj-btn" data-kopiraj="${esc(me.anon_code)}">${ic("copy")}Kopiraj</button></p>
         </form>
-        <div class="chips" role="tablist" aria-label="Filter razgovora">
+        <div data-zahtevi>${zahteviHtml()}</div>
+        <div class="razg-filteri" role="tablist" aria-label="Filter razgovora">
           ${FILTERI.map(([id, label]) => `<button type="button" class="chip ${filter === id ? "on" : ""}" aria-pressed="${filter === id}" data-filter="${id}">${label}</button>`).join("")}
         </div>
         <div data-lista>${listaHtml()}</div>
-        <div data-zahtevi>${zahteviHtml()}</div>
       </aside>
       <section class="card chat-kolona" data-desno>${aktivan ? "" : praznoDesno()}</section>
     </div>`;
@@ -198,9 +216,25 @@ async function render() {
 // Iz zvonca: /poruke#prijatelj-5, /poruke#mentor-12 ili /poruke#grupa-7 otvara taj razgovor.
 function otvoriIzAdrese() {
   const h = location.hash.match(/^#(prijatelj|mentor|grupa)-(\d+)$/);
-  if (h && razgovori.some((r) => r.tip === h[1] && r.id === Number(h[2]))) otvori(h[1], Number(h[2]));
+  if (!h || !razgovori.some((r) => r.tip === h[1] && r.id === Number(h[2]))) return false;
+  if (!(aktivan && aktivan.tip === h[1] && aktivan.id === Number(h[2]))) otvori(h[1], Number(h[2]));
+  return true;
 }
-window.addEventListener("hashchange", otvoriIzAdrese);
+// „nazad“ u browseru (ili na telefonu) zatvara otvoren razgovor
+window.addEventListener("hashchange", () => { if (!otvoriIzAdrese() && aktivan) zatvori(); });
+
+function zatvori() {
+  aktivan = null;
+  clearInterval(tajmer);
+  zatvoriMeniPoruke();
+  document.body.classList.remove("chat-otvoren");
+  if (location.hash) history.replaceState(null, "", location.pathname + location.search);
+  app.querySelector(".poruke-grid")?.classList.remove("ima-razgovor");
+  const desno = app.querySelector("[data-desno]");
+  if (desno) desno.innerHTML = praznoDesno();
+  drawList();
+  lucide.createIcons();
+}
 
 // ---------- događaji ----------
 app.addEventListener("click", async (e) => {
@@ -211,20 +245,10 @@ app.addEventListener("click", async (e) => {
     filter = d.filter;
     return refresh();
   }
-  if (d.otvoriTip) {
-    await otvori(d.otvoriTip, Number(d.otvoriId));
-    if (matchMedia("(max-width: 839px)").matches) app.querySelector(".chat-kolona")?.scrollIntoView({ block: "start" });
-    return;
-  }
-  if (d.nazad !== undefined) { // telefon: nazad na listu razgovora
-    aktivan = null;
-    clearInterval(tajmer);
-    zatvoriMeniPoruke();
-    if (location.hash) history.replaceState(null, "", location.pathname + location.search);
-    app.querySelector(".poruke-grid").classList.remove("ima-razgovor");
-    app.querySelector("[data-desno]").innerHTML = praznoDesno();
-    drawList();
-    lucide.createIcons();
+  if (d.otvoriTip) return otvori(d.otvoriTip, Number(d.otvoriId));
+  if (d.nazad !== undefined) return history.state?.chat ? history.back() : zatvori(); // telefon: nazad na listu
+  if (d.kopiraj) {
+    navigator.clipboard?.writeText(d.kopiraj).then(() => flash("Šifra je kopirana"), () => flash("Šifra: " + d.kopiraj));
     return;
   }
   if (d.prihvati) return act(async () => { await api(`/prijatelji/${d.prihvati}/prihvati`, { method: "POST" }); await render(); }, "Sad ste prijatelji");
