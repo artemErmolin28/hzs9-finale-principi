@@ -639,13 +639,14 @@ const mentorHref = (code) => `/mentor?code=${encodeURIComponent(code)}`;
 const linkIfHttp = (t) => (/^https?:\/\//.test(t) ? `<a href="${esc(t)}" target="_blank" rel="noopener noreferrer">${esc(t)}</a>` : esc(t));
 
 // Apstraktni avatar iz šifre: gradijent i dva mekana oblika — nikad prava slika ni inicijali.
+let geoBroj = 0; // svaki avatar dobija svoj id prelaza: isti avatar u skrivenoj listi bi inače "pojeo" boju onom koji se vidi
 function geoAvatar(code, cls = "") {
   const seed = [...String(code)].reduce((s, ch) => s * 31 + ch.charCodeAt(0), 7) >>> 0;
   const h1 = seed % 360;
   const h2 = (h1 + 40 + (seed >> 9) % 80) % 360;
   const x = 10 + (seed >> 3) % 28;
   const y = 10 + (seed >> 6) % 28;
-  const id = "g" + seed.toString(36);
+  const id = "g" + seed.toString(36) + "-" + ++geoBroj;
   return `<svg viewBox="0 0 48 48" aria-hidden="true" class="avatar ${cls}">
     <defs><linearGradient id="${id}" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="oklch(0.62 0.12 ${h1})"/><stop offset="1" stop-color="oklch(0.42 0.1 ${h2})"/></linearGradient></defs>
     <rect width="48" height="48" fill="url(#${id})"/>

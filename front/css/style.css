@@ -174,7 +174,7 @@ textarea.field { resize: vertical; }
 
 .tiles { display: grid; gap: 1px; overflow: hidden; border: 1px solid var(--border); border-radius: 16px; background: var(--border); }
 .tiles > li { background: var(--card); }
-.tiles-4 { grid-template-columns: repeat(4, 1fr); }
+.tiles-4 { grid-template-columns: repeat(4, minmax(0, 1fr)); }
 .band { border-top: 1px solid var(--border); border-bottom: 1px solid var(--border); background: var(--card); padding: 32px 0; }
 .band-title { margin-bottom: 16px; font-family: var(--font-sans); font-size: 14px; font-weight: 600; letter-spacing: 0; }
 .cat { display: flex; align-items: center; gap: 12px; padding: 16px; height: 100%; transition: background 0.15s; }
@@ -326,7 +326,7 @@ fieldset { border: 0; }
   .hero, .modes { grid-template-columns: 1fr; }
   .hero { padding-top: 64px; padding-bottom: 64px; }
   .hero h1 { font-size: 46px; }
-  .tiles-4, .filters { grid-template-columns: repeat(2, 1fr); }
+  .tiles-4, .filters { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
 /* ---------- Telefon ---------- */
 @media (max-width: 767px) {
@@ -334,6 +334,10 @@ fieldset { border: 0; }
 }
 @media (max-width: 639px) {
   .hide-sm { display: none; }
+  .cat small { white-space: normal; } /* na telefonu podnaslov oblasti ide u novi red umesto da se seče */
+  .cat { gap: 10px; padding: 10px 8px; }
+  .cat .cat-go { display: none; } /* strelica se vidi samo na prelazu mišem, a na telefonu samo uzima mesto */
+  .item-foot .btn-block { width: 100%; justify-self: stretch; } /* glavna dugmad na karticama preko cele širine: lakše za prst */
   .mode-toggle button { padding: 6px 10px; }
   .hero { padding-top: 48px; padding-bottom: 48px; }
   .hero h1 { font-size: 36px; }
@@ -567,8 +571,12 @@ details > summary { cursor: pointer; }
 .kol-link { padding: 0; font: inherit; color: inherit; text-decoration: underline; text-underline-offset: 3px; }
 .kol-link:hover { color: var(--foreground); }
 @media (max-width: 639px) {
-  #kolacici { left: 8px; right: 8px; width: auto; bottom: calc(72px + env(safe-area-inset-bottom)); max-height: calc(100dvh - 96px); }
-  .kol-btns .btn { flex: 1; }
+  #kolacici { left: 8px; right: 8px; width: auto; bottom: calc(72px + env(safe-area-inset-bottom)); max-height: calc(100dvh - 96px); padding: 12px 14px; border-radius: 14px; }
+  .kol-ic { display: none; } /* na telefonu baner što manji: bez ikonice, sitniji tekst, niža dugmad */
+  #kolacici h2 { font-size: 14px; }
+  #kolacici p { font-size: 12px; line-height: 1.45; }
+  .kol-btns { margin-top: 10px; }
+  .kol-btns .btn { flex: 1; min-height: 38px; padding-top: 8px; padding-bottom: 8px; }
 }
 @media (prefers-reduced-motion: reduce) { #kolacici { transition: none; } }
 
@@ -850,9 +858,21 @@ details > summary { cursor: pointer; }
 .chat-unos { display: flex; align-items: center; gap: 10px; padding: 14px 20px; border-top: 1px solid var(--border); }
 .chat-unos .btn { flex-shrink: 0; height: 42px; width: 42px; padding: 0; justify-content: center; }
 .chat-unos .field { flex: 1; min-width: 0; }
+.chat-nazad { display: none; }
 @media (max-width: 839px) {
   .poruke-grid { grid-template-columns: 1fr; }
-  .chat-kolona { height: 75dvh; }
+  /* telefon: ili lista ili razgovor, kao u WhatsApp-u */
+  .poruke-grid:not(.ima-razgovor) > .chat-kolona, .poruke-grid.ima-razgovor > aside { display: none; }
+  /* otvoren razgovor zauzima ekran između gornje i donje trake; naslov strane se tada sklanja */
+  #app:has(.ima-razgovor) > .eye, #app:has(.ima-razgovor) > .page-title { display: none; }
+  .chat-kolona { height: calc(100dvh - 190px - env(safe-area-inset-bottom)); min-height: 340px; }
+  .chat-ko > :first-child { flex-shrink: 0; }
+  .chat-nazad { display: inline-flex; margin-left: -8px; }
+  .chat-head { padding: 10px 12px; gap: 8px; flex-wrap: nowrap; }
+  .chat-head .chat-ko { min-width: 0; flex: 1; }
+  .chat-head .chat-ko p { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .chat-poruke { padding: 14px 12px; }
+  .chat-unos { padding: 10px 12px; }
 }
 .sig-oznaka { font-weight: 600; color: var(--accent); }
 .sig-preview { padding: 10px 12px; border-radius: 10px; background: color-mix(in oklch, var(--accent) 7%, transparent); }
@@ -893,7 +913,7 @@ details > summary { cursor: pointer; }
 .arh-nadjen-naslov { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; font-size: 14px; font-weight: 600; }
 .arh-nadjen-naslov svg.lucide { width: 18px; height: 18px; color: var(--accent); }
 .arh-procenat { padding: 2px 8px; border-radius: 999px; background: var(--primary); color: var(--primary-fg); font-size: 12px; }
-@media (max-width: 560px) { .arh-filteri { grid-template-columns: 1fr; } }
+@media (max-width: 560px) { .arh-filteri { grid-template-columns: 1fr; } .arh-kartica { padding: 14px; } }
 
 /* Anketa: „Još ne znam ništa“ */
 .pick-nula { display: flex; flex-direction: row; align-items: center; gap: 14px; width: 100%; text-align: left; }

@@ -79,6 +79,7 @@ async function otvori(tip, id) {
   const oblasti = tip === "prijatelj" ? prijatelji.find((p) => p.id === id)?.oblasti ?? [] : [aktivan.naslov];
   app.querySelector("[data-desno]").innerHTML = `<div class="razg-chat">
     <header class="chat-head">
+      <button type="button" class="btn btn-ghost btn-icon chat-nazad" data-nazad aria-label="Nazad na razgovore">${ic("arrow-left")}</button>
       <div class="chat-ko">
         ${geoAvatar(aktivan.code, "avatar-sm")}
         <div>
@@ -88,8 +89,8 @@ async function otvori(tip, id) {
       </div>
       <div class="row-actions">
         ${tip === "prijatelj"
-          ? `<button type="button" class="btn btn-ghost btn-sm" data-prekini="${id}">${ic("user-x")}Prekini prijateljstvo</button>`
-          : `<a href="/signali#m-${id}" class="btn btn-ghost btn-sm">${ic("handshake")}Mentorstvo</a>`}
+          ? `<button type="button" class="btn btn-ghost btn-sm" data-prekini="${id}" aria-label="Prekini prijateljstvo" title="Prekini prijateljstvo">${ic("user-x")}<span class="hide-sm">Prekini prijateljstvo</span></button>`
+          : `<a href="/signali#m-${id}" class="btn btn-ghost btn-sm" aria-label="Otvori mentorstvo" title="Mentorstvo">${ic("handshake")}<span class="hide-sm">Mentorstvo</span></a>`}
       </div>
     </header>
     <div class="izbor-traka" data-traka></div>
@@ -100,6 +101,7 @@ async function otvori(tip, id) {
       <button type="submit" class="btn btn-primary" aria-label="Pošalji">${ic("send")}</button>
     </form>
   </div>`;
+  app.querySelector(".poruke-grid").classList.add("ima-razgovor"); // telefon: lista se sklanja, vidi se razgovor
   lucide.createIcons();
   vezajPoruke(app.querySelector("[data-poruke]"), app.querySelector("[data-traka]"),
     { izbor, poruke: () => poruke, putanja, crtaj: () => crtajPoruke(false), ucitaj: () => ucitajPoruke(true) });
@@ -164,7 +166,7 @@ async function render() {
   prijatelji = pr;
   app.innerHTML = `<p class="eye">Poruke</p>
     <h1 class="page-title mt-4 mb-12">Komunikacioni centar</h1>
-    <div class="poruke-grid">
+    <div class="poruke-grid ${aktivan ? "ima-razgovor" : ""}">
       <aside class="card pad stack" aria-label="Razgovori">
         <form class="dodaj-prijatelja" data-dodaj>
           <label for="pr-kod" class="label">Dodaj prijatelja po šifri</label>
@@ -202,7 +204,22 @@ app.addEventListener("click", async (e) => {
     filter = d.filter;
     return refresh();
   }
-  if (d.otvoriTip) return otvori(d.otvoriTip, Number(d.otvoriId));
+  if (d.otvoriTip) {
+    await otvori(d.otvoriTip, Number(d.otvoriId));
+    if (matchMedia("(max-width: 839px)").matches) app.querySelector(".chat-kolona")?.scrollIntoView({ block: "start" });
+    return;
+  }
+  if (d.nazad !== undefined) { // telefon: nazad na listu razgovora
+    aktivan = null;
+    clearInterval(tajmer);
+    zatvoriMeniPoruke();
+    if (location.hash) history.replaceState(null, "", location.pathname + location.search);
+    app.querySelector(".poruke-grid").classList.remove("ima-razgovor");
+    app.querySelector("[data-desno]").innerHTML = praznoDesno();
+    drawList();
+    lucide.createIcons();
+    return;
+  }
   if (d.prihvati) return act(async () => { await api(`/prijatelji/${d.prihvati}/prihvati`, { method: "POST" }); await render(); }, "Sad ste prijatelji");
   if (d.odbij) return act(async () => { await api(`/prijatelji/${d.odbij}`, { method: "DELETE" }); await render(); }, "Zahtev je uklonjen");
   if (d.prekini && confirm("Prekinuti prijateljstvo? Razgovor se briše za oba.")) {
