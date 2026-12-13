@@ -364,7 +364,7 @@ fieldset { border: 0; }
 .uloga-moderator { background: color-mix(in oklch, var(--success) 16%, transparent); color: var(--foreground); }
 .uloga-admin { background: var(--primary); color: var(--primary-fg); }
 .nav-av[data-uloga="moderator"] { box-shadow: 0 0 0 2px var(--background), 0 0 0 4px var(--success); }
-.nav-av[data-uloga="admin"] { box-shadow: 0 0 0 2px var(--background), 0 0 0 4px oklch(0.75 0.15 80); }
+.nav-av[data-uloga="admin"] { box-shadow: 0 0 0 2px var(--background), 0 0 0 4px #ff7f50; } /* koralna */
 .btn-icon { padding: 6px; min-height: 0; border-radius: 8px; }
 .btn-icon svg { width: 16px; height: 16px; }
 .ban-tag { display: inline-flex; align-items: center; gap: 4px; padding: 2px 8px; border-radius: 999px; font-size: 12px; font-weight: 600; background: color-mix(in oklch, var(--destructive, oklch(0.55 0.2 27)) 15%, transparent); color: var(--destructive, oklch(0.55 0.2 27)); }
