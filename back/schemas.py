@@ -38,6 +38,11 @@ class Login(BaseModel):
 class EmailIn(BaseModel):
     email: str = Field(max_length=100)
 
+class NovaLozinka(BaseModel):
+    email: str = Field(max_length=100)
+    kod: str = Field(pattern=r"^\s*\d{6}\s*$")
+    password: str = Field(min_length=8, max_length=200)
+
 class Potvrda(BaseModel):
     email: str = Field(max_length=100)
     kod: str = Field(pattern=r"^\s*\d{6}\s*$")
@@ -243,6 +248,7 @@ class PorukaOut(BaseModel):
     tekst: str
     moja: bool
     created_at: Vreme
+    autor: str | None = None          # u grupi: ko je napisao ("Mentor M-7F3K" ili "M-2LWZ"); u razgovoru dvoje nije potrebno
 
 class MentorstvoOut(BaseModel):
     id: int
@@ -450,13 +456,29 @@ class PrijateljOut(BaseModel):
     neprocitano: int = 0
 
 class RazgovorOut(BaseModel):
-    tip: str                          # prijatelj | mentor
-    id: int                           # id prijateljstva ili mentorstva
+    tip: str                          # prijatelj | mentor | grupa
+    id: int                           # id prijateljstva, mentorstva ili grupe
     code: str
-    naslov: str                       # "Prijatelj" ili naziv oblasti
+    naslov: str                       # "Prijatelj", naziv oblasti ili naziv radionice/kursa
+    vrsta: str | None = None          # za grupu: radionica | kurs
+    clanova: int = 0                  # za grupu: broj članova (mentor + učenici)
     poslednja: str | None = None
     vreme: Vreme
     neprocitano: int = 0
+
+class MojaGrupa(BaseModel):
+    """Jedna stavka u „Moje grupe“: mentorstvo, radionica ili kurs u kom sam, u bilo kojoj ulozi."""
+    id: int
+    tip: str                          # mentorstvo | radionica | kurs
+    uloga: str                        # mentor | ucenik (moja uloga u ovoj grupi)
+    naslov: str
+    oblast: OblastOut
+    status: str
+    clanova: int                      # mentor + učenici
+    drugi_code: str | None = None     # mentorstvo: šifra druge strane
+    vreme: Vreme | None = None        # radionica: termin; mentorstvo: sledeći potvrđen termin
+    razgovor: bool = False            # ima razgovor u Porukama
+    created_at: Vreme
 
 class RazgovoriOut(BaseModel):
     neprocitano: int

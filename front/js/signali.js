@@ -392,7 +392,7 @@ async function mentorDashboard() {
         <h1 class="page-title mt-4">Signali učenika</h1>
         <p class="muted small mt-4 measure">Signale šalju učenici, bez imena. Vidiš i prihvataš samo signale iz oblasti koje si potvrdio${potvrdjene.length ? `: <strong>${potvrdjene.map((v) => esc(v.oblast.naziv)).join(", ")}</strong>` : ""}.</p>
       </div>
-      ${arhivaDugme()}
+      <div class="card-btns">${arhivaDugme()}<button type="button" class="btn btn-outline" data-a="signal" title="I mentor može nešto da uči — signal te prebacuje u režim Učenik">${ic("radio")}I ja želim da učim</button></div>
     </div>
 
     ${prviKoraci("mentor", [
@@ -460,8 +460,8 @@ async function mentorDashboard() {
 
 // ---------- Prozor: Pošalji signal ----------
 // Učenik bira oblast i oznake (uže teme) — po njima signal stiže mentoru koji to zna — i piše šta mu treba.
-function openSignal() {
-  if (mode() !== "ucenik") return flash("Signal šalješ u režimu Učenik — prebaci se u vrhu stranice.", true);
+async function openSignal() {
+  await predjiURezim("ucenik");   // i mentor može nešto da uči: signal ga prebaci u Učenik
   let oblast = "";
   let oznake = [];
   let text = "";

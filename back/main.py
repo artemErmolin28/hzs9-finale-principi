@@ -349,6 +349,14 @@ def oblast_po_slugu(db: Session, slug: str) -> models.Oblast:
 def predaje(user: models.User, oblast_id: int) -> models.Vestina | None:
     return next((v for v in user.vestine if v.uloga == "predaje" and v.oblast_id == oblast_id), None)
 
+def moze_da_vodi(user: models.User, oblast_id: int, sta: str):
+    """Jedno pravilo za svaku grupu koju neko vodi (radionica, kurs, prihvaćen signal): potvrđena oblast.
+    Vođenje je radnja mentora, pa nalog prelazi u režim Mentor."""
+    v = predaje(user, oblast_id)
+    if v is None or v.verifikacija != "potvrdjena":
+        raise HTTPException(403, f"{sta} vodi mentor sa potvrđenom oblašću (mini-test ili sertifikat)")
+    user.mod = "mentor"
+
 def u_utc(d: datetime) -> datetime:
     """Vreme iz zahteva → UTC bez oznake zone, kako se čuva u bazi."""
     return d.astimezone(timezone.utc).replace(tzinfo=None) if d.tzinfo else d
@@ -501,23 +509,48 @@ def login(data: schemas.Login, db: Session = Depends(get_db)):
         return posalji_novi_kod(db, user, posle_lozinke=True)
     return new_session(db, user)
 
-@app.post("/auth/potvrdi", response_model=schemas.TokenOut)
-def confirm(data: schemas.Potvrda, db: Session = Depends(get_db)):
-    user = po_emailu(db, data.email)
+def iskoristi_kod(db: Session, email: str, kod: str, ponovo: str) -> models.User:
+    """Proverava kod iz emaila i briše ga (jednokratan). ponovo = kako se dobija novi kod, za poruku o grešci."""
+    user = po_emailu(db, email)
     K = models.Kod
     rec = user and db.get(K, user.id)
     if not rec or u_utc(rec.istice) <= sad():
-        raise HTTPException(400, "Kod je istekao ili ne postoji. Prijavi se ponovo da dobiješ novi kod.")
-    if not hmac.compare_digest(rec.kod_hash, kod_hash(user.id, data.kod.strip())):
+        raise HTTPException(400, f"Kod je istekao ili ne postoji. {ponovo}")
+    if not hmac.compare_digest(rec.kod_hash, kod_hash(user.id, kod.strip())):
         rec.pokusaji += 1
         ostalo = KOD_MAX_POKUSAJA - rec.pokusaji
         if ostalo <= 0:
             db.delete(rec)
         db.commit()
         raise HTTPException(400, f"Pogrešan kod. Preostalo pokušaja: {ostalo}" if ostalo > 0
-                                 else "Previše pogrešnih pokušaja. Prijavi se ponovo da dobiješ novi kod.")
+                                 else f"Previše pogrešnih pokušaja. {ponovo}")
     db.delete(rec)
+    return user
+
+@app.post("/auth/potvrdi", response_model=schemas.TokenOut)
+def confirm(data: schemas.Potvrda, db: Session = Depends(get_db)):
+    user = iskoristi_kod(db, data.email, data.kod, "Prijavi se ponovo da dobiješ novi kod.")
     user.verifikovan = True
+    db.commit()
+    return new_session(db, user)
+
+@app.post("/auth/zaboravljena-lozinka", response_model=schemas.KodPoslat)
+def forgot_password(data: schemas.EmailIn, db: Session = Depends(get_db)):
+    """Kod za novu lozinku na email. Odgovor je isti i kad nalog ne postoji, da se ne otkrije ko ima nalog."""
+    user = po_emailu(db, data.email)
+    if user and not je_banovan(user):
+        posalji_novi_kod(db, user, posle_lozinke=True)
+    return schemas.KodPoslat(email=data.email.strip().lower())
+
+@app.post("/auth/nova-lozinka", response_model=schemas.TokenOut)
+def reset_password(data: schemas.NovaLozinka, db: Session = Depends(get_db)):
+    """Kod iz emaila + nova lozinka: stare sesije se gase (i na drugim uređajima), dobija se nova prijava."""
+    user = iskoristi_kod(db, data.email, data.kod, "Zatraži novi kod.")
+    if je_banovan(user):
+        raise HTTPException(403, ban_poruka(user))
+    user.password_hash = hash_password(data.password)
+    user.verifikovan = True   # kod je stigao na taj email, pa je i email potvrđen
+    db.query(models.Sesija).filter_by(user_id=user.id).delete()
     db.commit()
     return new_session(db, user)
 
@@ -919,8 +952,7 @@ def signal_out(s: models.Signal, mentor: models.User | None = None) -> schemas.S
 
 @app.post("/signali", response_model=schemas.SignalOut)
 def create_signal(data: schemas.SignalIn, user: models.User = Depends(current_user), db: Session = Depends(get_db)):
-    if user.mod != "ucenik":
-        raise HTTPException(403, "Signal šalješ u režimu Učenik (prekidač u vrhu stranice)")
+    user.mod = "ucenik"   # signal je radnja učenika: ko ga pošalje, prelazi u režim Učenik (isti nalog može biti i mentor)
     o = oblast_po_slugu(db, data.oblast)
     naslov = data.naslov.strip() or ", ".join(data.teme) or data.opis.strip()[:80] or o.naziv
     if not data.opis.strip() and not data.teme and not data.naslov.strip():
@@ -979,11 +1011,10 @@ def accept_signal(id: int, user: models.User = Depends(current_user), db: Sessio
         raise HTTPException(409, "Signal je već preuzet ili zatvoren")
     if s.user_id == user.id:
         raise HTTPException(400, "Ne možeš prihvatiti svoj signal")
-    if user.mod != "mentor":
-        raise HTTPException(403, "Signal prihvataš u režimu Mentor")
     v = predaje(user, s.oblast_id)
     if v is None or v.verifikacija != "potvrdjena":
         raise HTTPException(403, "Signal prihvataš samo u oblasti koju si potvrdio")
+    user.mod = "mentor"
     M = models.Mentorstvo
     if db.query(M).filter(M.ucenik_id == s.user_id, M.mentor_id == user.id, M.oblast_id == s.oblast_id,
                           M.status.in_(["ceka", "aktivno"])).first():
@@ -1002,17 +1033,18 @@ def obavesti(db: Session, user_id: int, tip: str, tekst: str, mentorstvo_id: int
     db.add(models.Obavestenje(user_id=user_id, tip=tip, tekst=tekst[:300], mentorstvo_id=mentorstvo_id))
 
 def obavesti_poruka(db: Session, user_id: int, od: str, tekst: str, *, mentorstvo_id: int | None = None,
-                    prijateljstvo_id: int | None = None):
+                    prijateljstvo_id: int | None = None, grupa_id: int | None = None):
     """Jedno nepročitano obaveštenje po razgovoru; nova poruka mu samo osveži pregled i vreme."""
     pregled = tekst if len(tekst) <= 120 else tekst[:119] + "…"
     sadrzaj = f"Nova poruka od {od}: „{pregled}“"[:300]
     O = models.Obavestenje
-    o = db.query(O).filter_by(user_id=user_id, tip="poruka", procitano=False,
-                              mentorstvo_id=mentorstvo_id, prijateljstvo_id=prijateljstvo_id).first()
+    o = db.query(O).filter_by(user_id=user_id, tip="poruka", procitano=False, mentorstvo_id=mentorstvo_id,
+                              prijateljstvo_id=prijateljstvo_id, grupa_id=grupa_id).first()
     if o:
         o.tekst, o.created_at = sadrzaj, sad()
     else:
-        db.add(O(user_id=user_id, tip="poruka", tekst=sadrzaj, mentorstvo_id=mentorstvo_id, prijateljstvo_id=prijateljstvo_id))
+        db.add(O(user_id=user_id, tip="poruka", tekst=sadrzaj, mentorstvo_id=mentorstvo_id,
+                 prijateljstvo_id=prijateljstvo_id, grupa_id=grupa_id))
 
 def druga_strana(m: models.Mentorstvo, ja: models.User) -> models.User:
     return m.mentor if ja.id == m.ucenik_id else m.ucenik
@@ -1339,8 +1371,7 @@ def list_radionice(oblast: str | None = None, nivo: schemas.Nivo | None = None,
 def create_radionica(data: schemas.RadionicaIn, user: models.User = Depends(current_user),
                      db: Session = Depends(get_db)):
     o = oblast_po_slugu(db, data.oblast)
-    if not predaje(user, o.id):
-        raise HTTPException(403, "Radionicu može da vodi samo mentor te oblasti")
+    moze_da_vodi(user, o.id, "Radionicu")
     if data.max_ucesnika < data.min_ucesnika:
         raise HTTPException(422, "max_ucesnika mora biti bar koliko min_ucesnika")
     r = models.Radionica(mentor_id=user.id, oblast_id=o.id,
@@ -1366,8 +1397,7 @@ def edit_radionica(id: int, data: schemas.RadionicaIn, user: models.User = Depen
     if r.status not in ("otvorena", "popunjena"):
         raise HTTPException(409, "Održana ili otkazana radionica ne može da se menja")
     o = oblast_po_slugu(db, data.oblast)
-    if not predaje(user, o.id):
-        raise HTTPException(403, "Radionicu može da vodi samo mentor te oblasti")
+    moze_da_vodi(user, o.id, "Radionicu")
     if data.max_ucesnika < max(data.min_ucesnika, len(r.ucenici)):
         raise HTTPException(422, f"Već je prijavljeno {len(r.ucenici)} učenika, pa mesta ne može biti manje")
     for k, v in data.model_dump(exclude={"oblast", "vreme", "signali"}).items():
@@ -1509,10 +1539,8 @@ def kurs_polja(data: schemas.KursIn) -> dict:
 @app.post("/kursevi", response_model=schemas.KursObjavljen)
 def create_kurs(data: schemas.KursIn, user: models.User = Depends(current_user), db: Session = Depends(get_db)):
     o = oblast_po_slugu(db, data.oblast)
-    v = predaje(user, o.id)
     # samo potvrđeni mentori: objava kursa šalje obaveštenja drugim ljudima, pa da ne postane spam
-    if v is None or v.verifikacija != "potvrdjena":
-        raise HTTPException(403, "Kurs objavljuje mentor sa potvrđenom oblašću")
+    moze_da_vodi(user, o.id, "Kurs")
     k = models.Kurs(mentor_id=user.id, oblast_id=o.id, **kurs_polja(data))
     db.add(k)
     db.flush()
@@ -1540,9 +1568,7 @@ def edit_kurs(id: int, data: schemas.KursIn, user: models.User = Depends(current
     if k.mentor_id != user.id:
         raise HTTPException(403, "Kurs menja samo mentor koji ga je objavio")
     o = oblast_po_slugu(db, data.oblast)
-    v = predaje(user, o.id)
-    if v is None or v.verifikacija != "potvrdjena":
-        raise HTTPException(403, "Kurs objavljuje mentor sa potvrđenom oblašću")
+    moze_da_vodi(user, o.id, "Kurs")
     k.oblast_id = o.id
     for polje, vrednost in kurs_polja(data).items():
         setattr(k, polje, vrednost)
@@ -1801,6 +1827,81 @@ def delete_poruke_mentorstvo(id: int, data: schemas.BrisanjePorukaIn, user: mode
     m = otkljucano_mentorstvo(db, id, user)
     return obrisi_poruke(db, user, "mentorstvo", models.Poruka, models.Poruka.grupa_id == m.id, data)
 
+# ---------- razgovor grupe (radionica, kurs): svi članovi, vide se samo šifre ----------
+# Mentorstvo ima svoje rute (/mentorstva/{id}/poruke), jer se razgovor otključava tek kad oboje prihvate.
+def grupa_za_razgovor(db: Session, id: int, user: models.User) -> models.Grupa:
+    g = db.get(models.Grupa, id)
+    if not g or g.tip == "mentorstvo" or not any(c.user_id == user.id for c in g.clanstva):
+        raise HTTPException(404, "Razgovor ne postoji")
+    if g.status in ("otkazana", "uklonjen"):
+        raise HTTPException(409, "Grupa je otkazana")
+    return g
+
+def ime_u_grupi(g: models.Grupa, autor_id: int, codes: dict[int, str]) -> str:
+    return ("Mentor " if autor_id == g.mentor_id else "") + codes.get(autor_id, "bivši član")
+
+@app.get("/grupe/{id}/poruke", response_model=list[schemas.PorukaOut])
+def list_poruke_grupe(id: int, user: models.User = Depends(current_user), db: Session = Depends(get_db)):
+    g = grupa_za_razgovor(db, id, user)
+    P = models.Poruka
+    q = db.query(P).filter(P.grupa_id == g.id, P.id.notin_(skrivene(db, user, "grupa"))).order_by(P.id.desc()).limit(200).all()
+    db.query(models.Obavestenje).filter_by(user_id=user.id, grupa_id=g.id, tip="poruka", procitano=False).update({"procitano": True})
+    db.commit()
+    codes = {c.user_id: c.user.anon_code for c in g.clanstva}
+    return [schemas.PorukaOut(id=p.id, tekst=p.tekst, moja=p.autor_id == user.id, created_at=p.created_at,
+                              autor=None if p.autor_id == user.id else ime_u_grupi(g, p.autor_id, codes)) for p in reversed(q)]
+
+@app.post("/grupe/{id}/poruke", response_model=schemas.PorukaOut)
+def send_poruka_grupi(id: int, data: schemas.PorukaIn, user: models.User = Depends(current_user), db: Session = Depends(get_db)):
+    g = grupa_za_razgovor(db, id, user)
+    tekst = data.tekst.strip()
+    if not tekst:
+        raise HTTPException(400, "Poruka je prazna")
+    p = models.Poruka(grupa_id=g.id, autor_id=user.id, tekst=tekst)
+    db.add(p)
+    od = f"{'mentora ' if user.id == g.mentor_id else ''}{user.anon_code} · {g.naslov}"
+    for c in g.clanstva:
+        if c.user_id != user.id:
+            obavesti_poruka(db, c.user_id, od, tekst, grupa_id=g.id)
+    db.commit()
+    return schemas.PorukaOut(id=p.id, tekst=p.tekst, moja=True, created_at=p.created_at)
+
+@app.post("/grupe/{id}/poruke/{pid}/prijavi")
+def report_poruka_grupe(id: int, pid: int, data: schemas.PrijavaPorukeIn, user: models.User = Depends(current_user),
+                        db: Session = Depends(get_db)):
+    g = grupa_za_razgovor(db, id, user)
+    return prijavi_poruku(db, user, "grupa", models.Poruka, models.Poruka.grupa_id == g.id, pid, data)
+
+@app.post("/grupe/{id}/poruke/obrisi")
+def delete_poruke_grupe(id: int, data: schemas.BrisanjePorukaIn, user: models.User = Depends(current_user),
+                        db: Session = Depends(get_db)):
+    g = grupa_za_razgovor(db, id, user)
+    return obrisi_poruke(db, user, "grupa", models.Poruka, models.Poruka.grupa_id == g.id, data)
+
+# ---------- moje grupe: svako učenje na jednom mestu ----------
+@app.get("/grupe/moje", response_model=list[schemas.MojaGrupa])
+def moje_grupe(user: models.User = Depends(current_user), db: Session = Depends(get_db)):
+    """Mentorstva, radionice i kursevi u kojima sam, u bilo kojoj ulozi; aktivne prve, pa najnovije."""
+    C, G = models.Clanstvo, models.Grupa
+    out = []
+    for c, g in db.query(C, G).join(G, G.id == C.grupa_id).filter(C.user_id == user.id).all():
+        clanova = len(g.clanstva)
+        if g.tip == "mentorstvo":
+            if g.status == "odbijeno":
+                continue
+            drugi = g.mentor if c.uloga == "ucenik" else g.ucenik
+            termin = next((t.vreme for t in g.termini if t.status == "potvrdjen" and t.vreme > sad()), None)
+            out.append(schemas.MojaGrupa(id=g.id, tip=g.tip, uloga=c.uloga, naslov=f"Mentorstvo 1 na 1 — {g.oblast.naziv}",
+                                         oblast=g.oblast, status=g.status, clanova=clanova, drugi_code=drugi.anon_code if drugi else None,
+                                         vreme=termin, razgovor=g.otkljucano_at is not None, created_at=g.created_at))
+        elif g.status not in ("otkazana", "uklonjen"):
+            out.append(schemas.MojaGrupa(id=g.id, tip=g.tip, uloga=c.uloga, naslov=g.naslov, oblast=g.oblast, status=g.status,
+                                         clanova=clanova, vreme=getattr(g, "vreme", None), razgovor=clanova > 1, created_at=g.created_at))
+    zavrsena = lambda x: x.status in ("zavrseno", "odrzana")
+    out.sort(key=lambda x: x.created_at, reverse=True)
+    out.sort(key=zavrsena)
+    return out
+
 @app.get("/razgovori", response_model=schemas.RazgovoriOut)
 def list_razgovori(user: models.User = Depends(current_user), db: Session = Depends(get_db)):
     """Sve što je u komunikacionom centru: prijatelji i otključana mentorstva, najnovije prvo."""
@@ -1827,6 +1928,17 @@ def list_razgovori(user: models.User = Depends(current_user), db: Session = Depe
             tip="mentor", id=m.id, code=drugi.anon_code, naslov=m.oblast.naziv,
             poslednja=last.tekst if last else None, vreme=last.created_at if last else m.otkljucano_at,
             neprocitano=neprocitano))
+    # razgovori grupa (radionice, kursevi) u kojima sam i gde ima bar još jedan član
+    C, G = models.Clanstvo, models.Grupa
+    for g in db.query(G).join(C, C.grupa_id == G.id).filter(C.user_id == user.id, G.tip != "mentorstvo").all():
+        if g.status in ("otkazana", "uklonjen") or len(g.clanstva) < 2:
+            continue
+        last = db.query(models.Poruka).filter(models.Poruka.grupa_id == g.id, models.Poruka.id.notin_(skrivene(db, user, "grupa"))) \
+            .order_by(models.Poruka.id.desc()).first()
+        stavke.append(schemas.RazgovorOut(
+            tip="grupa", id=g.id, code=f"G-{g.id}", naslov=g.naslov, vrsta=g.tip, clanova=len(g.clanstva),
+            poslednja=last.tekst if last else None, vreme=last.created_at if last else g.created_at,
+            neprocitano=db.query(models.Obavestenje).filter_by(user_id=user.id, grupa_id=g.id, tip="poruka", procitano=False).count()))
     stavke.sort(key=lambda x: x.vreme, reverse=True)
     return schemas.RazgovoriOut(neprocitano=sum(1 for x in stavke if x.neprocitano), stavke=stavke)
 

@@ -1,7 +1,31 @@
-// Grupe: lista radionica; učenik se prijavljuje i posle održane ocenjuje, mentor zakazuje svoje.
+// Grupe: svako učenje je grupa (mentorstvo 1 na 1, radionica, kurs). Gore „Moje grupe“ u svim ulogama,
+// ispod radionice: učenik se prijavljuje i posle održane ocenjuje, mentor zakazuje svoje.
 
 const app = document.getElementById("app");
 let radionice = [];
+let mojeGrupe = [];
+
+const VRSTE = { mentorstvo: ["handshake", "Mentorstvo 1 na 1"], radionica: ["calendar-days", "Radionica"], kurs: ["book-open", "Kurs"] };
+const STATUSI = { ceka: "Čeka potvrdu", aktivno: "Aktivno", zavrseno: "Završeno", otvorena: "Prijave otvorene", popunjena: "Popunjena", odrzana: "Održana", aktivan: "Aktivan" };
+const otvoriHref = (g) => (g.tip === "mentorstvo" ? `/signali#m-${g.id}` : g.tip === "kurs" ? `/kursevi#kurs-${g.id}` : `#r-${g.id}`);
+const razgovorHref = (g) => (g.tip === "mentorstvo" ? `/poruke#mentor-${g.id}` : `/poruke#grupa-${g.id}`);
+
+function mojaGrupaRed(g) {
+  const [ikona, vrsta] = VRSTE[g.tip];
+  const kad = g.vreme ? ` · ${g.tip === "mentorstvo" ? "čas " : ""}${dan(g.vreme)} u ${sat(g.vreme)}h` : "";
+  return `<li class="mg-red">
+    <span class="mg-ik" aria-hidden="true">${ic(ikona)}</span>
+    <div class="mg-txt">
+      <p class="xs muted">${vrsta} · <span class="mg-uloga ${g.uloga === "mentor" ? "vodis" : ""}">${g.uloga === "mentor" ? "vodiš" : "učiš"}</span></p>
+      <p class="strong mg-naslov">${esc(g.naslov)}</p>
+      <p class="xs muted">${esc(g.oblast.naziv)} · ${g.tip === "mentorstvo" && g.drugi_code ? `sa ${esc(g.drugi_code)}` : brojClanova(g.clanova)} · ${STATUSI[g.status] ?? esc(g.status)}${kad}</p>
+    </div>
+    <div class="mg-akcije">
+      ${g.razgovor ? `<a class="btn btn-ghost btn-sm" href="${razgovorHref(g)}">${ic("message-circle")}Razgovor</a>` : ""}
+      <a class="btn btn-outline btn-sm" href="${otvoriHref(g)}">Otvori</a>
+    </div>
+  </li>`;
+}
 
 const dan = (iso) => {
   const d = new Date(iso).toLocaleDateString("sr-Latn-RS", { weekday: "long", day: "numeric", month: "long" });
@@ -41,6 +65,9 @@ function workshopCard(w) {
   else actions = `<button type="button" class="btn btn-primary btn-block" data-join="${w.id}" ${full ? "disabled" : ""}>${full ? `${ic("lock")}Popunjeno` : `${ic("user-plus")}Prijavi se na radionicu`}</button>
     <p class="xs muted icon-text">${ic("lock-keyhole", "inline-ic")}Tačno vreme i pristup se otključavaju posle prijave</p>`;
   if (w.moja && w.status !== "odrzana") actions = pristup(w) + actions;
+  // razgovor grupe: prijavljeni i mentor (kad ima bar jednog učenika)
+  if ((w.prijavljen || (w.moja && w.broj_ucesnika)) && w.status !== "otkazana")
+    actions += `<a class="btn btn-outline btn-block" href="/poruke#grupa-${w.id}">${ic("message-circle")}Razgovor grupe</a>`;
 
   const kal = (w.prijavljen || w.moja) && w.status !== "odrzana"
     ? gcalBtn({ naslov: `MentorHub radionica — ${w.naslov}`, vreme: w.vreme, minuta: w.trajanje_min, opis: w.opis, mesto: w.link ?? "" }) : "";
@@ -67,7 +94,7 @@ function workshopCard(w) {
 }
 
 async function render() {
-  radionice = await api("/radionice");
+  [radionice, mojeGrupe] = await Promise.all([api("/radionice"), me ? api("/grupe/moje").catch(() => []) : []]);
   const sve = radionice.filter((w) => w.status !== "odrzana").sort((a, b) => new Date(a.vreme) - new Date(b.vreme));
   const moje = sve.filter((w) => w.prijavljen || w.moja || w.za_moj_signal);
   const predstojece = sve.filter((w) => !moje.includes(w));
@@ -87,12 +114,16 @@ async function render() {
     <div class="page-head">
       <div>
         <p class="eye">Grupe</p>
-        <h1 class="page-title mt-4">Grupne radionice</h1>
-        <p class="muted small mt-4 measure">Jedan mentor, grupa učenika, jedan termin. Prijavi se i otključaj tačno vreme i link za učešće.</p>
+        <h1 class="page-title mt-4">Grupe</h1>
+        <p class="muted small mt-4 measure">Svako učenje je grupa: mentorstvo 1 na 1, radionica ili kurs. Gore su sve tvoje, u ulozi u kojoj si u njima. Ispod su radionice — prijavi se i otključaj tačno vreme i link za učešće.</p>
       </div>
-      ${mode() === "mentor" ? `<button type="button" class="btn btn-primary" data-a="new">${ic("plus")}Kreiraj radionicu</button>` : ""}
+      ${mode() === "mentor" || mozeDaVodi() ? `<button type="button" class="btn btn-primary" data-a="new">${ic("plus")}Kreiraj radionicu</button>` : ""}
     </div>
     ${me ? "" : loginNeeded("prijavu na radionicu")}
+    ${mojeGrupe.length ? `<section class="stack-sm" aria-labelledby="moje-g">
+      <h2 id="moje-g" class="h-xl icon-text">${ic("layers")}Moje grupe <span class="muted xs">${mojeGrupe.length}</span></h2>
+      <ul class="mg-lista">${mojeGrupe.map(mojaGrupaRed).join("")}</ul>
+    </section>` : ""}
     ${moje.length ? `<section class="dan moje-radionice" aria-labelledby="moje-r">
       <h2 id="moje-r" class="h-xl icon-text">${ic("circle-check")}Moje radionice <span class="muted xs">${moje.length}</span></h2>
       <ul class="cards cards-2">${moje.map((w) => `<li>${workshopCard(w)}</li>`).join("")}</ul>
@@ -180,7 +211,7 @@ app.addEventListener("click", (e) => {
   const b = e.target.closest("button");
   if (!b) return;
   const d = b.dataset;
-  if (d.a === "new") return me ? openWorkshopForm() : (location.href = "/nalog");
+  if (d.a === "new") return me ? predjiURezim("mentor").then(() => openWorkshopForm()) : (location.href = "/nalog");
   if (d.izmeni) return openWorkshopForm(radionice.find((w) => w.id === Number(d.izmeni)));
   if (d.join) return me ? act(() => api(`/radionice/${d.join}/prijava`, { method: "POST" }), "Prijavljen si! Termin i pristup su otključani.") : (location.href = "/nalog");
   if (d.leave) return act(() => api(`/radionice/${d.leave}/prijava`, { method: "DELETE" }), "Odjavljen si");

@@ -155,7 +155,7 @@ async function render() {
         <h1 class="page-title mt-4">Kursevi i vodiči</h1>
         <p class="muted small mt-4 measure">Pisana uputstva „kako se to radi“, PDF materijali i prezentacije mentora. Kad se pojavi kurs sa oznakama iz tvojih signala, javljamo ti u zvoncetu.</p>
       </div>
-      ${mode() === "mentor" ? `<button type="button" class="btn btn-primary" data-a="new">${ic("plus")}Dodaj kurs ili vodič</button>` : ""}
+      ${mode() === "mentor" || mozeDaVodi() ? `<button type="button" class="btn btn-primary" data-a="new">${ic("plus")}Dodaj kurs ili vodič</button>` : ""}
     </div>
     ${me ? "" : loginNeeded("upis na kurs i obaveštenja")}
     <div class="row-between">
@@ -404,7 +404,7 @@ app.addEventListener("click", (e) => {
     filter = d.filter;
     return refresh();
   }
-  if (d.a === "new") return me ? openCourseForm() : (location.href = "/nalog");
+  if (d.a === "new") return me ? predjiURezim("mentor").then(() => openCourseForm()) : (location.href = "/nalog");
   if (d.otvori) return openKurs(Number(d.otvori));
   if (d.izmeni) return openCourseForm(kursevi.find((k) => k.id === Number(d.izmeni)));
   if (d.upis) return me ? act(() => api(`/kursevi/${d.upis}/upis`, { method: "POST" }), "Upisan si na kurs") : (location.href = "/nalog");
