@@ -1011,3 +1011,5 @@ a.sig-status:hover { text-decoration: underline; }
 .arh-ostali-btn span:first-of-type { flex: 1; }
 .arh-ostali-btn svg.lucide { width: 14px; height: 14px; color: var(--accent); }
 
+.nalog-poeni { display: grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); gap: 12px; }
+.nalog-poeni dd { margin: 2px 0 0; }

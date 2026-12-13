@@ -89,11 +89,31 @@ function profile() {
       ${v.length ? `<div class="chips">${v.map((x) => `${catBadge(x.oblast.slug)}<span class="tag">${{ zna: "znam", uci: "učim", predaje: "predajem" }[x.uloga] ?? x.uloga} · ${levelLabel(x.nivo)}${x.uloga === "predaje" ? ` · ${{ potvrdjena: "potvrđeno", ceka: "na proveri", odbijena: "odbijeno", nema: "nije potvrđeno" }[x.verifikacija]}` : ""}</span>`).join("")}</div>` : `<p class="muted small">Još nemaš oblasti.</p>`}
       <a href="/anketa" class="btn btn-outline mt-16">${ic("list-checks")}${me.profil ? "Ponovo popuni anketu" : "Popuni anketu"}</a>
     </div>
+    ${poeniKartica()}
     <div class="row-actions">
       <button type="button" class="btn btn-outline" data-a="logout">${ic("log-out")}Odjavi se</button>
       <button type="button" class="btn btn-ghost" data-a="delete">${ic("trash-2")}Obriši nalog</button>
     </div>
   </div>`;
+}
+
+// Poeni i ocene mentora (isto što i tamna kartica na Signali u modu Mentor), sa istorijom poena.
+function poeniKartica() {
+  const st = me.statistika;
+  if (!st) return "";
+  const predaje = me.vestine.some((x) => x.uloga === "predaje");
+  return `<div class="card pad stack-sm">
+      <h2 class="small strong">Poeni i ocene (kao mentor)</h2>
+      <dl class="nalog-poeni">
+        <div><dt class="xs muted">Nivo</dt><dd class="strong">${esc(st.nivo)}</dd></div>
+        <div><dt class="xs muted">Poeni</dt><dd class="strong icon-text">${ic("trophy", "c-success")}${st.poeni}</dd></div>
+        <div><dt class="xs muted">Ocena učenika</dt><dd class="strong icon-text">${ic("star", "c-star")}${st.prosek === null ? (st.broj_ocena ? `${st.broj_ocena} ocena (prosek od 3)` : "još nema ocena") : `${st.prosek.toFixed(2)} (${st.broj_ocena})`}</dd></div>
+      </dl>
+      ${st.istorija.length
+        ? `<ul class="points-table">${st.istorija.map((e) => `<li><span>${esc(e.tekst)}</span><strong>+${e.poeni}</strong></li>`).join("")}</ul>`
+        : `<p class="muted small">Poene dobijaš kad potvrdiš oblast, održiš čas ili radionicu i brzo odgovoriš na signal.</p>`}
+      ${predaje ? `<a href="${mentorHref(me.anon_code)}" class="btn btn-outline">${ic("award")}Moj javni profil</a>` : ""}
+    </div>`;
 }
 
 function codeForm() {
