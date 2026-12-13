@@ -791,6 +791,20 @@ details > summary { cursor: pointer; }
 .sig-meta > span + span::before, .sig-meta .cat-badge + span::before { content: "·"; margin-right: 10px; opacity: 0.6; }
 .sig-status { display: inline-flex; align-items: center; gap: 6px; margin: 10px 0 0 14px; font-size: 13px; font-weight: 600; color: var(--success-strong); }
 .sig-status svg.lucide { width: 14px; height: 14px; }
+.sig-status.sig-poziv { color: var(--accent); }
+a.sig-status { text-decoration: none; }
+a.sig-status:hover { text-decoration: underline; }
+/* Više učenika traži isto → jedna radionica (iznad liste signala na tabli mentora) */
+.grupisi { display: grid; margin-bottom: 8px; }
+.grupisi-red { display: flex; align-items: center; gap: 16px; padding: 14px 16px; border-left: 3px solid var(--accent); background: color-mix(in oklch, var(--accent) 7%, transparent); }
+.grupisi-red + .grupisi-red { margin-top: 6px; }
+.grupisi-av { display: flex; flex-shrink: 0; }
+.grupisi-av .avatar { border-radius: 50%; box-shadow: 0 0 0 2px var(--background); }
+.grupisi-av .avatar + .avatar { margin-left: -10px; }
+.grupisi-txt { flex: 1; min-width: 0; }
+.poziv-info { align-items: flex-start; padding: 12px 14px; border-left: 3px solid var(--accent); background: color-mix(in oklch, var(--accent) 7%, transparent); font-size: 14px; }
+.poziv-bedz { background: color-mix(in oklch, var(--accent) 14%, transparent); color: var(--accent); }
+@media (max-width: 640px) { .grupisi-red { flex-wrap: wrap; } .grupisi-red .btn { width: 100%; } }
 .sig-act { display: flex; align-items: center; gap: 4px; justify-content: flex-end; }
 .sig-empty { display: flex; gap: 16px; align-items: flex-start; padding: 24px 0; border-top: 1px solid var(--border); }
 .sig-empty > svg.lucide { width: 28px; height: 28px; color: var(--accent); flex-shrink: 0; }

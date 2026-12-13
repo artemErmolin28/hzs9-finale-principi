@@ -58,6 +58,8 @@ with engine.begin() as conn:
         conn.execute(text("ALTER TABLE signali ADD COLUMN IF NOT EXISTS teme varchar(255) NOT NULL DEFAULT ''"))
         conn.execute(text("ALTER TABLE prijave ADD COLUMN IF NOT EXISTS dokaz text"))
         conn.execute(text("ALTER TABLE obavestenja ADD COLUMN IF NOT EXISTS prijateljstvo_id integer REFERENCES prijateljstva(id) ON DELETE CASCADE"))
+        conn.execute(text("ALTER TABLE obavestenja ADD COLUMN IF NOT EXISTS grupa_id integer REFERENCES grupe(id) ON DELETE CASCADE"))
+        conn.execute(text("ALTER TABLE signali ADD COLUMN IF NOT EXISTS grupa_id integer REFERENCES grupe(id) ON DELETE SET NULL"))
     # sesije starije od 30 dana ne važe — počisti ih
     conn.execute(text("DELETE FROM sesije WHERE created_at < :g"), {"g": sad() - SESIJA_TRAJE})
 
@@ -908,7 +910,7 @@ def signal_za_mentora(s: models.Signal, mentor: models.User | None) -> bool:
 def signal_out(s: models.Signal, mentor: models.User | None = None) -> schemas.SignalOut:
     out = schemas.SignalOut(id=s.id, oblast=s.oblast, naslov=s.naslov, opis=s.opis, nivo=s.nivo,
                             status=s.status, created_at=s.created_at, autor_code=s.autor.anon_code, teme=lista(s.teme),
-                            autor_vestine=vestine_ucenika(s.autor))
+                            autor_vestine=vestine_ucenika(s.autor), grupa_id=s.grupa_id)
     if mentor is not None:   # na tabli mentora: oznake signala koje mentor zna (mala slova)
         out.iste_teme = sorted({t.lower() for t in lista(s.teme)} & teme_mentora(mentor, s.oblast_id))
     return out
@@ -1316,6 +1318,8 @@ def radionica_out(r: models.Radionica, ja: models.User | None) -> schemas.Radion
         prijavljen=prijavljen, moja=ja is not None and r.mentor_id == ja.id,
         ocenjeno=ja is not None and object_session(r).query(models.Ocena)
             .filter_by(grupa_id=r.id, ucenik_id=ja.id).first() is not None,
+        za_moj_signal=ja is not None and object_session(r).query(models.Signal)
+            .filter_by(grupa_id=r.id, user_id=ja.id).first() is not None,
         link=r.link if vidi_link else None, uputstvo=r.uputstvo if vidi_link else None)
 
 @app.get("/radionice", response_model=list[schemas.RadionicaOut])
@@ -1338,8 +1342,16 @@ def create_radionica(data: schemas.RadionicaIn, user: models.User = Depends(curr
     if data.max_ucesnika < data.min_ucesnika:
         raise HTTPException(422, "max_ucesnika mora biti bar koliko min_ucesnika")
     r = models.Radionica(mentor_id=user.id, oblast_id=o.id,
-                         **data.model_dump(exclude={"oblast", "vreme"}), vreme=u_utc(data.vreme))
+                         **data.model_dump(exclude={"oblast", "vreme", "signali"}), vreme=u_utc(data.vreme))
     db.add(r)
+    db.flush()
+    # radionica od više sličnih signala: autori dobijaju poziv; signal ostaje otvoren dok se ne prijave
+    for s in db.query(models.Signal).filter(models.Signal.id.in_(data.signali)):
+        if s.status != "otvoren" or s.oblast_id != o.id or s.user_id == user.id or not signal_za_mentora(s, user):
+            raise HTTPException(409, f"Signal „{s.naslov}“ više nije otvoren u ovoj oblasti")
+        s.grupa_id = r.id
+        db.add(models.Obavestenje(user_id=s.user_id, tip="radionica", grupa_id=r.id,
+                                  tekst=f"Mentor {user.anon_code} je napravio radionicu „{r.naslov}“ za tvoj signal i još učenika sa istim pitanjem. Prijavi se."[:300]))
     db.commit()
     return radionica_out(r, user)
 
@@ -1356,7 +1368,7 @@ def edit_radionica(id: int, data: schemas.RadionicaIn, user: models.User = Depen
         raise HTTPException(403, "Radionicu može da vodi samo mentor te oblasti")
     if data.max_ucesnika < max(data.min_ucesnika, len(r.ucenici)):
         raise HTTPException(422, f"Već je prijavljeno {len(r.ucenici)} učenika, pa mesta ne može biti manje")
-    for k, v in data.model_dump(exclude={"oblast", "vreme"}).items():
+    for k, v in data.model_dump(exclude={"oblast", "vreme", "signali"}).items():
         setattr(r, k, v)
     r.oblast_id, r.vreme = o.id, u_utc(data.vreme)
     r.status = "popunjena" if len(r.ucenici) >= r.max_ucesnika else "otvorena"
@@ -1375,6 +1387,8 @@ def join_radionica(id: int, user: models.User = Depends(current_user), db: Sessi
     r.ucenici.append(models.Clanstvo(user_id=user.id))
     if len(r.ucenici) >= r.max_ucesnika:
         r.status = "popunjena"
+    # signal zbog kog je pozvan je rešen ovom radionicom
+    db.query(models.Signal).filter_by(grupa_id=r.id, user_id=user.id, status="otvoren").update({"status": "preuzet"})
     db.commit()
     return radionica_out(r, user)
 
@@ -1386,6 +1400,7 @@ def leave_radionica(id: int, user: models.User = Depends(current_user), db: Sess
         r.ucenici.remove(u)
         if r.status == "popunjena":
             r.status = "otvorena"
+        db.query(models.Signal).filter_by(grupa_id=r.id, user_id=user.id, status="preuzet").update({"status": "otvoren"})
         db.commit()
     return radionica_out(r, user)
 
