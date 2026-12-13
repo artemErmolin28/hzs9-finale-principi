@@ -858,15 +858,13 @@ details > summary { cursor: pointer; }
 
 /* Pokretna magla iza hero dela (js/magla.js), boje prate temu */
 .hero-pozadina { position: relative; isolation: isolate; }
-/* sekcija ispod je iznad magle koja se proteže preko nje (bez ovoga bi magla prekrila tekst oblasti) */
-.hero-pozadina + * { position: relative; }
 /* Mirna magla u bojama teme vidi se odmah (i uz "smanji pokrete"); pokretna (canvas) se pretopi preko nje kad se učita */
 #magla {
   --m1: #d7eeec; --m2: #b4e4df; --m3: #8acfd6;
-  /* ide 180px ispod hero dela i postepeno nestaje (maska providnosti), pa nema ivice ni razlike u nijansi */
-  position: absolute; inset: 0 0 -180px; z-index: -1; overflow: hidden; pointer-events: none;
-  -webkit-mask-image: linear-gradient(to bottom, #000 0, #000 45%, rgb(0 0 0 / 0.55) 70%, transparent 100%);
-  mask-image: linear-gradient(to bottom, #000 0, #000 45%, rgb(0 0 0 / 0.55) 70%, transparent 100%);
+  /* završava se na dnu hero dela kao ranije; samo poslednjih ~120px blago nestaje, da se ne vidi ivica */
+  position: absolute; inset: 0; z-index: -1; overflow: hidden; pointer-events: none;
+  -webkit-mask-image: linear-gradient(to bottom, #000 calc(100% - 120px), transparent);
+  mask-image: linear-gradient(to bottom, #000 calc(100% - 120px), transparent);
   background:
     radial-gradient(55% 70% at 18% 28%, color-mix(in srgb, var(--m1) 90%, transparent), transparent 70%),
     radial-gradient(45% 60% at 78% 22%, color-mix(in srgb, var(--m3) 45%, transparent), transparent 70%),
