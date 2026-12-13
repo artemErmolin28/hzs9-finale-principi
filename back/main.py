@@ -2039,7 +2039,7 @@ def list_razgovori(user: models.User = Depends(current_user), db: Session = Depe
             .order_by(models.Poruka.id.desc()).first()
         neprocitano = db.query(models.Obavestenje).filter_by(user_id=user.id, mentorstvo_id=m.id, tip="poruka", procitano=False).count()
         stavke.append(schemas.RazgovorOut(
-            tip="mentor", id=m.id, code=drugi.anon_code, naslov=m.oblast.naziv,
+            tip="mentor", id=m.id, code=drugi.anon_code, naslov=m.oblast.naziv, ja_mentor=m.mentor_id == user.id,
             poslednja=last.tekst if last else None, vreme=last.created_at if last else m.otkljucano_at,
             neprocitano=neprocitano))
     # razgovori grupa (radionice, kursevi) u kojima sam i gde ima bar još jedan član

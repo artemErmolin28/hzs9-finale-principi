@@ -174,7 +174,7 @@ assert "Pogrešno poslato" not in [x["tekst"] for x in ok(c.get(f"/mentorstva/{m
 ok(c.get(f"/mentorstva/{ms['id']}/poruke", headers=U))   # završeno, ali otključano mentorstvo i dalje ima razgovor
 for h in (U, M):   # staro završeno i novo mentorstvo sa istim mentorom u IT: u Porukama samo novo, jednom
     rm = [x for x in ok(c.get("/razgovori", headers=h))["stavke"] if x["tip"] == "mentor"]
-    assert [x["id"] for x in rm] == [ms2["id"]], rm
+    assert [x["id"] for x in rm] == [ms2["id"]] and rm[0]["ja_mentor"] == (h is M), rm   # mentoru piše Učenik, učeniku Mentor
 # radionica: mentor pravi, učenik se prijavljuje, ocena tek posle održane
 rad = ok(c.post("/radionice", headers=M, json={"oblast": "it", "naslov": "Uvod u Python", "nivo": "pocetni", "vreme": "2026-12-20T18:00:00+01:00"}))
 ok(c.post("/radionice", headers=U, json={"oblast": "it", "naslov": "Moja", "nivo": "pocetni", "vreme": "2026-12-20T18:00:00+01:00"}), 403)

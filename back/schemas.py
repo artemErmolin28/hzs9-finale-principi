@@ -467,6 +467,7 @@ class RazgovorOut(BaseModel):
     naslov: str                       # "Prijatelj", naziv oblasti ili naziv radionice/kursa
     vrsta: str | None = None          # za grupu: radionica | kurs
     clanova: int = 0                  # za grupu: broj članova (mentor + učenici)
+    ja_mentor: bool = False           # za mentorstvo: ja sam mentor, druga strana je učenik
     poslednja: str | None = None
     vreme: Vreme
     neprocitano: int = 0

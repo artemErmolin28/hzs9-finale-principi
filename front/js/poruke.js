@@ -10,12 +10,12 @@ let tajmer = null;
 let poruke = []; // poruke otvorenog razgovora
 const izbor = { aktivan: false, ids: new Set() };
 
-const FILTERI = [["sve", "Svi razgovori"], ["prijatelji", "Prijatelji"], ["mentori", "Moji mentori"], ["grupe", "Grupe"]];
+const FILTERI = [["sve", "Svi razgovori"], ["prijatelji", "Prijatelji"], ["mentori", "Mentorstva"], ["grupe", "Grupe"]];
 const FILTER_TIP = { prijatelji: "prijatelj", mentori: "mentor", grupe: "grupa" };
 
 const vidljivi = () => razgovori.filter((r) => filter === "sve" || r.tip === FILTER_TIP[filter]);
 const VRSTA = { radionica: "Radionica", kurs: "Kurs" };
-const ko = (r) => (r.tip === "prijatelj" ? "Prijatelj" : r.tip === "mentor" ? "Mentor" : VRSTA[r.vrsta] ?? "Grupa");
+const ko = (r) => (r.tip === "prijatelj" ? "Prijatelj" : r.tip === "mentor" ? (r.ja_mentor ? "Učenik" : "Mentor") : VRSTA[r.vrsta] ?? "Grupa");
 const telefon = () => matchMedia("(max-width: 839px)").matches;
 // vreme u listi kao u aplikacijama za poruke: danas sat, ove nedelje dan, inače datum
 function kadPoruka(iso) {
@@ -40,7 +40,7 @@ function listaHtml() {
             <span class="razg-dno"><span class="small razg-pregled">${r.poslednja ? esc(r.poslednja) : "Još nema poruka"}</span>
               ${r.neprocitano ? `<span class="razg-broj">${r.neprocitano}</span>` : ""}</span>
           </span></button></li>`).join("")}</ul>`
-    : `<div class="stack-sm"><p class="small">${filter === "prijatelji" ? "Još nemaš prijatelja." : filter === "mentori" ? "Još nemaš otključanog mentora." : filter === "grupe" ? "Još nisi ni u jednoj grupi sa drugima." : "Još nema razgovora."}</p>
+    : `<div class="stack-sm"><p class="small">${filter === "prijatelji" ? "Još nemaš prijatelja." : filter === "mentori" ? "Još nemaš otključano mentorstvo." : filter === "grupe" ? "Još nisi ni u jednoj grupi sa drugima." : "Još nema razgovora."}</p>
         <p class="muted xs">Prijatelja dodaješ po šifri, mentora dobijaš kad oboje prihvatite mentorstvo, a razgovor grupe kad se prijaviš na radionicu ili kurs.</p></div>`;
   return razg;
 }
@@ -79,7 +79,7 @@ function praznoDesno() {
   return `<div class="chat-prazan">
     ${ic("message-square", "icon-lg c-primary")}
     <p class="strong mt-8">Izaberi razgovor</p>
-    <p class="muted small">Prijatelji su vršnjaci za beleške i zajedničko učenje. Mentor je osoba sa kojom si već radio.</p>
+    <p class="muted small">Prijatelji su vršnjaci za beleške i zajedničko učenje. U mentorstvima pišeš mentoru ili svom učeniku.</p>
   </div>`;
 }
 
