@@ -16,13 +16,13 @@ function mojaGrupaRed(g) {
   return `<li class="mg-red">
     <span class="mg-ik" aria-hidden="true">${ic(ikona)}</span>
     <div class="mg-txt">
-      <p class="xs muted">${vrsta} · <span class="mg-uloga ${g.uloga === "mentor" ? "vodis" : ""}">${g.uloga === "mentor" ? "vodiš" : "učiš"}</span></p>
+      <p class="xs muted">${vrsta} · <span class="mg-uloga ${g.uloga === "mentor" ? "vodis" : ""}">${g.uloga === "mentor" ? "vodiš" : "učiš"}</span>${g.ceka_mene ? ` · <span class="mg-ceka">čeka tvoju potvrdu</span>` : ""}</p>
       <p class="strong mg-naslov">${esc(g.naslov)}</p>
       <p class="xs muted">${esc(g.oblast.naziv)} · ${g.tip === "mentorstvo" && g.drugi_code ? `sa ${esc(g.drugi_code)}` : brojClanova(g.clanova)} · ${STATUSI[g.status] ?? esc(g.status)}${kad}</p>
     </div>
     <div class="mg-akcije">
       ${g.razgovor ? `<a class="btn btn-ghost btn-sm" href="${razgovorHref(g)}">${ic("message-circle")}Razgovor</a>` : ""}
-      <a class="btn btn-outline btn-sm" href="${otvoriHref(g)}">Otvori</a>
+      <a class="btn ${g.ceka_mene ? "btn-primary" : "btn-outline"} btn-sm" href="${g.ceka_mene ? `/signali#m-${g.id}` : otvoriHref(g)}">${g.ceka_mene ? "Potvrdi" : "Otvori"}</a>
     </div>
   </li>`;
 }

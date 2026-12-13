@@ -12,7 +12,7 @@ def ok(r, code=200):
     return r.json()
 # umesto EmailJS-a: kod se pamti ovde
 kodovi = {}
-main.posta.posalji_kod = lambda email, ime, kod: kodovi.__setitem__(email, kod)
+main.posta.posalji_kod = lambda email, ime, kod, svrha="potvrda": kodovi.__setitem__(email, kod)
 
 def reg(email, ime):
     j = ok(c.post("/auth/registracija", json={"email": email, "password": "lozinka123", "ime": ime, "godine": 17, "kontakt": "@" + ime}))
@@ -85,8 +85,11 @@ ok(c.post(f"/signali/{sig_sport['id']}/otkazi", headers=U))
 ok(c.put("/auth/ja/mod", headers=M, json={"mod": "ucenik"}))
 ms = ok(c.post(f"/signali/{sig['id']}/prihvati", headers=M))   # iz režima Učenik: prihvata i prelazi u Mentor
 assert ok(c.get("/auth/ja", headers=M))["mod"] == "mentor"
+ceka = lambda h: next(x for x in ok(c.get("/grupe/moje", headers=h)) if x["id"] == ms["id"])["ceka_mene"]
+assert ceka(U) and not ceka(M)                                   # mentor je prihvatio, čeka se učenik
+assert ok(c.get("/grupe/moje", headers=U))[0]["id"] == ms["id"]   # ono što čeka mene je prvo
 ok(c.post(f"/mentorstva/{ms['id']}/ocena", headers=U, json={"zvezdice": 5}), 409)
-r = ok(c.post(f"/mentorstva/{ms['id']}/prihvati", headers=U)); assert r["otkljucano"] and r["druga_strana"]["ime"] == "Mila" and r["druga_strana"]["godine"] == 17
+r = ok(c.post(f"/mentorstva/{ms['id']}/prihvati", headers=U)); assert r["otkljucano"] and not ceka(U) and r["druga_strana"]["ime"] == "Mila" and r["druga_strana"]["godine"] == 17
 # Arhiva signala: mentor pri završetku upisuje rešenje, vidi se samo pod šiframa
 ar0 = ok(c.get("/arhiva", headers=U)); assert ar0["ukupno"] == 6 and all(x["primer"] and not x["moze_ukloniti"] for x in ar0["stavke"])
 ok(c.post(f"/mentorstva/{ms['id']}/zavrsi", headers=U, json={"resenje": "Rekurziju smo prošli kroz faktorijel i stablo poziva."}), 403)
