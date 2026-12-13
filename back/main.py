@@ -2026,8 +2026,12 @@ def list_razgovori(user: models.User = Depends(current_user), db: Session = Depe
             tip="prijatelj", id=r.id, code=drugi.anon_code, ime=drugi.ime, naslov="Prijatelj",
             poslednja=last.tekst if last else None, vreme=last.created_at if last else r.created_at,
             neprocitano=db.query(PP).filter(PP.prijateljstvo_id == r.id, PP.procitana.is_(False), PP.autor_id != user.id).count()))
+    vidjeni = set()   # isti mentor i učenik u istoj oblasti: samo najnovije mentorstvo, staro završeno se ne ponavlja
     for m in db.query(M).filter(M.otkljucano_at.isnot(None), M.status.in_(["aktivno", "zavrseno"]),
-                                or_(M.ucenik_id == user.id, M.mentor_id == user.id)).all():
+                                or_(M.ucenik_id == user.id, M.mentor_id == user.id)).order_by(M.id.desc()).all():
+        if (m.ucenik_id, m.mentor_id, m.oblast_id) in vidjeni:
+            continue
+        vidjeni.add((m.ucenik_id, m.mentor_id, m.oblast_id))
         drugi = m.mentor if m.ucenik_id == user.id else m.ucenik
         if je_banovan(drugi):
             continue
