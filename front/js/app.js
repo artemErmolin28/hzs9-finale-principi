@@ -279,6 +279,7 @@ function renderUserMenu(link) {
         <nav class="um-list" aria-label="Nalog">
           ${stavka("/nalog", "user-round", "Moj nalog")}
           ${stavka("/anketa", "clipboard-list", "Moja anketa")}
+          ${me.vestine?.some((v) => v.uloga === "predaje") ? stavka(mentorHref(me.anon_code), "award", "Moj profil, poeni i ocene") : ""}
           ${je_mod() ? stavka("/admin", "shield-check", "Admin panel") : ""}
         </nav>`
       : `<div class="um-head um-guest"><span class="um-av-guest">${ic("user-round")}</span><div class="um-who"><strong>Nisi prijavljen</strong><span class="xs muted">Prijavi se da tražiš ili budeš mentor.</span></div></div>
