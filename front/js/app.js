@@ -333,7 +333,9 @@ async function openObavestenja() {
     : o.tip === "poruka" && o.grupa_id ? `/poruke#grupa-${o.grupa_id}`
     : o.tip === "prijatelj" ? "/poruke" : o.tip === "radionica" && o.grupa_id ? `/grupe#r-${o.grupa_id}` : o.kurs_id ? `/kursevi#kurs-${o.kurs_id}` : o.tip === "signal" ? "/signali" : o.mentorstvo_id ? `/signali#m-${o.mentorstvo_id}${o.tip === "poruka" ? "-poruke" : ""}` : "#");
   m.body.innerHTML = obav.stavke.length
-    ? `<ul class="obav-lista">${obav.stavke.map((o) => `<li>
+    ? `<div class="row-between mb-8"><span class="muted xs">${obav.stavke.length} obaveštenja</span>
+        <button type="button" class="btn btn-ghost btn-sm" data-ocisti>${ic("trash-2")}Obriši sve</button></div>
+      <ul class="obav-lista">${obav.stavke.map((o) => `<li>
         <a href="${href(o)}" class="obav ${o.procitano ? "" : "novo"}">
           ${ic(IKONA[o.tip] ?? "bell")}<span><span class="small">${esc(o.tekst)}</span><span class="block muted xs mt-4">${fmtDate(o.created_at)}</span></span>
         </a></li>`).join("")}</ul>`
@@ -343,6 +345,14 @@ async function openObavestenja() {
   m.draw();
   // sa iste strane (/kursevi) samo zatvori prozor i skroluj do kursa
   m.body.querySelectorAll("a.obav").forEach((a) => a.addEventListener("click", () => m.close()));
+  m.body.querySelector("[data-ocisti]")?.addEventListener("click", async () => {
+    if (!confirm("Obrisati sva obaveštenja?")) return;
+    await api("/obavestenja", { method: "DELETE" });
+    obav = { neprocitano: 0, stavke: [] };
+    renderNav();
+    m.close();
+    flash("Obaveštenja su obrisana");
+  });
   if (obav.neprocitano) {
     await api("/obavestenja/procitana", { method: "POST" }).catch(() => {});
     obav.neprocitano = 0;

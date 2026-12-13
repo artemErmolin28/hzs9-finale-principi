@@ -1766,6 +1766,13 @@ def mark_read(user: models.User = Depends(current_user), db: Session = Depends(g
     db.commit()
     return {"ok": True}
 
+@app.delete("/obavestenja")
+def clear_notifications(user: models.User = Depends(current_user), db: Session = Depends(get_db)):
+    """Očisti zvonce: briše sva moja obaveštenja (poruke ostaju u razgovorima)."""
+    n = db.query(models.Obavestenje).filter_by(user_id=user.id).delete()
+    db.commit()
+    return {"obrisano": n}
+
 # ---------- prijatelji (vršnjaci) i razgovori ----------
 def prijateljstvo_moje(db: Session, id: int, user: models.User) -> models.Prijateljstvo:
     r = get_or_404(db, models.Prijateljstvo, id)

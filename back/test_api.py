@@ -530,4 +530,6 @@ for i in range(50):
     ok(c.post("/auth/prijava", headers=XF, json={"email": f"nepostoji{i}@x.rs", "password": "pogresna1"}), 401)
 ok(c.post("/auth/prijava", headers=XF, json={"email": "novi@x.rs", "password": "pogresna1"}), 429)
 ok(c.post("/auth/prijava", headers={"X-Forwarded-For": "8.8.8.8"}, json={"email": "nepostoji@x.rs", "password": "pogresna1"}), 401)   # druga adresa radi
+assert ok(c.get("/obavestenja", headers=U))["stavke"] and ok(c.delete("/obavestenja", headers=U))["obrisano"] > 0
+assert ok(c.get("/obavestenja", headers=U)) == {"neprocitano": 0, "stavke": []} and ok(c.get("/obavestenja", headers=M))["stavke"]   # tuđa ostaju
 print("SVI API TESTOVI PROŠLI")
