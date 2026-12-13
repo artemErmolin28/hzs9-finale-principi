@@ -7,12 +7,28 @@ let subtags = [];
 let level = null;
 let goal = "";
 let styles = [];
+let otvorene = []; // oblasti kojima je razvijena cela lista užih tema
 let odNule = false; // učenik: „još ne znam ništa“ — bez veština, preskače korak sa nivoom
 
 const toggle = (list, item) => (list.includes(item) ? list.filter((x) => x !== item) : [...list, item]);
 const app = document.getElementById("app");
 // Mod Mentor: anketa beleži šta predaješ; Mod Učenik: šta učiš.
 const mentor = () => mode() === "mentor";
+
+const PRVIH = 8; // koliko užih tema se vidi pre „Prikaži još“
+function temeGrupa(c) {
+  const sve = otvorene.includes(c.id);
+  // izabrane teme se uvek vide, i kad je lista skupljena
+  const vidljive = sve ? c.subtags : c.subtags.filter((t, i) => i < PRVIH || subtags.includes(t));
+  const n = c.subtags.filter((t) => subtags.includes(t)).length;
+  const skriveno = c.subtags.length - vidljive.length;
+  return `<div class="teme-grupa">
+    <div class="teme-head">${ic(c.icon, "c-" + c.id)}<h3>${c.label}</h3>${n ? `<span class="teme-broj">${n} izabrano</span>` : ""}</div>
+    <div class="chips chips-tight">${vidljive.map((t) => `<button type="button" class="chip ${subtags.includes(t) ? "on" : ""}" aria-pressed="${subtags.includes(t)}" data-sub="${t}">${subtags.includes(t) ? ic("check") : ""}${t}</button>`).join("")}${
+      skriveno ? `<button type="button" class="chip chip-vise" data-vise="${c.id}">${ic("plus")}još ${skriveno}</button>`
+      : sve && c.subtags.length > PRVIH ? `<button type="button" class="chip chip-vise" data-vise="${c.id}">${ic("minus")}Prikaži manje</button>` : ""}</div>
+  </div>`;
+}
 
 function stepOne() {
   return `<section>
@@ -24,9 +40,7 @@ function stepOne() {
     ${mentor() ? "" : `<button type="button" class="pick pick-nula mt-12 ${odNule ? "on" : ""}" aria-pressed="${odNule}" data-a="nula">${ic("sprout", "icon-lg c-primary")}<span><span class="pick-title">Još ne znam ništa</span><span class="muted xs">Počinjem od nule, i to je sasvim u redu.</span></span></button>`}
     ${categories.length ? `<div class="mt-24">
       <h2 class="small strong">${mentor() ? "Uže oblasti (opciono)" : "Šta tačno znaš (opciono)"}</h2>
-      ${CATEGORIES.filter((c) => categories.includes(c.id)).map((c) => `
-        <h3 class="xs muted mt-12">${c.label}</h3>
-        <div class="chips chips-tight mt-4">${c.subtags.map((t) => `<button type="button" class="chip ${subtags.includes(t) ? "on" : ""}" aria-pressed="${subtags.includes(t)}" data-sub="${t}">${t}</button>`).join("")}</div>`).join("")}
+      ${CATEGORIES.filter((c) => categories.includes(c.id)).map(temeGrupa).join("")}
     </div>` : ""}
   </section>`;
 }
@@ -112,6 +126,7 @@ app.addEventListener("click", (e) => {
     subtags = subtags.filter((t) => allowed.includes(t));
   }
   if (d.sub) subtags = toggle(subtags, d.sub);
+  if (d.vise) otvorene = toggle(otvorene, d.vise);
   if (d.level) level = d.level;
   if (d.goal) goal = d.goal;
   if (d.style) styles = toggle(styles, d.style);

@@ -124,6 +124,16 @@ textarea.field { resize: vertical; }
 .chip:hover { border-color: color-mix(in oklch, var(--primary) 50%, transparent); }
 .chip.on { background: var(--primary); border-color: var(--primary); color: var(--primary-fg); }
 .chip-lg { padding: 10px 16px; }
+/* anketa: uže teme po oblasti, svaka oblast u svojoj mekoj kartici */
+.teme-grupa { margin-top: 12px; padding: 14px 16px 16px; border: 1px solid var(--border); border-radius: 16px; background: var(--card); }
+.teme-head { display: flex; align-items: center; gap: 8px; margin-bottom: 10px; }
+.teme-head svg.lucide { width: 18px; height: 18px; }
+.teme-head h3 { font-size: 14px; font-weight: 700; }
+.teme-broj { margin-left: auto; padding: 2px 8px; border-radius: 999px; background: color-mix(in oklch, var(--primary) 14%, transparent); color: var(--primary); font-size: 12px; font-weight: 600; }
+.teme-grupa .chip { padding: 5px 11px; font-size: 13px; background: var(--background); }
+.teme-grupa .chip.on { background: var(--primary); }
+.teme-grupa .chip svg.lucide { width: 14px; height: 14px; }
+.chip-vise { border-style: dashed; color: var(--muted-fg); }
 .tag { display: inline-flex; align-items: center; gap: 4px; padding: 2px 8px; border: 1px solid var(--border); border-radius: 6px; background: var(--background); font-family: var(--font-mono); font-size: 12px; color: var(--muted-fg); }
 
 /* ---------- Male oznake (bedževi) ---------- */
