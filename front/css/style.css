@@ -862,7 +862,7 @@ details > summary { cursor: pointer; }
 .hero-pozadina { position: relative; isolation: isolate; }
 /* Mirna magla u bojama teme vidi se odmah (i uz "smanji pokrete"); pokretna (canvas) se pojavi preko nje odmah kad se učita, bez animacije */
 #magla {
-  --m1: #d7eeec; --m2: #b4e4df; --m3: #8acfd6;
+  --m0: #e2f2f0; --m1: #bfe4e1; --m2: #aadcda; --m3: #8acfd6;
   /* završava se na dnu hero dela kao ranije. Donjih ~45% nestaje po zaobljenoj krivi (sporo počne, sporo završi):
      linearni prelaz se naglo zaustavi na dnu i oko to vidi kao liniju */
   --magla-kraj: linear-gradient(to bottom, #000 55%, rgb(0 0 0 / 0.93) 62%, rgb(0 0 0 / 0.8) 69%, rgb(0 0 0 / 0.62) 76%,
@@ -874,9 +874,9 @@ details > summary { cursor: pointer; }
     radial-gradient(55% 70% at 18% 28%, color-mix(in srgb, var(--m1) 90%, transparent), transparent 70%),
     radial-gradient(45% 60% at 78% 22%, color-mix(in srgb, var(--m3) 45%, transparent), transparent 70%),
     radial-gradient(60% 70% at 62% 78%, color-mix(in srgb, var(--m2) 70%, transparent), transparent 72%),
-    var(--background);
+    var(--m0);
 }
-:root[data-theme="dark"] #magla { --m1: #123238; --m2: #0f5c57; --m3: #2e8a96; }
+:root[data-theme="dark"] #magla { --m0: var(--background); --m1: #123238; --m2: #0f5c57; --m3: #2e8a96; }
 
 /* Arhiva signala */
 .arh-filteri { display: grid; grid-template-columns: 1fr minmax(140px, 200px); gap: 8px; }

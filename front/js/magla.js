@@ -11,7 +11,8 @@ let maglaTema = null; // tema za koju je magla napravljena
 
 // osnova = pozadina teme, da se magla pretapa u stranu; tirkizna kao akcenat sajta
 const MAGLA_BOJE = {
-  light: { baseColor: 0xf9f5ed, highlightColor: 0x8acfd6, midtoneColor: 0xd7eeec, lowlightColor: 0xb4e4df },
+  // svetla: osnova blago tirkizna umesto bele (ivicu na dnu rešava maska u CSS-u); najtamniji ton ostaje svetao da se naslov čita
+  light: { baseColor: 0xe2f2f0, highlightColor: 0x8acfd6, midtoneColor: 0xbfe4e1, lowlightColor: 0xaadcda },
   // tamna: tirkizna #2e8a96 iz predloga; bela osnova bi sakrila svetao tekst, a neonska 0x00ffd7 je stišana
   dark: { baseColor: 0x0b1015, highlightColor: 0x2e8a96, midtoneColor: 0x123238, lowlightColor: 0x0f5c57 },
 };
