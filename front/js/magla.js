@@ -61,7 +61,7 @@ async function upaliMaglu() {
     minWidth: 200,
     ...MAGLA_BOJE[maglaTema],
     blurFactor: 0.6,
-    speed: 1.2,
+    speed: 3.5,
     zoom: 1.5,
   });
 }
