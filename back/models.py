@@ -291,6 +291,7 @@ class Obavestenje(Base):
     prijateljstvo_id: Mapped[int | None] = mapped_column(ForeignKey("prijateljstva.id", ondelete="CASCADE"))
     grupa_id: Mapped[int | None] = mapped_column(ForeignKey("grupe.id", ondelete="CASCADE"))   # poziv u radionicu
     procitano: Mapped[bool] = mapped_column(default=False)
+    poruka_od: Mapped[int | None]   # prva nepročitana poruka razgovora (da se obaveštenje osveži kad se poruka obriše)
     created_at: Mapped[datetime] = mapped_column(server_default=func.now())
     kurs: Mapped["Kurs | None"] = relationship(foreign_keys=[kurs_id])
 

@@ -332,14 +332,14 @@ ok(c.post(f"/prijatelji/{z['id']}/poruke", headers=D, json={"tekst": "Ćao"}), 4
 ok(c.post(f"/prijatelji/{z['id']}/poruke", headers=R, json={"tekst": "  Hoćeš da učimo za test?  "}))
 assert ok(c.get("/prijatelji", headers=P))[0]["neprocitano"] == 1
 zv = [o for o in ok(c.get("/obavestenja", headers=P))["stavke"] if o["tip"] == "poruka" and o["prijateljstvo_id"] == z["id"]]
-assert len(zv) == 1 and not zv[0]["procitano"] and "Hoćeš da učimo za test?" in zv[0]["tekst"] and rada_code in zv[0]["tekst"], zv
+assert len(zv) == 1 and not zv[0]["procitano"] and "Hoćeš da učimo za test?" in zv[0]["tekst"] and rada_code in zv[0]["tekst"] and "Rada" in zv[0]["tekst"], zv   # prijatelj: i ime
 ok(c.post(f"/prijatelji/{z['id']}/poruke", headers=R, json={"tekst": "x" * 200}))          # druga poruka: isto obaveštenje, novi pregled
 zv = [o for o in ok(c.get("/obavestenja", headers=P))["stavke"] if o["tip"] == "poruka" and o["prijateljstvo_id"] == z["id"]]
 assert len(zv) == 1 and "x" * 119 + "…" in zv[0]["tekst"] and "Hoćeš" not in zv[0]["tekst"], zv
 assert not [o for o in ok(c.get("/obavestenja", headers=R))["stavke"] if o["prijateljstvo_id"] == z["id"]]   # pošiljaocu ništa
 por = ok(c.get(f"/prijatelji/{z['id']}/poruke", headers=P)); assert por[-2]["tekst"] == "Hoćeš da učimo za test?" and not por[-1]["moja"]
 assert ok(c.get("/prijatelji", headers=P))[0]["neprocitano"] == 0                  # otvaranje označava pročitano
-assert all(o["procitano"] for o in ok(c.get("/obavestenja", headers=P))["stavke"] if o["prijateljstvo_id"] == z["id"])   # i u zvoncetu
+assert not [o for o in ok(c.get("/obavestenja", headers=P))["stavke"] if o["prijateljstvo_id"] == z["id"]]   # i nestaje iz zvonca
 ok(c.post(f"/prijatelji/{z['id']}/poruke", headers=P, json={"tekst": "   "}), 400)
 ok(c.post(f"/prijatelji/{z['id']}/poruke", headers=P, json={"tekst": "Može u utorak"}))
 dp = ok(c.post(f"/prijatelji/{z['id']}/poruke", headers=P, json={"tekst": "Greška u poruci"}))
@@ -363,12 +363,19 @@ assert "Greška u poruci" not in [x["tekst"] for x in ok(c.get(B, headers=R))]
 assert "Greška u poruci" in [x["tekst"] for x in ok(c.get(B, headers=P))]
 # više poruka odjednom, za sve (samo svoje)
 d1 = ok(c.post(B, headers=P, json={"tekst": "Prva"})); d2 = ok(c.post(B, headers=P, json={"tekst": "Druga"}))
+zv_r = lambda: [o for o in ok(c.get("/obavestenja", headers=R))["stavke"] if o["tip"] == "poruka" and o["prijateljstvo_id"] == z["id"]]
+assert len(zv_r()) == 1 and "Druga" in zv_r()[0]["tekst"]
 assert ok(c.post(B + "/obrisi", headers=P, json={"ids": [d1["id"], d2["id"], dp["id"]], "za_sve": True}))["obrisano"] == 3
+assert zv_r() == []   # obrisane poruke nestaju i iz zvonca
 assert not {"Prva", "Druga", "Greška u poruci"} & {x["tekst"] for x in ok(c.get(B, headers=P)) + ok(c.get(B, headers=R))}
 assert any(x["dokaz"] == "Greška u poruci" for x in ok(c.get("/admin/prijave", headers=A)))   # dokaz ostaje posle brisanja za sve
 rz = ok(c.get("/razgovori", headers=R))
 pr = [x for x in rz["stavke"] if x["tip"] == "prijatelj"]
 assert len(pr) == 1 and pr[0]["poslednja"] == "Može u utorak" and pr[0]["code"] == pera_code and pr[0]["naslov"] == "Prijatelj", rz
+o1 = ok(c.post(B, headers=P, json={"tekst": "Ostaje"})); o2 = ok(c.post(B, headers=P, json={"tekst": "Briše se"}))
+ok(c.post(B + "/obrisi", headers=P, json={"ids": [o2["id"]], "za_sve": True}))
+assert len(zv_r()) == 1 and "Ostaje" in zv_r()[0]["tekst"] and "Briše" not in zv_r()[0]["tekst"], zv_r()   # pokazuje preostalu
+ok(c.post(B + "/obrisi", headers=P, json={"ids": [o1["id"]], "za_sve": True}))
 assert all("email" not in x and (x["ime"] is None or x["status"] == "prihvaceno") for x in ok(c.get("/prijatelji", headers=R)))   # ime samo prihvaćenom prijatelju, mejl nikad
 ok(c.delete(f"/prijatelji/{z['id']}", headers=D), 404)
 ok(c.delete(f"/prijatelji/{z['id']}", headers=R))
@@ -451,7 +458,7 @@ ok(c.get(f"/grupe/{ms['id']}/poruke", headers=U), 404)   # mentorstvo ima svoje 
 rz = ok(c.get("/razgovori", headers=G1))["stavke"]
 assert any(x["tip"] == "grupa" and x["id"] == gr["id"] and x["vrsta"] == "radionica" and x["clanova"] == 2 for x in rz), rz
 ob = [o for o in ok(c.get("/obavestenja", headers=M))["stavke"] if o["tip"] == "poruka" and o["grupa_id"] == gr["id"]]
-assert len(ob) == 1 and ob[0]["procitano"], ob   # mentor je već otvorio razgovor, pa je pročitano
+assert ob == [], ob   # mentor je već otvorio razgovor, pa obaveštenje nestaje
 # moje grupe: sve vrste na jednom mestu, sa mojom ulogom
 mg = ok(c.get("/grupe/moje", headers=G1)); assert [(x["tip"], x["uloga"]) for x in mg] == [("radionica", "ucenik")] and mg[0]["razgovor"], mg
 mgm = ok(c.get("/grupe/moje", headers=M)); assert {x["tip"] for x in mgm} == {"mentorstvo", "radionica", "kurs"} and all(x["uloga"] == "mentor" for x in mgm), mgm

@@ -5,7 +5,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse, Response
 from urllib.parse import quote
 from fastapi.security import HTTPBearer, HTTPAuthorizationCredentials
-from sqlalchemy import CheckConstraint, or_, text
+from sqlalchemy import CheckConstraint, and_, or_, text
 from sqlalchemy.exc import DataError, IntegrityError
 from sqlalchemy.orm import Session, object_session
 from database import Base, engine, get_db, SessionLocal
@@ -49,6 +49,7 @@ with engine.begin() as conn:
         # nalozi napravljeni pre potvrde emaila važe kao potvrđeni
         conn.execute(text("ALTER TABLE users ADD COLUMN IF NOT EXISTS verifikovan boolean NOT NULL DEFAULT true"))
         conn.execute(text("ALTER TABLE users ADD COLUMN IF NOT EXISTS godine integer"))
+        conn.execute(text("ALTER TABLE obavestenja ADD COLUMN IF NOT EXISTS poruka_od integer"))
         conn.execute(text("ALTER TABLE users ADD COLUMN IF NOT EXISTS uloga varchar(20) NOT NULL DEFAULT 'korisnik'"))
         conn.execute(text("ALTER TABLE users ADD COLUMN IF NOT EXISTS banovan_do timestamp"))
         conn.execute(text("ALTER TABLE users ADD COLUMN IF NOT EXISTS ban_razlog varchar(300)"))
@@ -1032,19 +1033,48 @@ def accept_signal(id: int, user: models.User = Depends(current_user), db: Sessio
 def obavesti(db: Session, user_id: int, tip: str, tekst: str, mentorstvo_id: int | None = None):
     db.add(models.Obavestenje(user_id=user_id, tip=tip, tekst=tekst[:300], mentorstvo_id=mentorstvo_id))
 
-def obavesti_poruka(db: Session, user_id: int, od: str, tekst: str, *, mentorstvo_id: int | None = None,
+def su_prijatelji(db: Session, a: int, b: int) -> bool:
+    P = models.Prijateljstvo
+    return db.query(P).filter(P.status == "prihvaceno", or_(and_(P.od_id == a, P.za_id == b),
+                                                             and_(P.od_id == b, P.za_id == a))).first() is not None
+
+def ko_salje(db: Session, autor: models.User, primalac_id: int) -> str:
+    """U zvoncetu prijatelj vidi ime pošiljaoca (kao u porukama), ostali samo šifru."""
+    return f"{autor.ime} ({autor.anon_code})" if su_prijatelji(db, autor.id, primalac_id) else autor.anon_code
+
+def tekst_poruke(od: str, tekst: str) -> str:
+    pregled = tekst if len(tekst) <= 120 else tekst[:119] + "…"
+    return f"Nova poruka od {od}: „{pregled}“"[:300]
+
+def obavesti_poruka(db: Session, user_id: int, od: str, p, *, mentorstvo_id: int | None = None,
                     prijateljstvo_id: int | None = None, grupa_id: int | None = None):
     """Jedno nepročitano obaveštenje po razgovoru; nova poruka mu samo osveži pregled i vreme."""
-    pregled = tekst if len(tekst) <= 120 else tekst[:119] + "…"
-    sadrzaj = f"Nova poruka od {od}: „{pregled}“"[:300]
+    db.flush()   # p.id
     O = models.Obavestenje
     o = db.query(O).filter_by(user_id=user_id, tip="poruka", procitano=False, mentorstvo_id=mentorstvo_id,
                               prijateljstvo_id=prijateljstvo_id, grupa_id=grupa_id).first()
     if o:
-        o.tekst, o.created_at = sadrzaj, sad()
+        o.tekst, o.created_at = tekst_poruke(od, p.tekst), sad()
     else:
-        db.add(O(user_id=user_id, tip="poruka", tekst=sadrzaj, mentorstvo_id=mentorstvo_id,
-                 prijateljstvo_id=prijateljstvo_id, grupa_id=grupa_id))
+        db.add(O(user_id=user_id, tip="poruka", tekst=tekst_poruke(od, p.tekst), mentorstvo_id=mentorstvo_id,
+                 prijateljstvo_id=prijateljstvo_id, grupa_id=grupa_id, poruka_od=p.id))
+
+def osvezi_obavestenja(db: Session, Model, uslov, od, **razgovor):
+    """Posle brisanja poruka za sve: obaveštenje pokazuje poslednju preostalu nepročitanu poruku ili nestaje."""
+    O = models.Obavestenje
+    for o in db.query(O).filter_by(tip="poruka", procitano=False, **razgovor).all():
+        p = db.query(Model).filter(uslov, Model.id >= (o.poruka_od or 0), Model.autor_id != o.user_id) \
+              .order_by(Model.id.desc()).first()
+        if p is None:
+            db.delete(o)
+        else:
+            o.tekst = tekst_poruke(od(p.autor_id, o.user_id), p.tekst)
+
+def od_mentorstvo(db: Session, m):
+    return lambda autor_id, za: f"{ko_salje(db, db.get(models.User, autor_id), za)} · {m.oblast.naziv}"
+
+def od_grupa(db: Session, g):
+    return lambda autor_id, za: f"{'mentora ' if autor_id == g.mentor_id else ''}{ko_salje(db, db.get(models.User, autor_id), za)} · {g.naslov}"
 
 def druga_strana(m: models.Mentorstvo, ja: models.User) -> models.User:
     return m.mentor if ja.id == m.ucenik_id else m.ucenik
@@ -1273,8 +1303,7 @@ def list_poruke(id: int, user: models.User = Depends(current_user), db: Session 
     q = db.query(P).filter(P.grupa_id == m.id, P.id.notin_(skrivene(db, user, "mentorstvo"))) \
           .order_by(P.id.desc()).limit(200).all()
     # otvaranje razgovora = pročitana obaveštenja o porukama iz njega
-    db.query(models.Obavestenje).filter_by(user_id=user.id, mentorstvo_id=m.id, tip="poruka", procitano=False) \
-        .update({"procitano": True})
+    db.query(models.Obavestenje).filter_by(user_id=user.id, mentorstvo_id=m.id, tip="poruka").delete()
     db.commit()
     return [schemas.PorukaOut(id=p.id, tekst=p.tekst, moja=p.autor_id == user.id, created_at=p.created_at) for p in reversed(q)]
 
@@ -1288,8 +1317,8 @@ def send_poruka(id: int, data: schemas.PorukaIn, user: models.User = Depends(cur
         raise HTTPException(400, "Poruka je prazna")
     p = models.Poruka(grupa_id=m.id, autor_id=user.id, tekst=tekst)
     db.add(p)
-    # šifra, ne ime: zvonce vidi samo primalac, ali ime ne treba ni tu
-    obavesti_poruka(db, druga_strana(m, user).id, f"{user.anon_code} · {m.oblast.naziv}", tekst, mentorstvo_id=m.id)
+    # šifra, a ime samo ako su prijatelji
+    obavesti_poruka(db, druga_strana(m, user).id, od_mentorstvo(db, m)(user.id, druga_strana(m, user).id), p, mentorstvo_id=m.id)
     db.commit()
     return schemas.PorukaOut(id=p.id, tekst=p.tekst, moja=True, created_at=p.created_at)
 
@@ -1750,8 +1779,7 @@ def list_poruke_prijatelju(id: int, user: models.User = Depends(current_user), d
         raise HTTPException(409, "Razgovor se otključava kad prijateljstvo bude prihvaćeno")
     P = models.PorukaPrijatelju
     db.query(P).filter(P.prijateljstvo_id == r.id, P.autor_id != user.id, P.procitana.is_(False)).update({"procitana": True})
-    db.query(models.Obavestenje).filter_by(user_id=user.id, prijateljstvo_id=r.id, tip="poruka", procitano=False) \
-        .update({"procitano": True})
+    db.query(models.Obavestenje).filter_by(user_id=user.id, prijateljstvo_id=r.id, tip="poruka").delete()
     q = db.query(P).filter(P.prijateljstvo_id == r.id, P.id.notin_(skrivene(db, user, "prijatelj"))) \
           .order_by(P.id.desc()).limit(200).all()
     db.commit()
@@ -1768,7 +1796,7 @@ def send_poruka_prijatelju(id: int, data: schemas.PorukaPrijateljuIn, user: mode
         raise HTTPException(400, "Poruka je prazna")
     p = models.PorukaPrijatelju(prijateljstvo_id=r.id, autor_id=user.id, tekst=tekst)
     db.add(p)
-    obavesti_poruka(db, r.za_id if r.od_id == user.id else r.od_id, f"prijatelja {user.anon_code}", tekst, prijateljstvo_id=r.id)
+    obavesti_poruka(db, r.za_id if r.od_id == user.id else r.od_id, f"prijatelja {user.ime} ({user.anon_code})", p, prijateljstvo_id=r.id)
     db.commit()
     return schemas.PorukaOut(id=p.id, tekst=p.tekst, moja=True, created_at=p.created_at)
 
@@ -1776,7 +1804,8 @@ def skrivene(db: Session, user: models.User, vrsta: str):
     """Upit za id-jeve poruka koje je korisnik obrisao samo za sebe."""
     return db.query(models.SkrivenaPoruka.poruka_id).filter_by(user_id=user.id, vrsta=vrsta)
 
-def obrisi_poruke(db: Session, user: models.User, vrsta: str, Model, uslov, data: schemas.BrisanjePorukaIn) -> dict:
+def obrisi_poruke(db: Session, user: models.User, vrsta: str, Model, uslov, data: schemas.BrisanjePorukaIn,
+                  od=None, **razgovor) -> dict:
     """Za sve: samo autor, poruka se briše iz baze. Za mene: bilo koja poruka iz razgovora, skriva se samo meni."""
     ids = set(data.ids)
     poruke = db.query(Model).filter(Model.id.in_(ids), uslov).all()
@@ -1787,6 +1816,8 @@ def obrisi_poruke(db: Session, user: models.User, vrsta: str, Model, uslov, data
             raise HTTPException(403, "Za sve možeš da obrišeš samo svoje poruke")
         for p in poruke:
             db.delete(p)
+        db.flush()
+        osvezi_obavestenja(db, Model, uslov, od, **razgovor)
     else:
         vec = {i for (i,) in skrivene(db, user, vrsta).filter(models.SkrivenaPoruka.poruka_id.in_(ids))}
         db.add_all(models.SkrivenaPoruka(user_id=user.id, vrsta=vrsta, poruka_id=p.id) for p in poruke if p.id not in vec)
@@ -1828,13 +1859,14 @@ def delete_poruke_prijatelju(id: int, data: schemas.BrisanjePorukaIn, user: mode
                              db: Session = Depends(get_db)):
     r = prijateljstvo_moje(db, id, user)
     P = models.PorukaPrijatelju
-    return obrisi_poruke(db, user, "prijatelj", P, P.prijateljstvo_id == r.id, data)
+    return obrisi_poruke(db, user, "prijatelj", P, P.prijateljstvo_id == r.id, data,
+                         lambda a, za: f"prijatelja {db.get(models.User, a).ime} ({db.get(models.User, a).anon_code})", prijateljstvo_id=r.id)
 
 @app.post("/mentorstva/{id}/poruke/obrisi")
 def delete_poruke_mentorstvo(id: int, data: schemas.BrisanjePorukaIn, user: models.User = Depends(current_user),
                              db: Session = Depends(get_db)):
     m = otkljucano_mentorstvo(db, id, user)
-    return obrisi_poruke(db, user, "mentorstvo", models.Poruka, models.Poruka.grupa_id == m.id, data)
+    return obrisi_poruke(db, user, "mentorstvo", models.Poruka, models.Poruka.grupa_id == m.id, data, od_mentorstvo(db, m), mentorstvo_id=m.id)
 
 # ---------- razgovor grupe (radionica, kurs): svi članovi, vide se samo šifre ----------
 # Mentorstvo ima svoje rute (/mentorstva/{id}/poruke), jer se razgovor otključava tek kad oboje prihvate.
@@ -1866,7 +1898,7 @@ def list_poruke_grupe(id: int, user: models.User = Depends(current_user), db: Se
     g = grupa_za_razgovor(db, id, user)
     P = models.Poruka
     q = db.query(P).filter(P.grupa_id == g.id, P.id.notin_(skrivene(db, user, "grupa"))).order_by(P.id.desc()).limit(200).all()
-    db.query(models.Obavestenje).filter_by(user_id=user.id, grupa_id=g.id, tip="poruka", procitano=False).update({"procitano": True})
+    db.query(models.Obavestenje).filter_by(user_id=user.id, grupa_id=g.id, tip="poruka").delete()
     db.commit()
     codes = {c.user_id: c.user.anon_code for c in g.clanstva}
     return [schemas.PorukaOut(id=p.id, tekst=p.tekst, moja=p.autor_id == user.id, created_at=p.created_at,
@@ -1880,10 +1912,10 @@ def send_poruka_grupi(id: int, data: schemas.PorukaIn, user: models.User = Depen
         raise HTTPException(400, "Poruka je prazna")
     p = models.Poruka(grupa_id=g.id, autor_id=user.id, tekst=tekst)
     db.add(p)
-    od = f"{'mentora ' if user.id == g.mentor_id else ''}{user.anon_code} · {g.naslov}"
+    od = od_grupa(db, g)
     for c in g.clanstva:
         if c.user_id != user.id:
-            obavesti_poruka(db, c.user_id, od, tekst, grupa_id=g.id)
+            obavesti_poruka(db, c.user_id, od(user.id, c.user_id), p, grupa_id=g.id)
     db.commit()
     return schemas.PorukaOut(id=p.id, tekst=p.tekst, moja=True, created_at=p.created_at)
 
@@ -1897,7 +1929,7 @@ def report_poruka_grupe(id: int, pid: int, data: schemas.PrijavaPorukeIn, user: 
 def delete_poruke_grupe(id: int, data: schemas.BrisanjePorukaIn, user: models.User = Depends(current_user),
                         db: Session = Depends(get_db)):
     g = grupa_za_razgovor(db, id, user)
-    return obrisi_poruke(db, user, "grupa", models.Poruka, models.Poruka.grupa_id == g.id, data)
+    return obrisi_poruke(db, user, "grupa", models.Poruka, models.Poruka.grupa_id == g.id, data, od_grupa(db, g), grupa_id=g.id)
 
 # ---------- moje grupe: svako učenje na jednom mestu ----------
 @app.get("/grupe/moje", response_model=list[schemas.MojaGrupa])
