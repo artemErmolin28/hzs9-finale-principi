@@ -10,6 +10,15 @@ const STATUSI = { ceka: "Čeka potvrdu", aktivno: "Aktivno", zavrseno: "Završen
 const otvoriHref = (g) => (g.tip === "mentorstvo" ? `/signali#m-${g.id}` : g.tip === "kurs" ? `/kursevi#kurs-${g.id}` : `#r-${g.id}`);
 const razgovorHref = (g) => (g.tip === "mentorstvo" ? `/poruke#mentor-${g.id}` : `/poruke#grupa-${g.id}`);
 
+// Prazan spisak radionica: ako već imaš grupe (npr. kurs u IT), ne piše "nema ničega", nego da nema novih
+function prazno() {
+  const oblasti = [...new Set(mojeGrupe.map((g) => g.oblast.naziv))];
+  return mojeGrupe.length
+    ? `<div class="card empty"><p class="strong">Nema novih radionica${oblasti.length === 1 ? ` u oblasti ${esc(oblasti[0])}` : ""}.</p>
+        <p class="muted small mt-4">Tvoje grupe su gore. Radionice su časovi uživo sa datumom i pojaviće se ovde čim ih neki mentor zakaže.</p></div>`
+    : `<div class="card empty"><p class="strong">Još nema zakazanih radionica.</p><p class="muted small mt-4">Mentori ih zakazuju kad se prebace na Mentor u vrhu stranice.</p></div>`;
+}
+
 function mojaGrupaRed(g) {
   const [ikona, vrsta] = VRSTE[g.tip];
   const kad = g.vreme ? ` · ${g.tip === "mentorstvo" ? "čas " : ""}${dan(g.vreme)} u ${sat(g.vreme)}h` : "";
@@ -136,7 +145,7 @@ async function render() {
           <h2 class="dan-naslov">${ic("calendar-days")}${esc(naslovDana(dan[0]))} <span class="muted xs">${dan.length === 1 ? "1 radionica" : dan.length + " radionice"}</span></h2>
           <ul class="cards cards-2">${dan.map((w) => `<li>${workshopCard(w)}</li>`).join("")}</ul>
         </section>`).join("")
-      : moje.length ? "" : `<div class="card empty"><p class="strong">Još nema zakazanih radionica.</p><p class="muted small mt-4">Mentori ih zakazuju kad se prebace na Mentor u vrhu stranice.</p></div>`}
+      : moje.length ? "" : prazno()}
     ${odrzane.length ? `<details class="card pad"><summary class="small strong icon-text">${ic("history")}Održane radionice (${odrzane.length})</summary>
       <ul class="cards cards-2 mt-12">${odrzane.map((w) => `<li>${workshopCard(w)}</li>`).join("")}</ul></details>` : ""}
   </div>`;
