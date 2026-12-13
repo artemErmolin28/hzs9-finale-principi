@@ -3,12 +3,52 @@
 const app = document.getElementById("app");
 const code = new URLSearchParams(location.search).get("code") ?? "";
 
+const nemaProfila = `<div class="card empty"><p class="strong">Profil nije pronađen.</p><a href="/signali" class="btn btn-outline mt-16">Nazad na Signale</a></div>`;
+
+// Dugme za prijateljstvo zavisi od toga da li već postoji veza sa ovom šifrom
+function prijateljDugme(prijatelji) {
+  if (me?.anon_code === code) return "";
+  const v = prijatelji.find((x) => x.code === code);
+  if (!v) return `<button type="button" class="btn btn-outline btn-sm" data-prijatelj="dodaj">${ic("user-plus")}Dodaj za prijatelja</button>`;
+  if (v.status === "prihvaceno") return `<a class="btn btn-outline btn-sm" href="/poruke#prijatelj-${v.id}">${ic("message-circle")}Prijatelji ste · Piši poruku</a>`;
+  if (v.smer === "primljen") return `<button type="button" class="btn btn-primary btn-sm" data-prijatelj="prihvati" data-id="${v.id}">${ic("user-check")}Prihvati prijateljstvo</button>`;
+  return `<button type="button" class="btn btn-outline btn-sm" disabled>${ic("clock")}Zahtev je poslat</button>`;
+}
+
+// Učenik nema javni mentorski profil: vidi se samo šifra, oblasti iz ankete i dugme za prijateljstvo
+function renderUcenik(u, prijatelji) {
+  if (!u) return (app.innerHTML = nemaProfila);
+  document.title = `Učenik ${u.anon_code} — MentorHub`;
+  app.innerHTML = `<div class="stack-lg">
+    <a href="/signali" class="btn btn-ghost btn-sm back-link">${ic("arrow-left")}Nazad na Signale</a>
+    <section class="card pad profil-head">
+      <div class="who who-3">
+        ${geoAvatar(u.anon_code, "avatar-lg")}
+        <div class="who-text">
+          <p class="eye">Učenik</p>
+          <h1 class="page-title icon-text">${ic("lock", "muted")}${esc(u.anon_code)}</h1>
+          <p class="muted small">Ime i kontakt se ne vide. Kao prijatelji se dopisujete samo pod šiframa.</p>
+          <div class="mt-12">${prijateljDugme(prijatelji)}</div>
+        </div>
+        ${me?.anon_code === u.anon_code ? "" : reportBtn(u.anon_code, "profil učenika")}
+      </div>
+      ${u.oblasti.length ? `<div class="mt-16"><h2 class="kicker">Oblasti</h2><div class="chips chips-tight mt-8">${u.oblasti.map(tagSpan).join("")}</div></div>` : ""}
+    </section>
+  </div>`;
+}
+
 async function render() {
   if (!/^M-[A-Z0-9]{2,10}$/.test(code)) {
-    app.innerHTML = `<div class="card empty"><p class="strong">Mentor nije pronađen.</p><a href="/signali" class="btn btn-outline mt-16">Nazad na mentore</a></div>`;
+    app.innerHTML = nemaProfila;
     return;
   }
-  const [p, mentorstva] = await Promise.all([api("/mentori/" + encodeURIComponent(code)), me ? api("/mentorstva").catch(() => []) : []]);
+  const bez404 = (e) => { if (e.status === 404) return null; throw e; };
+  const [p, mentorstva, prijatelji] = await Promise.all([
+    api("/mentori/" + encodeURIComponent(code)).catch(bez404),
+    me ? api("/mentorstva").catch(() => []) : [],
+    me ? api("/prijatelji").catch(() => []) : [],
+  ]);
+  if (!p) return renderUcenik(await api("/korisnici/" + encodeURIComponent(code)).catch(bez404), prijatelji);
   document.title = `Mentor ${p.anon_code} — MentorHub`;
   const st = p.statistika;
   const predaje = p.vestine.filter((v) => v.uloga === "predaje");
@@ -26,6 +66,7 @@ async function render() {
           <p class="eye">Mentor</p>
           <h1 class="page-title icon-text">${ic("lock", "muted")}${esc(p.anon_code)}</h1>
           <p class="muted small">Ime, škola i grad se otkrivaju tek kad oboje prihvatite mentorstvo.</p>
+          ${me ? `<div class="mt-12">${prijateljDugme(prijatelji)}</div>` : ""}
         </div>
         ${ja ? "" : reportBtn(p.anon_code, "profil mentora")}
       </div>
@@ -91,6 +132,12 @@ app.addEventListener("click", (e) => {
   const b = e.target.closest("button");
   if (!b) return;
   if (b.dataset.report) return openReport(b.dataset.report, b.dataset.gde);
+  if (b.dataset.prijatelj) {
+    if (!me) return (location.href = "/nalog");
+    return b.dataset.prijatelj === "prihvati"
+      ? act(() => api(`/prijatelji/${b.dataset.id}/prihvati`, { method: "POST" }), "Sada ste prijatelji")
+      : act(() => api("/prijatelji", { method: "POST", body: { code } }), "Zahtev za prijateljstvo je poslat");
+  }
   if (b.dataset.zatrazi) {
     if (!me) return (location.href = "/nalog");
     return act(() => api("/mentorstva", { method: "POST", body: { mentor_code: code, oblast: b.dataset.zatrazi } }), "Zahtev je poslat mentoru");

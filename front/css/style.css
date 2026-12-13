@@ -681,7 +681,7 @@ details > summary { cursor: pointer; }
 
 /* ---------- Brojevi na početnoj ---------- */
 /* „uživo“ rečenica ispod dugmadi na početnoj: brojevi u tekstu, ne kao veliki pločice */
-.uzivo { display: flex; flex-wrap: wrap; align-items: baseline; gap: 6px 12px; margin-top: 28px; padding-top: 18px; border-top: 1px solid var(--border); font-size: 14px; color: var(--muted-fg); }
+.uzivo { display: flex; flex-wrap: wrap; align-items: baseline; gap: 6px 12px; margin-top: 24px; font-size: 14px; color: var(--muted-fg); }
 .uzivo-st { white-space: nowrap; }
 .uzivo-st + .uzivo-st::before { content: "·"; margin-right: 12px; opacity: .5; }
 .uzivo[hidden] { display: none; }

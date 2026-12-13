@@ -310,6 +310,8 @@ ok(c.post(f"/kursevi/{k['id']}/upis", headers=P), 404)
 # ---------- prijatelji i razgovori ----------
 pera_code = ok(c.get("/auth/ja", headers=P))["anon_code"]
 rada_code = ok(c.get("/auth/ja", headers=R))["anon_code"]
+u = ok(c.get(f"/korisnici/{pera_code}")); assert u["anon_code"] == pera_code and "email" not in u and "ime" not in u   # mali javni profil: samo šifra i oblasti
+ok(c.get("/korisnici/NEMA-1"), 404)
 ok(c.post("/prijatelji", headers=R, json={"code": "NEMA-1"}), 404)                 # nepostojeća šifra
 ok(c.post("/prijatelji", headers=R, json={"code": rada_code}), 404)                # sebi ne može
 z = ok(c.post("/prijatelji", headers=R, json={"code": pera_code})); assert z["status"] == "ceka" and z["smer"] == "poslat" and z["code"] == pera_code

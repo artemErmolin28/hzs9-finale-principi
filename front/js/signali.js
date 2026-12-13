@@ -112,7 +112,7 @@ function mentorstvoCard(m) {
   return `<article class="card item" id="m-${m.id}">
     <div class="who who-3">
       ${geoAvatar(m.druga_strana_code, "avatar-sm")}
-      <div class="who-text"><h3>${ucenik ? `<a href="${mentorHref(m.druga_strana_code)}" class="who-link">${ime}</a>` : ime}</h3><p class="muted xs">${fmtDate(m.created_at)}</p></div>
+      <div class="who-text"><h3><a href="${mentorHref(m.druga_strana_code)}" class="who-link">${ime}</a></h3><p class="muted xs">${fmtDate(m.created_at)}</p></div>
       ${reportBtn(m.druga_strana_code, "mentorstvo")}
     </div>
     <div class="chips mt-12">${catBadge(m.oblast.slug)}<span class="tag">${{ ceka: "na čekanju", aktivno: "aktivno", zavrseno: "završeno", odbijeno: "odbijeno" }[m.status]}</span></div>
@@ -281,7 +281,7 @@ function signalRow(s, { ja = false, akcija = "" } = {}) {
   return `<li class="sig-row">
     <div class="sig-who">
       ${geoAvatar(s.autor_code, "avatar-sm")}
-      <div><p class="strong small">${ja ? "Ti" : "Učenik"} <span class="muted">${esc(s.autor_code)}</span></p><p class="muted xs">${fmtDate(s.created_at)}</p></div>
+      <div><p class="strong small">${ja ? "Ti" : `<a href="${mentorHref(s.autor_code)}" class="who-link">Učenik <span class="muted">${esc(s.autor_code)}</span></a>`}</p><p class="muted xs">${fmtDate(s.created_at)}</p></div>
     </div>
     <div class="sig-skills">
       <p class="sig-lbl">Zna</p>

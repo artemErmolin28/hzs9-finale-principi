@@ -455,6 +455,10 @@ class PrijateljOut(BaseModel):
     oblasti: list[str] = []           # kategorije talenata iz ankete
     neprocitano: int = 0
 
+class KorisnikJavnoOut(BaseModel):
+    anon_code: str
+    oblasti: list[str] = []           # samo nazivi oblasti iz ankete, bez imena i kontakta
+
 class RazgovorOut(BaseModel):
     tip: str                          # prijatelj | mentor | grupa
     id: int                           # id prijateljstva, mentorstva ili grupe

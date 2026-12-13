@@ -1691,6 +1691,14 @@ def prijatelj_out(r: models.Prijateljstvo, ja: models.User) -> schemas.Prijatelj
     return schemas.PrijateljOut(id=r.id, status=r.status, smer=smer, code=drugi.anon_code,
                                 oblasti=oblasti, neprocitano=neprocitano)
 
+@app.get("/korisnici/{code}", response_model=schemas.KorisnikJavnoOut)
+def javni_korisnik(code: str, db: Session = Depends(get_db)):
+    """Mali profil učenika (ili bilo koga) po šifri: da mu se pošalje zahtev za prijateljstvo."""
+    u = db.query(models.User).filter_by(anon_code=code.strip().upper()).first()
+    if not u or je_banovan(u) or not u.verifikovan:
+        raise HTTPException(404, "Nema naloga sa tom šifrom")
+    return schemas.KorisnikJavnoOut(anon_code=u.anon_code, oblasti=list(dict.fromkeys(v.oblast.naziv for v in u.vestine)))
+
 @app.post("/prijatelji", response_model=schemas.PrijateljOut)
 def add_prijatelj(data: schemas.PrijateljIn, user: models.User = Depends(current_user), db: Session = Depends(get_db)):
     drugi = db.query(models.User).filter_by(anon_code=data.code.strip().upper()).first()
