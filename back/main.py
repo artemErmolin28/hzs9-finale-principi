@@ -1,4 +1,4 @@
-import hashlib, hmac, os, re, secrets
+import asyncio, hashlib, hmac, os, re, secrets, time
 from datetime import datetime, timedelta, timezone
 from fastapi import FastAPI, Depends, HTTPException, Request
 from fastapi.middleware.cors import CORSMiddleware
@@ -7,7 +7,7 @@ from urllib.parse import quote
 from fastapi.security import HTTPBearer, HTTPAuthorizationCredentials
 from sqlalchemy import CheckConstraint, and_, or_, text
 from sqlalchemy.exc import DataError, IntegrityError
-from sqlalchemy.orm import Session, object_session
+from sqlalchemy.orm import Session, object_session, selectinload
 from database import Base, engine, get_db, SessionLocal
 import models, posta, schemas, slicnost
 
@@ -253,6 +253,18 @@ async def integrity_error(request, exc):
 def neispravan_podatak(request: Request, e: DataError):
     return JSONResponse({"detail": "Neispravan podatak u zahtevu"}, status_code=400)
 
+class RedZahteva:
+    """Najviše 30 zahteva u obradi, ostali čekaju. Bez ovoga se pod opterećenjem zaglavi: svaki zahtev
+    uzme konekciju iz bazena (current_user), pa čeka slobodnu nit za rutu, a niti čekaju konekcije."""
+    def __init__(self, app):
+        self.app, self.mesta = app, asyncio.Semaphore(30)   # manje od bazena (50) i od niti (40)
+    async def __call__(self, scope, receive, send):
+        if scope["type"] != "http":
+            return await self.app(scope, receive, send)
+        async with self.mesta:
+            await self.app(scope, receive, send)
+
+app.add_middleware(RedZahteva)
 app.add_middleware(CORSMiddleware, allow_origins=CORS_ORIGINS,
                    allow_origin_regex=r"^http://(localhost|127\.0\.0\.1)(:\d+)?$",
                    allow_methods=["GET", "POST", "PUT", "PATCH", "DELETE"],
@@ -868,6 +880,17 @@ def mod_log(_: models.User = Depends(moderator), db: Session = Depends(get_db)):
     return db.query(models.ModAkcija).order_by(models.ModAkcija.id.desc()).limit(200).all()
 
 # ---------- mentori (strana Signali, mod Učenik) ----------
+# shortcut: keš u memoriji jednog procesa; kad mentora bude hiljadu+, poene računati jednim upitom sa JOIN-ovima
+STAT_KES: dict[int, tuple[float, schemas.Statistika]] = {}
+
+def statistika_kes(db: Session, m: models.User) -> schemas.Statistika:
+    """Poeni na karticama u spisku mentora smeju kasniti do 30 s (statistika je ~8 upita po mentoru)."""
+    t, s = STAT_KES.get(m.id, (0.0, None))
+    if time.monotonic() - t > 30:
+        s = statistika(db, m)
+        STAT_KES[m.id] = (time.monotonic(), s)
+    return s
+
 @app.get("/mentori", response_model=list[schemas.MentorKartica])
 def list_mentori(oblast: str | None = None, nivo: schemas.Nivo | None = None,
                  stil: schemas.Stil | None = None, samo_verifikovani: bool = False,
@@ -887,9 +910,10 @@ def list_mentori(oblast: str | None = None, nivo: schemas.Nivo | None = None,
     if user:
         q = q.filter(models.User.id != user.id)
     kartice = []
+    q = q.options(selectinload(models.User.vestine).selectinload(V.oblast), selectinload(models.User.profil))
     for m in q.distinct().all():
         k = schemas.MentorKartica.model_validate(m)
-        k.statistika = statistika(db, m)
+        k.statistika = statistika_kes(db, m)
         if user and o:
             k.skor = skor(user, m, o.id)
         kartice.append(k)
@@ -977,11 +1001,11 @@ def create_signal(data: schemas.SignalIn, user: models.User = Depends(current_us
     db.add(s)
     db.flush()
     # mentori koji su potvrdili ovu oblast i čije se teme poklapaju dobiju obaveštenje
-    for v in db.query(models.Vestina).join(models.User, models.Vestina.user_id == models.User.id) \
+    for m in db.query(models.User).join(models.Vestina, models.Vestina.user_id == models.User.id) \
                .filter(models.Vestina.oblast_id == o.id, models.Vestina.uloga == "predaje",
-                       models.User.id != user.id, nije_banovan()):
-        if signal_za_mentora(s, db.get(models.User, v.user_id)):
-            db.add(models.Obavestenje(user_id=v.user_id, tip="signal",
+                       models.User.id != user.id, nije_banovan()).options(selectinload(models.User.vestine)).distinct():
+        if signal_za_mentora(s, m):
+            db.add(models.Obavestenje(user_id=m.id, tip="signal",
                                       tekst=f"Novi signal iz oblasti {o.naziv}: {naslov}"[:300]))
     db.commit()
     return signal_out(s)
@@ -1000,7 +1024,8 @@ def signal_board(user: models.User = Depends(current_user), db: Session = Depend
     S = models.Signal
     q = db.query(S).join(models.User, S.user_id == models.User.id) \
           .filter(S.status == "otvoren", S.oblast_id.in_(oblasti), S.user_id != user.id, nije_banovan()) \
-          .order_by(S.created_at.desc())
+          .order_by(S.created_at.desc()) \
+          .options(selectinload(S.autor).selectinload(models.User.vestine), selectinload(S.autor).selectinload(models.User.profil))
     if not oblasti:
         return []
     kandidati = [s for s in q if signal_za_mentora(s, user)]
@@ -1065,11 +1090,10 @@ def obavesti_poruka(db: Session, user_id: int, od: str, p, *, mentorstvo_id: int
     """Jedno nepročitano obaveštenje po razgovoru; nova poruka mu samo osveži pregled i vreme."""
     db.flush()   # p.id
     O = models.Obavestenje
-    o = db.query(O).filter_by(user_id=user_id, tip="poruka", procitano=False, mentorstvo_id=mentorstvo_id,
-                              prijateljstvo_id=prijateljstvo_id, grupa_id=grupa_id).first()
-    if o:
-        o.tekst, o.created_at = tekst_poruke(od, p.tekst), sad()
-    else:
+    # jedan UPDATE umesto čitanja pa izmene: ako druga strana baš tad otvori razgovor (obriše obaveštenje), ne pada
+    if not db.query(O).filter_by(user_id=user_id, tip="poruka", procitano=False, mentorstvo_id=mentorstvo_id,
+                                 prijateljstvo_id=prijateljstvo_id, grupa_id=grupa_id) \
+             .update({"tekst": tekst_poruke(od, p.tekst), "created_at": sad()}, synchronize_session=False):
         db.add(O(user_id=user_id, tip="poruka", tekst=tekst_poruke(od, p.tekst), mentorstvo_id=mentorstvo_id,
                  prijateljstvo_id=prijateljstvo_id, grupa_id=grupa_id, poruka_od=p.id))
 

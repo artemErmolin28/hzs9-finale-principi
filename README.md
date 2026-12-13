@@ -151,6 +151,7 @@ hzs9-finale-principi/
 │   ├── test_api.py             # test celog toka
 │   ├── test_ogranicenja.py     # baza sama odbija besmislene redove
 │   ├── test_slicnost.py        # 36 parova pitanja za arhivu
+│   ├── test_opterecenja.py     # 50/100/150 korisnika istovremeno
 │   ├── requirements.txt
 │   └── .env.example            # primer podešavanja
 │
@@ -473,6 +474,30 @@ python test_slicnost.py      # 36 pitanja za arhivu → „SLIČNOST RADI“
 ```
 
 `test_api.py` prolazi registraciju, anketu, dokaz znanja, signale, mentorstvo, termine, poruke, ocene i poene, radionice, kurseve sa prilozima, prijatelje, obaveštenja, moderaciju i privatnost (da se ime i mejl ne vide gde ne treba).
+
+### Test opterećenja (50, 100 i 150 korisnika istovremeno)
+
+`test_opterecenja.py` pušta N korisnika (pola učenika, pola mentora) da **u istom trenutku** prođu ceo tok: anketa → pregled strana (6 zahteva po korisniku) → slični signali i slanje signala → mentor prihvata signal sa table, učenik potvrđuje → obe strane šalju po 3 poruke i čitaju razgovor. Server je jedan uvicorn proces na PostgreSQL-u, kao na Render-u; produkcija se ne dira.
+
+```bash
+DATABASE_URL=postgresql+psycopg://... uvicorn main:app --port 8000
+DATABASE_URL=postgresql+psycopg://... python test_opterecenja.py --korisnici 50,100,150
+```
+
+Rezultat (13. 12. 2026, laptop i7-1185G7, lokalni PostgreSQL 16):
+
+| Korisnika istovremeno | Zahteva | Trajanje | Prosek | p95 | Greške |
+|---|---|---|---|---|---|
+| 50 | 825 | 6,0 s | 596 ms | 1,8 s | **0** |
+| 100 | 1650 | 13,7 s | 1,3 s | 4,6 s | **0** |
+| 150 | 2475 | 23,8 s | 2,1 s | 6,7 s | **0** |
+
+Svih 150 korisnika klikne u istoj sekundi (900 zahteva samo za pregled), pa je ovo najgori slučaj. Pojedinačni zahtev traje 10–30 ms.
+
+Šta je test našao i popravljeno je:
+- **Zaglavljivanje servera** već na 50 korisnika: svi zahtevi su čekali konekciju iz bazena, a konekcije su držali zahtevi koji čekaju slobodnu nit. Sada najviše 30 zahteva radi istovremeno (`RedZahteva` u `main.py`), a bazen ima 50 konekcija.
+- **Poruka je padala (500)** kad druga strana u istom trenutku otvori razgovor. Obaveštenje se sada menja jednim `UPDATE`-om.
+- **Spisak mentora, tabla i slanje signala** su radili poseban upit za svakog mentora ili signal. Sada se podaci učitavaju unapred, a poeni na karticama se keširaju 30 s. Rezultat: 150 korisnika je ranije trajalo 79 s uz stotine grešaka, a sada 24 s bez greške.
 
 ---
 
