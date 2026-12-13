@@ -449,6 +449,7 @@ Brisanje naloga kaskadno briše njegove podatke (`ON DELETE CASCADE`). Baza sama
 |---|---|
 | **Anonimnost** | U javnim spiskovima se vraćaju samo šifre. Ime, škola i kontakt samo drugoj strani u otključanom mentorstvu, ime i prihvaćenom prijatelju, mejl nikad. Link dokaza znanja vidi samo moderacija. |
 | **Lozinke** | PBKDF2-HMAC-SHA256, 600 000 iteracija (preporuka OWASP-a), nasumična so po korisniku |
+| **Pogađanje lozinke** | Posle 10 pogrešnih prijava na isti nalog za 15 minuta prijava se blokira na 15 minuta |
 | **Kod na email** | 6 cifara, važi 10 minuta, najviše 5 pokušaja, novi najranije posle 60 s. U bazi samo heš |
 | **Tokeni** | Nasumični (`secrets.token_urlsafe`), u bazi samo SHA-256 heš. Sesija ističe posle 30 dana |
 | **Poređenje** | `hmac.compare_digest` za lozinke i kodove (otporno na timing napade) |
@@ -458,7 +459,10 @@ Brisanje naloga kaskadno briše njegove podatke (`ON DELETE CASCADE`). Baza sama
 | **Vlasništvo** | Korisnik se uvek uzima iz tokena, nikad iz tela zahteva. Menjati i brisati za sve se može samo svoje |
 | **Uloge** | Admini samo iz `ADMIN_EMAILS` na serveru, moderatore postavlja admin. Uloga se proverava na serveru na svakoj ruti moderacije |
 | **Ban** | Banovan korisnik ne može da se prijavi i ne pojavljuje se u spiskovima |
-| **CORS** | API prihvata zahteve samo sa domena sajta i sa `localhost`-a |
+| **CORS** | API prihvata zahteve samo sa domena sajta (`localhost` samo uz `DEV=1`) |
+| **Spam** | Najviše 5 otvorenih signala po nalogu (svaki obaveštava sve mentore iz oblasti), najviše 10 prijava dnevno |
+| **Zaglavlja sajta** | HTTPS obavezan (HSTS), sajt se ne može ugraditi u tuđu stranu (`X-Frame-Options`, `frame-ancestors`), `nosniff` |
+| **XSS** | Sav tekst korisnika ide kroz `esc()` pre ubacivanja u stranu; linkovi su dozvoljeni samo kao `http(s)://` |
 | **Tajne** | `.env` je u `.gitignore`. EmailJS i FTP ključevi postoje samo u Render Environment i GitHub Secrets |
 | **API dokumentacija** | `/docs` radi samo lokalno (`DEV=1`) |
 

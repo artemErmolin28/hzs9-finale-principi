@@ -508,4 +508,15 @@ ok(c.get("/auth/ja", headers=G1), 401)                                    # star
 ok(c.post("/auth/nova-lozinka", json={"email": "grupa1@x.rs", "kod": kodovi["grupa1@x.rs"], "password": "novalozinka2"}), 400)   # kod je jednokratan
 ok(c.post("/auth/prijava", json={"email": "grupa1@x.rs", "password": "lozinka123"}), 401)
 assert ok(c.post("/auth/prijava", json={"email": "grupa1@x.rs", "password": "novalozinka1"}))["token"]
+# pogađanje lozinke: posle 10 pogrešnih za 15 min ni tačna lozinka ne prolazi
+for _ in range(9):
+    ok(c.post("/auth/prijava", json={"email": "grupa1@x.rs", "password": "pogresna1"}), 401)
+ok(c.post("/auth/prijava", json={"email": "Grupa1@x.rs ", "password": "pogresna1"}), 401)   # isti nalog i sa velikim slovom
+ok(c.post("/auth/prijava", json={"email": "grupa1@x.rs", "password": "novalozinka1"}), 429)
+assert ok(c.post("/auth/prijava", json={"email": "novi@x.rs", "password": "lozinka456"}))["token"]   # drugi nalog radi
+# najviše 5 otvorenih signala po nalogu (svaki obaveštava sve mentore iz oblasti)
+otvoreni = sum(1 for s in ok(c.get("/signali/moji", headers=U)) if s["status"] == "otvoren")
+for _ in range(5 - otvoreni):
+    ok(c.post("/signali", headers=U, json={"oblast": "it", "naslov": "Još jedno pitanje", "nivo": "pocetni"}))
+ok(c.post("/signali", headers=U, json={"oblast": "it", "naslov": "Šesti", "nivo": "pocetni"}), 429)
 print("SVI API TESTOVI PROŠLI")

@@ -266,7 +266,7 @@ class RedZahteva:
 
 app.add_middleware(RedZahteva)
 app.add_middleware(CORSMiddleware, allow_origins=CORS_ORIGINS,
-                   allow_origin_regex=r"^http://(localhost|127\.0\.0\.1)(:\d+)?$",
+                   allow_origin_regex=r"^http://(localhost|127\.0\.0\.1)(:\d+)?$" if os.getenv("DEV") == "1" else None,
                    allow_methods=["GET", "POST", "PUT", "PATCH", "DELETE"],
                    allow_headers=["Authorization", "Content-Type"])
 
@@ -528,6 +528,10 @@ def posalji_novi_kod(db: Session, user: models.User, posle_lozinke: bool, svrha:
     db.commit()
     return schemas.KodPoslat(email=user.email)
 
+# shortcut: pogrešne prijave se broje u memoriji (restart ih briše); sa više servera prebaciti u bazu.
+pogresne_prijave: dict[str, list[datetime]] = {}
+MAX_POGRESNIH = 10   # po emailu u 15 minuta, pa pauza (pogađanje lozinke)
+
 def po_emailu(db: Session, email: str) -> models.User | None:
     return db.query(models.User).filter_by(email=email.strip().lower()).first()
 
@@ -551,10 +555,16 @@ def register(data: schemas.UserCreate, db: Session = Depends(get_db)):
 @app.post("/auth/prijava", response_model=schemas.TokenOut | schemas.KodPoslat)
 def login(data: schemas.Login, db: Session = Depends(get_db)):
     """Potvrđen nalog dobija token odmah; nepotvrđen dobija novi kod na email."""
+    kljuc = data.email.strip().lower()
+    pokusaji = [t for t in pogresne_prijave.get(kljuc, []) if t > sad() - timedelta(minutes=15)]
+    if len(pokusaji) >= MAX_POGRESNIH:
+        raise HTTPException(429, "Previše pogrešnih pokušaja. Probaj ponovo za 15 minuta ili zatraži novu lozinku.")
     user = po_emailu(db, data.email)
     ok = check_password(data.password, user.password_hash if user else LAZNI_HES)
     if not user or not ok:
+        pogresne_prijave[kljuc] = pokusaji + [sad()]
         raise HTTPException(401, "Pogrešan email ili lozinka")
+    pogresne_prijave.pop(kljuc, None)
     if je_banovan(user):
         raise HTTPException(403, ban_poruka(user))
     if not user.verifikovan:
@@ -989,6 +999,8 @@ def signal_out(s: models.Signal, mentor: models.User | None = None) -> schemas.S
         out.iste_teme = sorted({t.lower() for t in lista(s.teme)} & teme_mentora(mentor, s.oblast_id))
     return out
 
+MAX_OTVORENIH_SIGNALA = 5
+
 @app.post("/signali", response_model=schemas.SignalOut)
 def create_signal(data: schemas.SignalIn, user: models.User = Depends(current_user), db: Session = Depends(get_db)):
     user.mod = "ucenik"   # signal je radnja učenika: ko ga pošalje, prelazi u režim Učenik (isti nalog može biti i mentor)
@@ -996,6 +1008,9 @@ def create_signal(data: schemas.SignalIn, user: models.User = Depends(current_us
     naslov = data.naslov.strip() or ", ".join(data.teme) or data.opis.strip()[:80] or o.naziv
     if not data.opis.strip() and not data.teme and not data.naslov.strip():
         raise HTTPException(422, "Izaberi bar jednu oznaku ili napiši šta ti treba")
+    # svaki signal obaveštava sve mentore iz oblasti, pa jedan nalog ne sme da ih zatrpa
+    if db.query(models.Signal).filter_by(user_id=user.id, status="otvoren").count() >= MAX_OTVORENIH_SIGNALA:
+        raise HTTPException(429, f"Imaš već {MAX_OTVORENIH_SIGNALA} otvorenih signala. Sačekaj odgovor ili otkaži neki.")
     s = models.Signal(user_id=user.id, oblast_id=o.id, naslov=naslov[:160], opis=data.opis.strip(), nivo=data.nivo,
                       teme=", ".join(data.teme))
     db.add(s)

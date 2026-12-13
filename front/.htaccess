@@ -17,6 +17,10 @@ DirectoryIndex index.html
   </FilesMatch>
   Header always set X-Content-Type-Options "nosniff"
   Header always set Referrer-Policy "strict-origin-when-cross-origin"
+  # sajt ne sme da se ugradi u tuđu stranu (clickjacking) i ide samo preko HTTPS-a
+  Header always set X-Frame-Options "DENY"
+  Header always set Content-Security-Policy "frame-ancestors 'none'"
+  Header always set Strict-Transport-Security "max-age=31536000"
 </IfModule>
 
 # www.mentorhub.website je glavna adresa; preusmeravanje bez-www → www radi sama Loopia.
